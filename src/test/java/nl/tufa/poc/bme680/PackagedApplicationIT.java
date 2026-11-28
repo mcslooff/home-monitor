@@ -95,13 +95,15 @@ class PackagedApplicationIT {
 			assertTrue(provisioningPort.find(), () -> readLog(log));
 			String api = "http://127.0.0.1:" + provisioningPort.group(1);
 			var device = provision(api, "/devices", "{\"username\":\"" + deviceId + "\",\"deviceId\":\"" + deviceId + "\"}");
+			var second = provision(api, "/devices", "{\"username\":\"" + deviceId + "two\",\"deviceId\":\"" + deviceId + "two\"}");
 			var service = provision(api, "/services", "{\"username\":\"" + deviceId + "-backend\"}");
 			application.destroy();
 			assertTrue(application.waitFor(20, TimeUnit.SECONDS));
 			builder.command().removeIf(argument -> argument.startsWith("--mqtt.client-id=")
 					|| argument.startsWith("--mqtt.producer.enabled="));
 			builder.command().addAll(java.util.List.of(
-					"--mqtt.consumer.enabled=true", "--mqtt.producer.enabled=true",
+					"--mqtt.consumer.enabled=true", "--mqtt.producer.enabled=false",
+					"--mqtt.consumer.topics=sensors/" + deviceId + "/measur,sensors/" + deviceId + "two/measur",
 					"--mqtt.client-id=" + service.identity().username() + ":v1",
 					"--camel.component.paho.user-name=" + service.identity().username(),
 					"--camel.component.paho.password=" + service.secret()));
@@ -114,7 +116,7 @@ class PackagedApplicationIT {
 			int httpPort = Integer.parseInt(httpPortMatcher.group(1));
 			assertTrue(httpPort > 0 && httpPort != 8180, "Expected an ephemeral HTTP port");
 			assertTrue(readLog(log).contains("Started mqtt-consumer"), () -> readLog(log));
-			assertTrue(readLog(log).contains("Started mqtt-producer"), () -> readLog(log));
+			assertTrue(readLog(log).contains("mqtt-consumer-2"), () -> readLog(log));
 			assertFalse(readLog(log).contains("multiple SLF4J providers"), () -> readLog(log));
 
 			try (HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
@@ -161,6 +163,17 @@ class PackagedApplicationIT {
 					client.disconnect();
 				}
 			}
+			publishMeasurement(brokerUrl, second, 22.25);
+			awaitLog(application, log, "deviceId=" + deviceId + "two");
+			var rotated = provision("http://127.0.0.1:" + httpPort, "/" + second.identity().id() + "/credentials", "{}");
+			// Repeated permitted measurements allow the SERVICE consumer time to reconnect and resubscribe.
+			long reconnectDeadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+			while (!readLog(log).contains("temperature=23.75") && System.nanoTime() < reconnectDeadline) {
+				publishMeasurement(brokerUrl, rotated, 23.75);
+				Thread.sleep(500);
+			}
+			awaitLog(application, log, "temperature=23.75");
+			assertFalse(readLog(log).contains(service.secret()), "SERVICE secret must not appear in application logs");
 		} finally {
 			application.destroy();
 			if (!application.waitFor(15, TimeUnit.SECONDS)) {
@@ -185,9 +198,34 @@ class PackagedApplicationIT {
 							(BOOTSTRAP_USERNAME + ":" + BOOTSTRAP_PASSWORD).getBytes(StandardCharsets.UTF_8)))
 					.header("Content-Type", "application/json")
 					.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
-			assertEquals(201, response.statusCode());
+			assertEquals(path.endsWith("/credentials") ? 200 : 201, response.statusCode());
 			return tools.jackson.databind.json.JsonMapper.builder().build().readValue(response.body(),
 					nl.tufa.poc.bme680.identity.application.IssuedMqttCredential.class);
+		}
+	}
+
+	private static void publishMeasurement(String brokerUrl,
+			nl.tufa.poc.bme680.identity.application.IssuedMqttCredential credential, double temperature) throws Exception {
+		try (var client = new MqttClient(brokerUrl, credential.identity().clientIds().getFirst(), new MemoryPersistence())) {
+			var options = new MqttConnectOptions();
+			options.setMqttVersion(MqttConnectOptions.MQTT_VERSION_3_1_1);
+			options.setUserName(credential.identity().username());
+			options.setPassword(credential.secret().toCharArray());
+			options.setConnectionTimeout(5);
+			client.setTimeToWait(5000);
+			client.connect(options);
+			try {
+				String payload = """
+						{"timestamp":1795478401,
+						 "station":{"id":"%s","name":"%s","power":{"voltage":3.3}},
+						 "measurement":{"temperature":{"value":%s},"airPressure":{"value":1013},
+						 "humidity":{"value":50},"gasResistance":{"value":100}}}
+						""".formatted(credential.identity().deviceId(), credential.identity().deviceId(), temperature);
+				client.publish("sensors/" + credential.identity().deviceId() + "/measur",
+						payload.getBytes(StandardCharsets.UTF_8), 1, false);
+			} finally {
+				client.disconnect();
+			}
 		}
 	}
 

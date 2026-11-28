@@ -34,7 +34,7 @@ De `pom.xml` specificeert Java 21. Voor lokaal ontwikkelen heb je een JDK, Maven
 | Broker-URL voor Camel | `tcp://127.0.0.1:1883` |
 | MQTT-demotopic | `sensors/demo/measur` |
 
-De instellingen staan in [application.yml](src/main/resources/application.yml). Met `MQTT_BROKER_URL` kun je Camel naar een andere broker laten verbinden.
+De instellingen staan in [application.yml](src/main/resources/application.yml). `MQTT_BROKER_URL` bepaalt waar Camel verbindt; de ingebouwde broker blijft afzonderlijk op zijn ingestelde host/poort draaien. Een andere URL configureert of beveiligt de externe broker niet. Die vereist zelfstandig equivalente account-, topic- en client-ID-controles. Lokale provisioning, revocatie en Flyway-migraties veranderen geen externe broker.
 
 Bouw en verifieer de applicatie met Java 21 en Maven:
 
@@ -130,11 +130,11 @@ java -jar target/bme680-0.0.1-SNAPSHOT.jar \
   --mqtt.broker.host=127.0.0.1 --mqtt.broker.port=1884
 ```
 
-De MQTT-broker weigert anonieme verbindingen en controleert normale publish- en subscribe-operaties. **Uitsluitend bedoeld voor het private, vertrouwde netwerk van de eigenaar; niet publiek bereikbaar maken.** De eigenaar accepteert expliciet de hieronder beschreven Moquette-beperkingen. Dit is geen volledige topicisolatie. De operationele omschakeling vereist nog ticket #7.
+De MQTT-broker weigert anonieme verbindingen en controleert normale publish- en subscribe-operaties. **Uitsluitend bedoeld voor het private, vertrouwde netwerk van de eigenaar; niet publiek bereikbaar maken.** De eigenaar accepteert expliciet de hieronder beschreven Moquette-beperkingen. Dit is geen volledige topicisolatie. Bereid operationele provisioning en apparaatomschakeling voor volgens de uitrolinstructies van ticket #8.
 
 ### MQTT-accounts en topicrechten beheren
 
-Moquette 0.17 controleert actieve MQTT-accounts en BCrypt-hashes via zijn `IAuthenticator`-extensie. Ontbrekende, ongeldige of onjuist UTF-8-gecodeerde credentials en databasefouten worden geweigerd; HTTP-accounts geven geen MQTT-toegang. De autorisatiepolicy controleert actuele accounts en exacte grants zonder permissiecache. De overgang van de bestaande gedeelde topic naar apparaatgebonden topics en payload-identiteitsbinding volgen in ticket #7. Verander operationele sensornodes nog niet zonder die gecoördineerde omschakeling.
+Moquette 0.17 controleert actieve MQTT-accounts en BCrypt-hashes via zijn `IAuthenticator`-extensie. Ontbrekende, ongeldige of onjuist UTF-8-gecodeerde credentials en databasefouten worden geweigerd; HTTP-accounts geven geen MQTT-toegang. De autorisatiepolicy controleert actuele accounts en exacte grants zonder permissiecache. Camel consumeert concrete apparaatgebonden topics en gebruikt de topicidentiteit voor MQTT-meetgegevens. Verander operationele sensornodes niet zonder de gecoördineerde omschakeling.
 
 Alle onderstaande aanvragen vereisen HTTP Basic met de rol `ADMIN`. Mutaties vereisen `Content-Type: application/json`; dezelfde JSON/CSRF-regels als bij gebruikersbeheer gelden.
 
@@ -166,7 +166,7 @@ Optionele Moquette-telemetrie is expliciet uitgeschakeld met `telemetry_enabled=
 
 ### Topiccontroles en geaccepteerde beperkingen
 
-Bij normale publish- en subscribe-aanvragen wordt de ingelogde MQTT-gebruikersnaam opnieuw opgezocht. Enabled-status, credentialgeneratie en een exact passende grant zijn vereist. DEVICE-accounts mogen uitsluitend publiceren op hun eigen `sensors/<deviceId>/measur` en niet subscriben, ook niet als er per ongeluk extra grants zijn opgeslagen. SERVICE-accounts hebben alleen de expliciete operatie per exact topic; geen beheerdersprivileges. Alleen concrete meettopics worden toegestaan, zonder wildcarduitbreiding, root-/systeemtopics of gedeelde subscriptions. Camel accepteert voor `mqtt.topic` eveneens uitsluitend één exact meettopic.
+Bij normale publish- en subscribe-aanvragen wordt de ingelogde MQTT-gebruikersnaam opnieuw opgezocht. Enabled-status, credentialgeneratie en een exact passende grant zijn vereist. DEVICE-accounts mogen uitsluitend publiceren op hun eigen `sensors/<deviceId>/measur` en niet subscriben, ook niet als er per ongeluk extra grants zijn opgeslagen. SERVICE-accounts hebben alleen de expliciete operatie per exact topic; geen beheerdersprivileges. Alleen concrete meettopics worden toegestaan, zonder wildcarduitbreiding, root-/systeemtopics of gedeelde subscriptions. Camel gebruikt een expliciete lijst concrete meettopics, met een afzonderlijke subscription per topic.
 
 Lookupfouten weigeren de normale operatie. Een succesvolle client-API-call of MQTT PUBACK is op zichzelf geen bewijs van toegestane aflevering; afhandeling en time-outs verschillen per QoS en clientbibliotheek. Retained replay via een nieuwe subscription vereist dat die exacte subscription wordt toegestaan.
 
@@ -181,15 +181,24 @@ Zowel de Camel-consumer als `direct:publishMeasurement` zijn standaard gestopt. 
 | Variabele | Standaard | Betekenis |
 | --- | --- | --- |
 | `MQTT_CONSUMER_ENABLED` | `false` | Expliciet starten van MQTT-ingestie |
+| `MQTT_CONSUMER_TOPICS` | Huidige `mqtt.topic` | Komma-gescheiden lijst van 1–64 verschillende concrete meettopics, in vaste volgorde |
 | `MQTT_USERNAME` | Leeg | Gebruikersnaam van het SERVICE-account voor Camel |
 | `MQTT_PASSWORD` | Leeg | Eenmalig verkregen SERVICE-secret |
-| `MQTT_CLIENT_ID` | `unconfigured:v1` | Actuele basis-ID uit metadata, bijvoorbeeld `backend:v1`; Camel voegt `:consumer`/`:producer` toe |
+| `MQTT_CLIENT_ID` | `unconfigured:v1` | Actuele basis-ID uit metadata; Camel voegt `:consumer`, `:consumer-2`, enzovoort en `:producer` toe |
 | `MQTT_PRODUCER_ENABLED` | `false` | Expliciet starten van de demo-publisher |
 | `MQTT_PRODUCER_TOPIC` | Huidige `mqtt.topic` | Eén concreet publish-topic |
 
 Als de publisher ingeschakeld is, krijgt een nieuw SERVICE-account aanvullend uitsluitend `PUBLISH` op het geconfigureerde producer-topic. Dat topic moet exact `sensors/<deviceId>/measur` zijn en verwijzen naar een al geprovisiond apparaat; anders wordt serviceprovisioning geweigerd. Provision daarom eerst het betreffende apparaat. Bij uitgeschakelde publisher krijgen nieuwe serviceaccounts geen publish-grant.
 
-Een configuratiewijziging herschrijft bestaande grants niet automatisch. Schakel een eerder serviceaccount uit en provision een nieuw, passend account als de publisherfunctie of het producer-topic verandert. Configureer SERVICE-credentials expliciet via een secret store/omgeving, niet in broncode of commandoregels. Na SERVICE-rotatie/uitschakelen moet de Camel-configuratie worden bijgewerkt en de applicatie opnieuw gestart; automatic reconnect met oude credentials blijft terecht geweigerd. Externe clients moeten dezelfde generatie-update uitvoeren. De huidige listener is plaintext MQTT: gebruik uitsluitend het private, vertrouwde netwerk; TLS kan het transport aanvullend beveiligen maar lost de geaccepteerde brokerbeperkingen niet op. Payloadbinding en de volledige apparaatomschakeling blijven #7.
+Een configuratiewijziging herschrijft bestaande grants niet automatisch. Schakel een eerder serviceaccount uit en provision een nieuw, passend account als de publisherfunctie of het producer-topic verandert. Configureer SERVICE-credentials expliciet via een secret store/omgeving, niet in broncode of commandoregels. Ingeschakelde routes vereisen niet-lege credentials en een passende basis-client-ID; een ingeschakelde producer controleert de verbinding al bij opstarten. Er is geen anonieme fallback. Na SERVICE-rotatie/uitschakelen moet de Camel-configuratie worden bijgewerkt en de applicatie opnieuw gestart; automatic reconnect met oude credentials blijft terecht geweigerd. Externe clients moeten dezelfde generatie-update uitvoeren. De huidige listener is plaintext MQTT: gebruik uitsluitend het private, vertrouwde netwerk; TLS kan het transport aanvullend beveiligen maar lost de geaccepteerde brokerbeperkingen niet op.
+
+### MQTT-bronidentiteit en meerdere apparaten
+
+Configureer bijvoorbeeld `MQTT_CONSUMER_TOPICS=sensors/roomA/measur,sensors/roomB/measur`. Provision eerst beide apparaten en het afzonderlijke SERVICE-account. Elk topic vereist een expliciete subscribe-grant; nieuw geprovisionde apparaten worden niet automatisch aan de Camel-configuratie toegevoegd. Werk de lijst bij en herstart de applicatie. Houd de volgorde stabiel: elke positie krijgt een eigen consumer-client-ID. Gebruik één applicatie per SERVICE-basis-ID om onbedoelde sessievervanging te voorkomen.
+
+De ontvangen MQTT-topic wordt vóór JSON-verwerking bewaard. Vóór `Bme680Service` worden uitsluitend `station.id` en `station.name` vervangen door de apparaat-ID uit dat concrete topic. Payloadlabels zijn dus geen bronidentiteit. Timestamp, versie, power en meetwaarden blijven behouden. Ook oudere payloadlabels kunnen daardoor ongewijzigd worden aangeleverd. De bestaande HTTP-ingestie en DTO's veranderen niet; daar vindt deze MQTT-specifieke normalisatie niet plaats. Ongeldige MQTT-meetgegevens worden niet verwerkt; de route logt een generieke melding zonder payload of credentials.
+
+Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zijn exacte subscriptions met dezelfde SERVICE-credentials. Dit helpt bij een DEVICE-rotatie of tijdelijke brokeronderbreking; het herstelt geen verloren in-memory berichten en vervangt geen gewijzigde SERVICE-credentials. De topicidentiteit is alleen zo betrouwbaar als de autorisatie van de gebruikte broker. De geaccepteerde Moquette-beperkingen blijven bestaan; er wordt geen volledige bronisolatie beloofd.
 
 ## Roadmap
 

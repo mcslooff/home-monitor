@@ -27,6 +27,7 @@ mqtt:
   client-id: ${MQTT_CLIENT_ID:unconfigured:v1}
   consumer:
     enabled: ${MQTT_CONSUMER_ENABLED:false}
+    topics: ${MQTT_CONSUMER_TOPICS:${mqtt.topic}}
   producer:
     enabled: ${MQTT_PRODUCER_ENABLED:false}
     topic: ${MQTT_PRODUCER_TOPIC:${mqtt.topic}}
