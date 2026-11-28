@@ -91,7 +91,7 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
-	void authorizationMatrixAndJsonOnlyCsrfBoundary() throws Exception {
+	void testAuthorizationMatrixAndJsonOnlyCsrfBoundary() throws Exception {
 		String sensor = prefix + "sensor";
 		String user = prefix + "user";
 		create(sensor, "test-sensor-password", "SENSOR");
@@ -135,7 +135,7 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
-	void userLifecycleTakesEffectOnTheNextBasicAuthRequestWithoutExposingCredentials(CapturedOutput output) throws Exception {
+	void testUserLifecycleTakesEffectOnTheNextBasicAuthRequestWithoutExposingCredentials(CapturedOutput output) throws Exception {
 		String name = prefix + "lifecycle";
 		String password = "test-lifecycle-secret";
 		long id = create(name, password, "SENSOR");
@@ -179,7 +179,7 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
-	void lastAdministratorCannotBeDisabledOrDemotedEvenByConcurrentMutations() throws Exception {
+	void testLastAdministratorCannotBeDisabledOrDemotedEvenByConcurrentMutations() throws Exception {
 		var service = context.getBean(UserAdministrationService.class);
 		long adminId = context.getBean(HttpUserRepository.class).findByUsername(admin).orElseThrow().id();
 		mvc.perform(put("/admin/users/" + adminId + "/roles").with(httpBasic(admin, adminPassword))
@@ -202,7 +202,7 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
-	void restartingWithDifferentBootstrapCredentialsDoesNotResetTheExistingAdministrator() throws Exception {
+	void testRestartingWithDifferentBootstrapCredentialsDoesNotResetTheExistingAdministrator() throws Exception {
 		context.close();
 		openApplication("different-bootstrap-secret");
 		mvc.perform(get("/admin/users").with(httpBasic(admin, adminPassword))).andExpect(status().isOk());

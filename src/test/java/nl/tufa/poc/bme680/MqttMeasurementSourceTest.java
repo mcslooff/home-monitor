@@ -16,7 +16,7 @@ import nl.tufa.poc.bme680.routes.MqttMeasurementSource;
 
 class MqttMeasurementSourceTest {
 	@Test
-	void topicSuppliesStationIdentityWhileMeasurementAndOriginalDtoStayUnchanged() {
+	void testTopicSuppliesStationIdentityWhileMeasurementAndOriginalDtoStayUnchanged() {
 		var station = new StationDto("legacyLabel", "DisplayLabel", "1.0.0", new PowerDto());
 		var dto = new Bme680MeasurementDto(123L, station, new MeasurementDto());
 		var bound = MqttMeasurementSource.bind("sensors/living-room/measur", "sensors/living-room/measur", dto);
@@ -31,7 +31,7 @@ class MqttMeasurementSourceTest {
 	}
 
 	@Test
-	void configuredTopicsAreConcreteDistinctAndOrdered() {
+	void testConfiguredTopicsAreConcreteDistinctAndOrdered() {
 		assertEquals(List.of("sensors/roomA/measur", "sensors/roomB/measur"),
 				MqttMeasurementSource.topics(" sensors/roomA/measur , sensors/roomB/measur "));
 		assertThrows(IllegalArgumentException.class, () -> MqttMeasurementSource.topics(""));
@@ -41,7 +41,7 @@ class MqttMeasurementSourceTest {
 	}
 
 	@Test
-	void enabledRoutesRequireCompleteCredentialConfiguration() {
+	void testEnabledRoutesRequireCompleteCredentialConfiguration() {
 		MqttMeasurementSource.requireCredentials(false, "", "", "");
 		MqttMeasurementSource.requireCredentials(true, "backend", "configured-secret", "backend:v2");
 		assertThrows(IllegalArgumentException.class,

@@ -60,7 +60,7 @@ class PackagedApplicationIT {
 
 	@Test
 	@Timeout(120)
-	void executableJarHonorsArgumentsAndProcessesMqtt() throws Exception {
+	void testExecutableJarHonorsArgumentsAndProcessesMqtt() throws Exception {
 		Path jar = Path.of(System.getProperty("application.jar")).toAbsolutePath();
 		Path log = workingDirectory.resolve("application.log");
 		assertTrue(Files.isRegularFile(jar), "Run this test with mvn verify to build the JAR first");
@@ -231,7 +231,7 @@ class PackagedApplicationIT {
 
 	@Test
 	@Timeout(90)
-	void environmentAndSecretFilesSelectEffectiveListeners() throws Exception {
+	void testEnvironmentAndSecretFilesSelectEffectiveListeners() throws Exception {
 		Path log = workingDirectory.resolve("environment-startup.log");
 		Path secrets = Files.createDirectory(workingDirectory.resolve("secrets"));
 		if (Files.getFileStore(secrets).supportsFileAttributeView("posix")) {
@@ -297,7 +297,7 @@ class PackagedApplicationIT {
 
 	@Test
 	@Timeout(45)
-	void databaseFailureStopsStartupBeforeMqttOrHttpAcceptConnections() throws Exception {
+	void testDatabaseFailureStopsStartupBeforeMqttOrHttpAcceptConnections() throws Exception {
 		Path log = workingDirectory.resolve("database-failure.log");
 		ProcessBuilder builder = new ProcessBuilder(
 				Path.of(System.getProperty("java.home"), "bin", "java").toString(),

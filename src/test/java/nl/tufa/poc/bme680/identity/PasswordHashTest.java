@@ -13,7 +13,7 @@ import nl.tufa.poc.bme680.security.WebSecurity;
 class PasswordHashTest {
 
 	@Test
-	void sharedEncoderProducesUsablePrefixedHashesAndRedactsDiagnostics() {
+	void testSharedEncoderProducesUsablePrefixedHashesAndRedactsDiagnostics() {
 		var encoder = new WebSecurity().passwordEncoder();
 		var hash = new PasswordHash(encoder.encode("test-only-secret"));
 		assertTrue(hash.encoded().startsWith("{bcrypt}"));
@@ -23,7 +23,7 @@ class PasswordHashTest {
 	}
 
 	@Test
-	void rawPasswordsAndNonHashEncodingsAreRejected() {
+	void testRawPasswordsAndNonHashEncodingsAreRejected() {
 		assertThrows(IllegalArgumentException.class, () -> new PasswordHash("test-only-secret"));
 		assertThrows(IllegalArgumentException.class, () -> new PasswordHash("{noop}test-only-secret"));
 	}

@@ -1,0 +1,82 @@
+name: PR coverage report
+
+on:
+  workflow_run:
+    workflows: ["Java CI with Maven"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      # This workflow runs from the default branch. Never check out or execute PR code.
+      - name: Download coverage data
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage
+          path: coverage-data
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Update PR coverage comment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const fs = require('node:fs');
+            const file = 'coverage-data/coverage-summary.json';
+            if (fs.statSync(file).size > 16384) throw new Error('Coverage summary is too large');
+            const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+            if (data.schema !== 1) throw new Error('Unsupported coverage summary');
+            const rows = [];
+            for (const name of ['LINE', 'BRANCH', 'METHOD', 'INSTRUCTION']) {
+              const counter = data.metrics?.[name];
+              for (const key of ['covered', 'missed']) {
+                if (!Number.isSafeInteger(counter?.[key]) || counter[key] < 0 || counter[key] > 1e9) {
+                  throw new Error('Invalid coverage counter');
+                }
+              }
+              const total = counter.covered + counter.missed;
+              const percentage = total ? `${(100 * counter.covered / total).toFixed(1)}%` : 'N/A';
+              rows.push(`| ${name.toLowerCase()} | ${percentage} | ${counter.covered} / ${total} |`);
+            }
+            const run = context.payload.workflow_run;
+            const {owner, repo} = context.repo;
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+              owner, repo, run_id: run.id, per_page: 100
+            });
+            const artifact = artifacts.find(item => item.name === 'coverage' && !item.expired);
+            if (!artifact) throw new Error('Coverage artifact is unavailable');
+            const marker = '<!-- home-monitor-coverage -->';
+            const body = [
+              marker, '## Test coverage', '',
+              '| Metric | Coverage | Covered / total |', '| --- | ---: | ---: |',
+              ...rows, '',
+              `Commit: \`${run.head_sha}\`. Combined unit/integration JVM coverage.`,
+              `[Download HTML/XML report](${context.serverUrl}/${owner}/${repo}/actions/runs/${run.id}/artifacts/${artifact.id}) · [CI run](${run.html_url})`,
+              'Packaged application subprocesses are not instrumented. No minimum coverage threshold is enforced.'
+            ].join('\n');
+            const associated = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit, {
+              owner, repo, commit_sha: run.head_sha, per_page: 100
+            });
+            for (const candidate of associated) {
+              if (candidate.base.repo.full_name !== `${owner}/${repo}`) continue;
+              const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: candidate.number});
+              if (pr.state !== 'open' || pr.head.sha !== run.head_sha) continue;
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: pr.number, per_page: 100
+              });
+              const existing = comments.find(comment =>
+                comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
+              if (existing) {
+                await github.rest.issues.updateComment({owner, repo, comment_id: existing.id, body});
+              } else {
+                await github.rest.issues.createComment({owner, repo, issue_number: pr.number, body});
+              }
+            }

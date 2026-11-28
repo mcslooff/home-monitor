@@ -24,7 +24,7 @@ class MqttAuthenticationServiceTest {
 	private final PasswordHash hash = new PasswordHash("{bcrypt}$2a$10$7EqJtq98hPqEX7fNZaFWoO5oTuvxewMmHw5KQ8tCkLwZzYfXh5x9e");
 
 	@Test
-	void clientIdIsNotProofOfIdentityAndPasswordVerificationIsMandatory() {
+	void testClientIdIsNotProofOfIdentityAndPasswordVerificationIsMandatory() {
 		var device = new MqttIdentity(1L, "sensor", hash, true, MqttIdentity.Kind.DEVICE, "device", 2);
 		when(identities.findByUsername("sensor")).thenReturn(Optional.of(device));
 		when(passwords.matches("correct", hash)).thenReturn(true);
@@ -38,7 +38,7 @@ class MqttAuthenticationServiceTest {
 	}
 
 	@Test
-	void onlyEnabledCurrentServicePrincipalsCanUseDistinctConnectionIds() {
+	void testOnlyEnabledCurrentServicePrincipalsCanUseDistinctConnectionIds() {
 		var service = new MqttIdentity(2L, "backend", hash, true, MqttIdentity.Kind.SERVICE, null, 3);
 		when(identities.findByUsername("backend")).thenReturn(Optional.of(service));
 		assertTrue(authentication.isCurrentSession("backend:v3:consumer", "backend"));
@@ -50,7 +50,7 @@ class MqttAuthenticationServiceTest {
 	}
 
 	@Test
-	void malformedOrAmbiguousIdsCannotResolveAnIdentity() {
+	void testMalformedOrAmbiguousIdsCannotResolveAnIdentity() {
 		for (String id : new String[] {"", "sensor", "sensor:v0", "sensor:v01", "sensor:v-1",
 				"sensor:v9223372036854775808", "sensor:v2:", "sensor:v2:../other", "sensor:v2\n", "sénsor:v1"}) {
 			assertTrue(MqttClientId.parse(id).isEmpty(), id);

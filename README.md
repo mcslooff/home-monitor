@@ -48,6 +48,63 @@ mvn -B verify
 
 `verify` start met Testcontainers tijdelijke MariaDB 11.8-databases en test migraties, databaseconstraints en repositories. Ook wordt de gebouwde JAR gestart in een tijdelijke werkmap met lokale, geïsoleerde HTTP- en MQTT-poorten. Deze test controleert MQTT-verwerking en afsluiten, en verifieert dat een databasefout het opstarten blokkeert voordat HTTP of MQTT verbindingen accepteert. Containers en processen worden na afloop gestopt. `mvn test` voert alleen de unittests uit.
 
+Checkstyle controleert Java-bronnen en tests tijdens Maven `validate`, dus ook bij
+`test` en `verify`. CI heeft daarnaast een afzonderlijke stap **Check Java style**
+vóór de build. Lokaal zonder database/container:
+
+```sh
+mvn -B checkstyle:check
+```
+
+De basisregels staan in [config/checkstyle.xml](config/checkstyle.xml): imports,
+type-/methodenamen, modifier-volgorde en enkele eenvoudige broncodecontroles.
+Er wordt geen nieuwe inspringstijl of volledige herformattering opgelegd.
+JUnit-testmethoden moeten met `test` beginnen; Checkstyle controleert dit voor
+`@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` en `@TestTemplate`.
+Lifecyclemethoden en helpers vallen niet onder deze naamregel.
+
+### Dependency-updates en controles
+
+[Dependabot](.github/dependabot.yml) controleert wekelijks Maven-dependencies en
+GitHub Actions op nieuwe versies en opent update-PR's (maximaal vijf per ecosysteem).
+Er is geen automatische merge; update-PR's moeten de gewone CI doorlopen.
+
+De aparte PR-check **Dependency review** gebruikt de GitHub dependency graph en
+faalt bij nieuwe dependencywijzigingen met bekende kwetsbaarheden vanaf severity
+`low`. De actie is vastgezet op een commit en gebruikt uitsluitend leesrechten.
+Dit is geen volledige scan van alle bestaande dependencies op iedere push.
+De bestaande Maven dependency-submission draait alleen op vertrouwde `main`-
+pushes; volledige opgeloste transitive PR-snapshots worden niet geüpload.
+
+Activeer/controleer in de repository-instellingen ook **Dependency graph**,
+**Dependabot alerts** en **Dependabot security updates**. Die instellingen worden
+niet door `dependabot.yml` aangezet en zijn hier niet als ingeschakeld geverifieerd.
+Alerts signaleren ook later bekendgemaakte problemen in bestaande graph-data.
+Maak **Dependency review** desgewenst verplicht in branch protection/rulesets;
+een rode check blokkeert anders niet automatisch alle merges. Voor publieke
+repositories zijn deze GitHub-functionaliteiten gratis. De configuratie voor
+periodieke Dependabot-updates wordt actief nadat deze op de default branch staat.
+
+### Testdekking op pull requests
+
+JaCoCo verzamelt unit- en integratietestdekking tijdens `mvn verify` en schrijft
+HTML/XML naar `target/site/jacoco/`. De CI-build toont een samenvatting en bewaart
+het rapport zeven dagen als artifact **coverage**.
+Gebruik lokaal `mvn clean verify` voor een vers rapport zonder eerdere meetdata.
+
+Na een geslaagde PR-build plaatst de afzonderlijke workflow **PR coverage report**
+één bijgewerkte PR-comment met line-, branch-, method- en instruction-dekking en een
+downloadlink. De PR-beschrijving wordt niet overschreven. Oude resultaten voor een
+inmiddels gewijzigd PR-commit worden niet gepubliceerd. Deze publicatieworkflow
+moet eerst op de default branch staan voordat GitHub hem automatisch uitvoert.
+
+De PR-build houdt leesrechten; alleen de default-branch-publicatieworkflow mag
+comments wijzigen. Die voert geen PR-code uit en verwerkt alleen gevalideerde
+numerieke rapportdata. Er is geen extra token of externe rapportdienst nodig.
+Er geldt nog geen minimale dekkingsdrempel. De apart gestarte packaged-JAR-
+processen zijn niet geïnstrumenteerd; hun interne uitvoering telt niet mee in
+de JaCoCo-percentages. Een gefaalde build publiceert geen nieuw dekkingsrapport.
+
 Zonder containeromgeving kun je een **aparte, lege testdatabase** op MariaDB 11.8 beschikbaar stellen via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en `TEST_DATABASE_PASSWORD`. De tests passen echte Flyway-migraties toe; gebruik nooit een productie- of ontwikkeldatabase met waardevolle gegevens. Er is geen H2-vervanging en een ontbrekende database/containeromgeving leidt tot een testfout, niet tot overgeslagen tests.
 
 ### Databaseconfiguratie en migraties

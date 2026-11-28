@@ -9,7 +9,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 
 class IdentityArchitectureTest {
 	@Test
-	void domainModelsAndRepositoryPortsDependOnlyOnTheDomainAndJava() {
+	void testDomainModelsAndRepositoryPortsDependOnlyOnTheDomainAndJava() {
 		var domain = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.identity.domain");
 		classes().should().onlyDependOnClassesThat()
@@ -18,7 +18,7 @@ class IdentityArchitectureTest {
 	}
 
 	@Test
-	void applicationUseCasesDoNotDependOnSpringOrPersistenceOrWeb() {
+	void testApplicationUseCasesDoNotDependOnSpringOrPersistenceOrWeb() {
 		var application = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.identity.application");
 		classes().should().onlyDependOnClassesThat()

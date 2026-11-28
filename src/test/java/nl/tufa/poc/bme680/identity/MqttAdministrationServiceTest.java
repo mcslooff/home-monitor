@@ -52,7 +52,7 @@ class MqttAdministrationServiceTest {
 	}
 
 	@Test
-	void secretGeneratorUses256BitsAndIssuedCredentialDiagnosticsAreRedacted() {
+	void testSecretGeneratorUses256BitsAndIssuedCredentialDiagnosticsAreRedacted() {
 		var generator = new SecureMqttSecretGenerator();
 		String first = generator.generate();
 		assertEquals(43, first.length());
@@ -63,7 +63,7 @@ class MqttAdministrationServiceTest {
 	}
 
 	@Test
-	void rejectsTopicEscapesBeforeAccessingStorage() {
+	void testRejectsTopicEscapesBeforeAccessingStorage() {
 		for (String invalid : List.of("room/other", "+", "#", "$SYS", "..", "x".repeat(65))) {
 			assertThrows(MqttManagementException.class, () -> service(Optional.empty()).createDevice("sensor", invalid));
 		}
@@ -71,7 +71,7 @@ class MqttAdministrationServiceTest {
 	}
 
 	@Test
-	void producerOptInGrantsExactlyOnePublishTopicAndRequiresAProvisionedDevice() {
+	void testProducerOptInGrantsExactlyOnePublishTopicAndRequiresAProvisionedDevice() {
 		var device = new MqttIdentity(1L, "sensor", hash, true, Kind.DEVICE, "room");
 		when(identities.findByDeviceId("room")).thenReturn(Optional.of(device));
 		when(identities.findAll()).thenReturn(List.of(device));
@@ -84,7 +84,7 @@ class MqttAdministrationServiceTest {
 	}
 
 	@Test
-	void misconfiguredOrUnprovisionedPublisherTopicCannotCreateAnAccount() {
+	void testMisconfiguredOrUnprovisionedPublisherTopicCannotCreateAnAccount() {
 		assertThrows(MqttManagementException.class, () ->
 				service(Optional.of("sensors/+/measur")).createService("backend"));
 		assertThrows(MqttManagementException.class, () ->
