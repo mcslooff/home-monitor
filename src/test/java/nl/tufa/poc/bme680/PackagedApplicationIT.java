@@ -230,6 +230,72 @@ class PackagedApplicationIT {
 	}
 
 	@Test
+	@Timeout(90)
+	void environmentAndSecretFilesSelectEffectiveListeners() throws Exception {
+		Path log = workingDirectory.resolve("environment-startup.log");
+		Path secrets = Files.createDirectory(workingDirectory.resolve("secrets"));
+		if (Files.getFileStore(secrets).supportsFileAttributeView("posix")) {
+			Files.setPosixFilePermissions(secrets, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+		}
+		writeSecret(secrets.resolve("DB_PASSWORD"), database.springProperties().get("spring.datasource.password"));
+		writeSecret(secrets.resolve("BOOTSTRAP_ADMIN_PASSWORD"), BOOTSTRAP_PASSWORD);
+		int httpPort = availablePort();
+		int mqttPort = availablePort();
+		while (mqttPort == httpPort) {
+			mqttPort = availablePort();
+		}
+		var builder = new ProcessBuilder(
+				Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+				"-jar", Path.of(System.getProperty("application.jar")).toAbsolutePath().toString(),
+				"--spring.config.location=classpath:/application.yml")
+				.directory(workingDirectory.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+		isolateEnvironment(builder);
+		database.configure(builder);
+		var environment = builder.environment();
+		environment.remove("DB_PASSWORD");
+		environment.put("SPRING_CONFIG_IMPORT", "configtree:" + secrets.toAbsolutePath() + "/");
+		environment.put("BOOTSTRAP_ADMIN_USERNAME", BOOTSTRAP_USERNAME);
+		environment.put("SERVER_PORT", Integer.toString(httpPort));
+		environment.put("MQTT_BROKER_PORT", Integer.toString(mqttPort));
+		environment.put("MQTT_CONSUMER_ENABLED", "false");
+		environment.put("MQTT_PRODUCER_ENABLED", "false");
+		Process application = builder.start();
+		try {
+			awaitLog(application, log, "Started App in");
+			assertTrue(readLog(log).contains("Tomcat started on port " + httpPort), () -> readLog(log));
+			assertTrue(readLog(log).contains("host=127.0.0.1, port=" + mqttPort), () -> readLog(log));
+			try (var http = HttpClient.newHttpClient()) {
+				var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + httpPort + "/admin/users"))
+						.timeout(Duration.ofSeconds(5))
+						.header("Authorization", "Basic " + Base64.getEncoder().encodeToString(
+								(BOOTSTRAP_USERNAME + ":" + BOOTSTRAP_PASSWORD).getBytes(StandardCharsets.UTF_8)))
+						.GET().build();
+				assertEquals(200, http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode());
+			}
+			assertFalse(readLog(log).contains(BOOTSTRAP_PASSWORD));
+			assertFalse(readLog(log).contains(".moquette_uuid"));
+			assertFalse(Files.exists(workingDirectory.resolve("data")));
+		} finally {
+			application.destroy();
+			if (!application.waitFor(15, TimeUnit.SECONDS)) {
+				application.destroyForcibly();
+				application.waitFor(5, TimeUnit.SECONDS);
+			}
+		}
+		try (var socket = new ServerSocket(mqttPort, 1, InetAddress.getLoopbackAddress())) {
+			assertEquals(mqttPort, socket.getLocalPort());
+		}
+	}
+
+	private static void writeSecret(Path path, String value) throws IOException {
+		Files.createFile(path);
+		if (Files.getFileStore(path).supportsFileAttributeView("posix")) {
+			Files.setPosixFilePermissions(path, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+		}
+		Files.writeString(path, value, StandardCharsets.UTF_8);
+	}
+
+	@Test
 	@Timeout(45)
 	void databaseFailureStopsStartupBeforeMqttOrHttpAcceptConnections() throws Exception {
 		Path log = workingDirectory.resolve("database-failure.log");

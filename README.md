@@ -25,6 +25,10 @@ De Java-backend brengt metingen uit de verschillende bronnen samen en slaat ze o
 
 ## Werken met de POC
 
+Voor eerste installatie, secrets, firmwarevoorwaarden, omschakeling en herstel:
+zie het [operationele runbook](docs/operations.md) en de
+[niet-geheime configuratievoorbeelden](config/runtime.env.example).
+
 De `pom.xml` specificeert Java 21. Voor lokaal ontwikkelen heb je een JDK, Maven en MariaDB 11.8 LTS nodig. Voor de integratietests is standaard een Docker-compatibele containeromgeving nodig.
 
 | Onderdeel | Standaardinstelling |
@@ -130,7 +134,7 @@ java -jar target/bme680-0.0.1-SNAPSHOT.jar \
   --mqtt.broker.host=127.0.0.1 --mqtt.broker.port=1884
 ```
 
-De MQTT-broker weigert anonieme verbindingen en controleert normale publish- en subscribe-operaties. **Uitsluitend bedoeld voor het private, vertrouwde netwerk van de eigenaar; niet publiek bereikbaar maken.** De eigenaar accepteert expliciet de hieronder beschreven Moquette-beperkingen. Dit is geen volledige topicisolatie. Bereid operationele provisioning en apparaatomschakeling voor volgens de uitrolinstructies van ticket #8.
+De MQTT-broker weigert anonieme verbindingen en controleert normale publish- en subscribe-operaties. **Uitsluitend bedoeld voor het private, vertrouwde netwerk van de eigenaar; niet publiek bereikbaar maken.** De eigenaar accepteert expliciet de hieronder beschreven Moquette-beperkingen. Dit is geen volledige topicisolatie. Bereid operationele provisioning en apparaatomschakeling voor volgens het [runbook](docs/operations.md); de firmwarevoorwaarden zijn een expliciete cutovervoorwaarde.
 
 ### MQTT-accounts en topicrechten beheren
 
