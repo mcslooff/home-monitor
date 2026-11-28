@@ -22,38 +22,61 @@ import nl.tufa.poc.bme680.services.Bme680Service;
 public class MqttRoutes extends RouteBuilder {
 	
 	private final Bme680Service bme680Service;
-	@Value("${mqtt.topic}")
-	private String subscriptionTopic;
+	@Value("${mqtt.consumer.topics}")
+	private String subscriptionTopics;
+	@Value("${mqtt.consumer.enabled}")
+	private boolean consumerEnabled;
+	@Value("${mqtt.producer.enabled}")
+	private boolean producerEnabled;
+	@Value("${mqtt.producer.topic}")
+	private String producerTopic;
+	@Value("${mqtt.client-id}")
+	private String clientId;
+	@Value("${camel.component.paho.user-name:}")
+	private String username;
+	@Value("${camel.component.paho.password:}")
+	private String password;
 	
     @Override
     public void configure() {
-        if (!MqttAuthorizationService.isMeasurementTopic(subscriptionTopic)) {
-            throw new IllegalArgumentException("mqtt.topic must be one exact sensors/<deviceId>/measur topic");
+        var topics = MqttMeasurementSource.topics(subscriptionTopics);
+        MqttMeasurementSource.requireCredentials(consumerEnabled || producerEnabled, username, password, clientId);
+        if (producerEnabled && !MqttAuthorizationService.isMeasurementTopic(producerTopic)) {
+            throw new IllegalArgumentException("mqtt.producer.topic must be one concrete measurement topic");
         }
 
-        // Consumer: receive MQTT payloads and log them.
-        from("paho:{{mqtt.topic}}"
-                + "?clientId={{mqtt.client-id}}:consumer"
+        // Subscribe separately to each configured exact topic, using distinct SERVICE connection IDs.
+        for (int index = 0; index < topics.size(); index++) {
+            String topic = topics.get(index);
+            String suffix = index == 0 ? "" : "-" + (index + 1);
+            from("paho:" + topic
+                + "?clientId={{mqtt.client-id}}:consumer" + suffix
                 + "&qos=1"
                 + "&cleanSession=true")
-            .routeId("mqtt-consumer")
+            .routeId("mqtt-consumer" + suffix)
             .autoStartup("{{mqtt.consumer.enabled}}")
-            .startupOrder(1)
+            .startupOrder(index + 1)
+            .doTry()
+            .setProperty("measurementTopic", header("CamelMqttTopic"))
             .unmarshal()
-            	.json(JsonLibrary.Jackson, Bme680MeasurementDto.class)  
+                .json(JsonLibrary.Jackson, Bme680MeasurementDto.class)
             .process(exchange -> {
-            	Bme680MeasurementDto measurement =
-                        exchange.getMessage()
-                            .getBody(Bme680MeasurementDto.class);
-            	bme680Service.registerMeasurement(measurement);
+                var measurement = MqttMeasurementSource.bind(topic,
+                        exchange.getProperty("measurementTopic", String.class),
+                        exchange.getMessage().getBody(Bme680MeasurementDto.class));
+                bme680Service.registerMeasurement(measurement);
             })
-            .log(LoggingLevel.DEBUG, "Processed topic=${header.CamelMqttTopic}, body=${body}");
+            .log(LoggingLevel.DEBUG, "Processed measurement topic=${exchangeProperty.measurementTopic}")
+            .doCatch(Exception.class)
+                .log(LoggingLevel.WARN, "MQTT measurement could not be processed")
+            .end();
+        }
 
         // Producer: reusable route for publishing a JSON string.
         from("direct:publishMeasurement")
             .routeId("mqtt-producer")
             .autoStartup("{{mqtt.producer.enabled}}")
-            .startupOrder(2)
+            .startupOrder(topics.size() + 1)
             .process(exchange -> {
                 String json = exchange.getMessage().getBody(String.class);
                 exchange.getMessage().setBody(
@@ -64,7 +87,7 @@ public class MqttRoutes extends RouteBuilder {
                 + "?clientId={{mqtt.client-id}}:producer"
                 + "&qos=1"
                 + "&cleanSession=true"
-                + "&lazyStartProducer=true"
+                + "&lazyStartProducer=" + !producerEnabled
                 + "&retained=false")
             .log("Published MQTT measurement");
 
