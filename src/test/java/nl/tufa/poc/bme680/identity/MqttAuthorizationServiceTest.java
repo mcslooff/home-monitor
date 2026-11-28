@@ -25,7 +25,7 @@ class MqttAuthorizationServiceTest {
 	private final PasswordHash hash = new PasswordHash("{bcrypt}$2a$10$" + "a".repeat(53));
 
 	@Test
-	void devicesRequireOwnExactPublishGrantEvenIfExtraGrantsArePresent() {
+	void testDevicesRequireOwnExactPublishGrantEvenIfExtraGrantsArePresent() {
 		var device = new MqttIdentity(1L, "a", hash, true, MqttIdentity.Kind.DEVICE, "a");
 		when(identities.findByUsername("a")).thenReturn(Optional.of(device));
 		when(identities.findGrants(1)).thenReturn(List.of(
@@ -40,7 +40,7 @@ class MqttAuthorizationServiceTest {
 	}
 
 	@Test
-	void serviceHasOnlyExplicitExactOperationsAndNoWildcardOrSystemAccess() {
+	void testServiceHasOnlyExplicitExactOperationsAndNoWildcardOrSystemAccess() {
 		var service = new MqttIdentity(2L, "backend", hash, true, MqttIdentity.Kind.SERVICE, null);
 		when(identities.findByUsername("backend")).thenReturn(Optional.of(service));
 		when(identities.findGrants(2)).thenReturn(List.of(
@@ -57,7 +57,7 @@ class MqttAuthorizationServiceTest {
 	}
 
 	@Test
-	void freshIdentityAndGrantStateAreRequiredForEveryCheck() {
+	void testFreshIdentityAndGrantStateAreRequiredForEveryCheck() {
 		var service = new MqttIdentity(2L, "backend", hash, true, MqttIdentity.Kind.SERVICE, null, 2);
 		when(identities.findByUsername("backend")).thenReturn(Optional.of(service));
 		when(identities.findGrants(2)).thenReturn(List.of(new MqttGrant(2, "sensors/a/measur", Permission.SUBSCRIBE)));
@@ -72,7 +72,7 @@ class MqttAuthorizationServiceTest {
 	}
 
 	@Test
-	void lookupErrorsPropagateForTheBrokerAdapterToDeny() {
+	void testLookupErrorsPropagateForTheBrokerAdapterToDeny() {
 		when(identities.findByUsername("a")).thenThrow(new DataAccessResourceFailureException("Store unavailable"));
 		assertThrows(DataAccessResourceFailureException.class,
 				() -> policy.permits("a", "a:v1", "sensors/a/measur", Permission.PUBLISH));

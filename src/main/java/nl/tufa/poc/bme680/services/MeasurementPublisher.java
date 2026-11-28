@@ -2,7 +2,6 @@ package nl.tufa.poc.bme680.services;
 
 import org.apache.camel.ProducerTemplate;
 import org.springframework.context.annotation.DependsOn;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 @Service

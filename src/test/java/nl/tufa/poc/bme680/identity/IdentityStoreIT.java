@@ -89,7 +89,7 @@ class IdentityStoreIT {
 	}
 
 	@Test
-	void identitiesRolesAndGrantsSurviveReopeningAndMigrationIsNotReapplied() {
+	void testIdentitiesRolesAndGrantsSurviveReopeningAndMigrationIsNotReapplied() {
 		var user = users.save(new HttpUser(null, prefix, hash, true, Set.of(Role.ADMIN, Role.USER)));
 		var device = mqtt.save(new MqttIdentity(null, prefix, hash, true, Kind.DEVICE, prefix));
 		var service = mqtt.save(new MqttIdentity(null, prefix + "svc", hash, false, Kind.SERVICE, null));
@@ -115,7 +115,7 @@ class IdentityStoreIT {
 	}
 
 	@Test
-	void savingExistingModelsUpdatesUserRolesAndIdentityState() {
+	void testSavingExistingModelsUpdatesUserRolesAndIdentityState() {
 		var user = users.save(new HttpUser(null, prefix, hash, true, Set.of(Role.USER, Role.SENSOR)));
 		var updated = new HttpUser(user.id(), prefix, hash, false, Set.of(Role.ADMIN));
 		assertEquals(updated, users.save(updated));
@@ -127,7 +127,7 @@ class IdentityStoreIT {
 	}
 
 	@Test
-	void databaseEnforcesUniquenessRelationshipsAndCredentialAndPrincipalConstraints() {
+	void testDatabaseEnforcesUniquenessRelationshipsAndCredentialAndPrincipalConstraints() {
 		var user = users.save(new HttpUser(null, prefix, hash, true, Set.of(Role.SENSOR)));
 		var device = mqtt.save(new MqttIdentity(null, prefix, hash, true, Kind.DEVICE, prefix));
 		assertThrows(DataAccessException.class, () -> users.save(new HttpUser(null, prefix, hash, false, Set.of())));
@@ -161,7 +161,7 @@ class IdentityStoreIT {
 	}
 
 	@Test
-	void exactTopicsDoNotIgnoreTrailingSpaces() {
+	void testExactTopicsDoNotIgnoreTrailingSpaces() {
 		var service = mqtt.save(new MqttIdentity(null, prefix, hash, false, Kind.SERVICE, null));
 		var topic = new MqttGrant(service.id(), "sensors/test/measur", Permission.SUBSCRIBE);
 		var differentTopic = new MqttGrant(service.id(), topic.topic() + " ", Permission.SUBSCRIBE);
@@ -172,7 +172,7 @@ class IdentityStoreIT {
 	}
 
 	@Test
-	void userAndRolesRollbackTogetherWhenAnApplicationTransactionFails() {
+	void testUserAndRolesRollbackTogetherWhenAnApplicationTransactionFails() {
 		var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
 		assertThrows(DataAccessException.class, () -> transaction.executeWithoutResult(status -> {
 			var user = users.save(new HttpUser(null, prefix, hash, true, Set.of(Role.USER)));
@@ -182,7 +182,7 @@ class IdentityStoreIT {
 	}
 
 	@Test
-	void repositoryReadsAndWritesTreatInjectionPayloadsAsValues() {
+	void testRepositoryReadsAndWritesTreatInjectionPayloadsAsValues() {
 		var user = users.save(new HttpUser(null, prefix, hash, true, Set.of(Role.USER)));
 		var service = mqtt.save(new MqttIdentity(null, prefix, hash, true, Kind.SERVICE, null));
 		assertTrue(users.findByUsername("' OR 1=1 --").isEmpty());
@@ -198,7 +198,7 @@ class IdentityStoreIT {
 	}
 
 	@Test
-	void repositoryConnectionErrorsPropagateInsteadOfLookingLikeMissingAccounts() {
+	void testRepositoryConnectionErrorsPropagateInsteadOfLookingLikeMissingAccounts() {
 		// Exercise the real JPA adapters with a deterministically unavailable pool.
 		// Updating credentials + soft eviction can race with background connection creation.
 		database.flyway().validate();

@@ -42,7 +42,7 @@ class UserAdministrationServiceTest {
 	}
 
 	@Test
-	void bootstrapRequiresExplicitCredentialsAndNeverResetsAnInitializedStore() {
+	void testBootstrapRequiresExplicitCredentialsAndNeverResetsAnInitializedStore() {
 		var service = service();
 		assertThrows(UserManagementException.class, () -> service.bootstrap("", ""));
 		assertThrows(UserManagementException.class, () -> service.bootstrap("operator", ""));
@@ -64,7 +64,7 @@ class UserAdministrationServiceTest {
 	}
 
 	@Test
-	void validatesBcryptByteLimitAndRedactsCredentialDtos() {
+	void testValidatesBcryptByteLimitAndRedactsCredentialDtos() {
 		String tooManyUtf8Bytes = "é".repeat(40);
 		assertThrows(UserManagementException.class, () ->
 				service().create("user", tooManyUtf8Bytes, true, Set.of(Role.USER)));

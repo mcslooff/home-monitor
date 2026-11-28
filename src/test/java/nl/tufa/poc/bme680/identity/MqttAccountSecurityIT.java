@@ -129,7 +129,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void onlyAdministratorsCanProvisionInspectRotateOrDisableAndIdsCannotEscapeTopics() throws Exception {
+	void testOnlyAdministratorsCanProvisionInspectRotateOrDisableAndIdsCannotEscapeTopics() throws Exception {
 		var users = context.getBean(UserAdministrationService.class);
 		users.create(prefix + "user", "test-user-secret", true, Set.of(Role.USER));
 		users.create(prefix + "sensor", "test-sensor-secret", true, Set.of(Role.SENSOR));
@@ -177,7 +177,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void rotationAndDisablePersistWithoutLeakingSecretsOrEnablingADisabledDevice(CapturedOutput output) throws Exception {
+	void testRotationAndDisablePersistWithoutLeakingSecretsOrEnablingADisabledDevice(CapturedOutput output) throws Exception {
 		var issued = device(prefix + "lifecycle", prefix + "lifecycle");
 		long id = issued.identity().id();
 		var encoder = context.getBean(PasswordEncoder.class);
@@ -216,7 +216,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void serviceAccountsReceiveExactSubscriptionsRegardlessOfCreationOrderAndNeverAuthenticateHttp() throws Exception {
+	void testServiceAccountsReceiveExactSubscriptionsRegardlessOfCreationOrderAndNeverAuthenticateHttp() throws Exception {
 		var backend = service(admin); // Same name as HTTP admin, but an independent credential domain.
 		assertTrue(backend.identity().grants().stream().allMatch(grant -> grant.permission() == Permission.SUBSCRIBE));
 		assertTrue(context.getBean(CamelContext.class).getRouteController().getRouteStatus("mqtt-producer").isStopped());
@@ -249,7 +249,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void serviceReceivesPermittedDeviceMeasurementsAndAuthorizedRetainedReplay() throws Exception {
+	void testServiceReceivesPermittedDeviceMeasurementsAndAuthorizedRetainedReplay() throws Exception {
 		var device = device(prefix + "allowedDevice", prefix + "allowedDevice");
 		var backend = service(prefix + "allowedBackend");
 		String topic = device.identity().grants().getFirst().topic();
@@ -280,7 +280,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void realBrokerRejectsAnonymousInvalidHttpOnlyAndCrossPrincipalCollisions(CapturedOutput output) throws Exception {
+	void testRealBrokerRejectsAnonymousInvalidHttpOnlyAndCrossPrincipalCollisions(CapturedOutput output) throws Exception {
 		var device = device(prefix + "wire", prefix + "wire");
 		var other = device(prefix + "otherWire", prefix + "otherWire");
 		String id = device.identity().clientIds().getFirst();
@@ -301,7 +301,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void realBrokerRevokesAllConnectionsOnRotateAndDisableAndFencesOldIds() throws Exception {
+	void testRealBrokerRevokesAllConnectionsOnRotateAndDisableAndFencesOldIds() throws Exception {
 		var service = service(prefix + "live");
 		var adminService = context.getBean(MqttAdministrationService.class);
 		try (var consumer = connect(mqttPort, service.identity().clientIds().getFirst(), service.identity().username(), service.secret());
@@ -327,7 +327,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void connectAlreadyCheckingAnOldSecretCannotSurviveTheRestartBarrier() throws Exception {
+	void testConnectAlreadyCheckingAnOldSecretCannotSurviveTheRestartBarrier() throws Exception {
 		var account = device(prefix + "racingWire", prefix + "racingWire");
 		var enteredStore = new CountDownLatch(1);
 		var releaseStore = new CountDownLatch(1);
@@ -387,7 +387,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void restartFailureKeepsAdmissionClosedAndAnAdministrativeRetryRecovers() throws Exception {
+	void testRestartFailureKeepsAdmissionClosedAndAnAdministrativeRetryRecovers() throws Exception {
 		var account = device(prefix + "restart", prefix + "restart");
 		var authentication = context.getBean(MqttAuthenticationService.class);
 		int port;
@@ -434,7 +434,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void malformedUtf8AndStorageOutageFailClosedAtTheWire() throws Exception {
+	void testMalformedUtf8AndStorageOutageFailClosedAtTheWire() throws Exception {
 		var device = device(prefix + "failureWire", prefix + "failureWire");
 		// A separate real listener uses the real persistence adapter until the injected store outage.
 		var failing = mock(MqttIdentityRepository.class, delegatesTo(identities));
@@ -540,7 +540,7 @@ class MqttAccountSecurityIT {
 	}
 
 	@Test
-	void failedGrantProvisioningRollsBackTheDeviceAndItsOwnPublishGrant() throws Exception {
+	void testFailedGrantProvisioningRollsBackTheDeviceAndItsOwnPublishGrant() throws Exception {
 		service(prefix + "failureBackend");
 		MqttIdentityRepository failing = mock(MqttIdentityRepository.class, delegatesTo(identities));
 		doThrow(new IllegalStateException("Injected grant failure")).when(failing)
