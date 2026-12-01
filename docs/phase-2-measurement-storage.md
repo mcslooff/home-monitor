@@ -29,6 +29,10 @@ success before its required commit point.
 
 ## Decisions to settle first (#26)
 
+The proposed [measurement storage contract](measurement-storage-contract.md)
+records the source review and the owner's selected commit-durability boundary.
+Its detailed policies await review; no storage behavior has been implemented.
+
 - Record device ID, station-name snapshot, device measurement time, server
   receipt time, temperature, humidity, pressure, gas resistance, and battery
   voltage. Confirm actual wire units and precision against DTOs and firmware.
