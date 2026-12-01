@@ -23,6 +23,14 @@ De Java-backend brengt metingen uit de verschillende bronnen samen en slaat ze o
 - **Historische overzichten** tonen grafieken voor een gekozen periode en samenvattingen per dag, week of maand, bijvoorbeeld energieverbruik per dag.
 - **Correlaties** helpen verbanden te onderzoeken. Leg bijvoorbeeld buitentemperatuur, cv-activiteit en gasverbruik over dezelfde periode naast elkaar om te zien hoe die samen veranderen.
 
+## Roadmap — fase 2
+
+De volgende fase voegt duurzame meetgegevensopslag in MariaDB toe. Het
+[fase-2-plan](docs/phase-2-measurement-storage.md) beschrijft issues
+[#26–#30](https://github.com/mcslooff/home-monitor/issues/26), hun afhankelijkheden,
+open ontwerpbeslissingen en verificatiecriteria. Dit is gepland werk: de huidige
+meetgegevensqueue logt metingen en slaat ze nog niet op in de database.
+
 ## Werken met de POC
 
 Voor eerste installatie, secrets, firmwarevoorwaarden, omschakeling en herstel:
