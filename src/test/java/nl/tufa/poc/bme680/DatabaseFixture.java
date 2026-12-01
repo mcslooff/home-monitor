@@ -58,6 +58,22 @@ public final class DatabaseFixture implements AutoCloseable {
 		return new DriverManagerDataSource(url, username, password);
 	}
 
+	/** Upgrade tests need an empty database, independent of the shared test store. */
+	public static DatabaseFixture openMigrationDatabase() {
+		String migrationUrl = System.getenv("TEST_MIGRATION_DATABASE_URL");
+		if (migrationUrl != null && !migrationUrl.isBlank()) {
+			if (migrationUrl.equals(System.getenv("TEST_DATABASE_URL"))) {
+				throw new IllegalStateException("Migration and shared test databases must be different");
+			}
+			return new DatabaseFixture(null, migrationUrl,
+					requiredEnvironment("TEST_DATABASE_USERNAME"), requiredEnvironment("TEST_DATABASE_PASSWORD"));
+		}
+		if (System.getenv("TEST_DATABASE_URL") != null) {
+			throw new IllegalStateException("Supply an empty TEST_MIGRATION_DATABASE_URL for migration tests");
+		}
+		return open();
+	}
+
 	public Flyway flyway() {
 		return Flyway.configure().dataSource(dataSource()).cleanDisabled(true).load();
 	}

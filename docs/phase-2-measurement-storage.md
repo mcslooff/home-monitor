@@ -13,7 +13,8 @@ measurement retention, database-failure recovery, or complete topic isolation.
 
 ## Implementation issues
 
-All issues below are open planning work, not implemented functionality.
+#26 is complete. #27 is in progress; the schema/repository capability does not
+wire live ingestion. #28–#30 remain planned implementation/verification work.
 
 | Order | Issue | Deliverable | Dependencies |
 | --- | --- | --- | --- |
@@ -29,9 +30,10 @@ success before its required commit point.
 
 ## Decisions to settle first (#26)
 
-The proposed [measurement storage contract](measurement-storage-contract.md)
+The accepted [measurement storage contract](measurement-storage-contract.md)
 records the source review and the owner's selected commit-durability boundary.
-Its detailed policies await review; no storage behavior has been implemented.
+The [storage capability notes](measurement-store.md) describe #27's schema,
+repository transactions, privileges, and disposable-database verification.
 
 - Record device ID, station-name snapshot, device measurement time, server
   receipt time, temperature, humidity, pressure, gas resistance, and battery

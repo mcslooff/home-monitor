@@ -81,7 +81,9 @@ de bronreview is geen bewijs van wat momenteel op ieder apparaat draait.
    ```
 
    Gebruik voor integratietests uitsluitend disposable containers of een aparte
-   testdatabase; nooit de operationele identiteitdatabase.
+   testdatabase; nooit de operationele identiteitdatabase. Zonder containers heeft
+   de V4→V5-upgradetest ook een afzonderlijke lege `TEST_MIGRATION_DATABASE_URL`
+   nodig; zie [de opslagnotities](measurement-store.md).
 2. Maak een eigen lege database en beperkte accounts via de bestaande
    DBA-procedure. Gebruik geen globaal beheeraccount als runtime-account.
    Flyway V1–V4 vereisen binnen die database DDL, waaronder `CREATE` en `ALTER`,
@@ -91,6 +93,10 @@ de bronreview is geen bewijs van wat momenteel op ieder apparaat draait.
    afzonderlijke Flyway-gebruiker de history kan lezen/schrijven en dat
    Hibernate via runtimecredentials zijn schemametadata kan valideren.
    Beoordeel nieuwe migraties afzonderlijk. Hibernate blijft `validate`.
+   V5 voegt de meetgegevenstabel toe zonder ingestie al aan te sluiten.
+   Een apart runtime-account heeft hiervoor alleen `SELECT/INSERT` op
+   `measurement` en toegang tot schemametadata nodig; bestaande identity- en
+   lockprivileges blijven nodig. Zie [schema en transacties](measurement-store.md).
 3. Gebruik [het niet-geheime configuratievoorbeeld](../config/runtime.env.example).
    Adressen en accountnamen zijn voorbeelden, geen operationele defaults om blind
    over te nemen.
@@ -116,6 +122,32 @@ Het voorbeeld vereist dat de secret-directory bestaat. Ontbrekende verplichte
 waarden zijn een configuratiefout, geen reden om defaults toe te voegen.
 Verwijder bootstrapsecret en bootstrapgebruikersnaam na de eerste inrichting.
 Een bestaande gebruikerstabel wordt niet door nieuwe bootstrapcredentials gewijzigd.
+
+### Kloksynchronisatie en meettijdstippen
+
+Linux-containers delen de realtimeklok van de host. Laat NTP op de host draaien;
+voeg geen NTP-daemon, `SYS_TIME` of `--privileged` aan Home Monitor toe.
+Controleer vóór ingebruikname of bij onverwachte toekomstige metingen:
+
+```sh
+timedatectl show --property=NTP --property=NTPSynchronized
+timedatectl timesync-status --no-pager
+date -u
+podman exec home-monitor-dev date -u
+```
+
+De host moet gesynchroniseerd zijn; een andere weergegeven tijdzone is geen
+klokafwijking. Op de ontwikkelhost is op 2026-12-01 bevestigd dat
+`systemd-timesyncd` actief/enabled is, `NTPSynchronized=yes` rapporteert en de
+containerklok met de host overeenkomt. Dit is geen doorlopende NTP-healthcheck.
+
+`application.yml` configureert `measurement.future-tolerance: 1m` en
+`measurement.earliest-timestamp: 2020-01-01T00:00:00Z`. Dit verwerpt nul en
+epoch-plus-uptime-metingen van een ESP zonder werkende NTP-klok, maar behoudt
+geldige oudere backlog vanaf de ingestelde begindatum. De toekomstige tolerantie
+is inclusief; negatieve tolerantie is een configuratiefout. HTTP geeft bij een
+ongeldig meettijdstip 400, MQTT verwerpt de meting met een veilige waarschuwing.
+Deze broncodewijziging is pas actief na een afzonderlijk goedgekeurde deployment.
 
 ## 4. Eerste inrichting zonder verbonden apparaten
 

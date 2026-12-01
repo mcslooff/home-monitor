@@ -9,6 +9,7 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import nl.tufa.poc.bme680.identity.application.MqttAuthorizationService;
+import nl.tufa.poc.bme680.measurement.application.InvalidMeasurementTimeException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -67,6 +68,8 @@ public class MqttRoutes extends RouteBuilder {
                 bme680Service.registerMeasurement(measurement);
             })
             .log(LoggingLevel.DEBUG, "Processed measurement topic=${exchangeProperty.measurementTopic}")
+            .doCatch(InvalidMeasurementTimeException.class)
+                .log(LoggingLevel.WARN, "MQTT measurement rejected: invalid measurement time")
             .doCatch(Exception.class)
                 .log(LoggingLevel.WARN, "MQTT measurement could not be processed")
             .end();

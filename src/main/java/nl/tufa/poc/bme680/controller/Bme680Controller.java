@@ -10,12 +10,14 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nl.tufa.poc.bme680.controller.dto.Bme680MeasurementDto;
 import nl.tufa.poc.bme680.services.Bme680Service;
+import nl.tufa.poc.bme680.measurement.application.InvalidMeasurementTimeException;
 
 @Slf4j
 @RestController
@@ -42,6 +44,11 @@ public class Bme680Controller {
 
 		bme680Service.registerMeasurement(value);
 		return ResponseEntity.ok("success");
+	}
+
+	@ExceptionHandler(InvalidMeasurementTimeException.class)
+	public ResponseEntity<String> invalidMeasurementTime(InvalidMeasurementTimeException exception) {
+		return ResponseEntity.badRequest().body(exception.getMessage());
 	}
 
 }

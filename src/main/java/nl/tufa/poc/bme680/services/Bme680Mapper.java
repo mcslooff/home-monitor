@@ -1,6 +1,7 @@
 package nl.tufa.poc.bme680.services;
 
 import java.util.Date;
+import java.time.Instant;
 
 import org.springframework.stereotype.Service;
 
@@ -11,6 +12,10 @@ import nl.tufa.poc.bme680.model.Bme680Measurement;
 public class Bme680Mapper {
 
 	public Bme680Measurement map(Bme680MeasurementDto dto) {
+		return map(dto, Instant.now());
+	}
+
+	public Bme680Measurement map(Bme680MeasurementDto dto, Instant receivedAt) {
 		var measurement = dto.getMeasurement();
 
 		return Bme680Measurement.builder().airpressure(measurement.getAirPressure().getValue().doubleValue())
@@ -22,7 +27,8 @@ public class Bme680Mapper {
 				.stationName(dto.getStation().getName())
 				.temperature(measurement.getTemperature().getValue().doubleValue())
 				.timestamp(new Date(dto.getTimestamp() * 1000L))
-				.voc(measurement.getGasResistance().getValue().doubleValue()).build();
+				.voc(measurement.getGasResistance().getValue().doubleValue())
+				.receivedAt(Date.from(receivedAt)).build();
 	}
 
 }
