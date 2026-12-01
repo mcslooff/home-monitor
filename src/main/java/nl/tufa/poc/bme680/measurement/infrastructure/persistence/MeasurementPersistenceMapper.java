@@ -10,17 +10,30 @@ final class MeasurementPersistenceMapper {
 	}
 
 	static MeasurementEntity toEntity(Measurement measurement) {
-		return new MeasurementEntity(null, measurement.deviceId(), measurement.stationName(),
-				LocalDateTime.ofInstant(measurement.measuredAt(), ZoneOffset.UTC),
-				LocalDateTime.ofInstant(measurement.receivedAt(), ZoneOffset.UTC),
-				measurement.temperature(), measurement.humidity(), measurement.airPressure(),
-				measurement.gasResistance(), measurement.batteryVoltage());
+		return MeasurementEntity.builder()
+				.deviceId(measurement.deviceId())
+				.stationName(measurement.stationName())
+				.measuredAt(LocalDateTime.ofInstant(measurement.measuredAt(), ZoneOffset.UTC))
+				.receivedAt(LocalDateTime.ofInstant(measurement.receivedAt(), ZoneOffset.UTC))
+				.temperature(measurement.temperature())
+				.humidity(measurement.humidity())
+				.airPressure(measurement.airPressure())
+				.gasResistance(measurement.gasResistance())
+				.batteryVoltage(measurement.batteryVoltage())
+				.build();
 	}
 
 	static Measurement toDomain(MeasurementEntity entity) {
-		return new Measurement(entity.getDeviceId(), entity.getStationName(),
-				entity.getMeasuredAt().toInstant(ZoneOffset.UTC), entity.getReceivedAt().toInstant(ZoneOffset.UTC),
-				entity.getTemperature(), entity.getHumidity(), entity.getAirPressure(),
-				entity.getGasResistance(), entity.getBatteryVoltage());
+		return Measurement.builder()
+				.deviceId(entity.getDeviceId())
+				.stationName(entity.getStationName())
+				.measuredAt(entity.getMeasuredAt().toInstant(ZoneOffset.UTC))
+				.receivedAt(entity.getReceivedAt().toInstant(ZoneOffset.UTC))
+				.temperature(entity.getTemperature())
+				.humidity(entity.getHumidity())
+				.airPressure(entity.getAirPressure())
+				.gasResistance(entity.getGasResistance())
+				.batteryVoltage(entity.getBatteryVoltage())
+				.build();
 	}
 }

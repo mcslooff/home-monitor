@@ -16,9 +16,8 @@ class MeasurementTest {
 	@Test
 	void testExactDecimalNormalizationAndReadingComparisonIgnoreMetadata() {
 		var sample = MeasurementSamples.reading("living-room");
-		var replay = new Measurement(sample.deviceId(), "renamed", sample.measuredAt(),
-				sample.receivedAt().plusSeconds(10), new BigDecimal("18.2930000"),
-				sample.humidity(), sample.airPressure(), sample.gasResistance(), sample.batteryVoltage());
+		var replay = sample.toBuilder().stationName("renamed").receivedAt(sample.receivedAt().plusSeconds(10))
+				.temperature(new BigDecimal("18.2930000")).build();
 		assertTrue(sample.hasSameReadings(replay));
 		assertEquals(new BigDecimal("18.293000"), sample.temperature());
 		assertEquals(new BigDecimal("1146.900000"), sample.gasResistance());
@@ -35,21 +34,14 @@ class MeasurementTest {
 		}
 		assertEquals(new BigDecimal("99999999999999.999999"),
 				MeasurementSamples.withTemperature(sample, "99999999999999.999999").temperature());
-		assertThrows(NullPointerException.class, () -> new Measurement(sample.deviceId(), sample.stationName(),
-				sample.measuredAt(), sample.receivedAt(), null, sample.humidity(), sample.airPressure(),
-				sample.gasResistance(), sample.batteryVoltage()));
-		assertThrows(IllegalArgumentException.class, () -> new Measurement(sample.deviceId(), sample.stationName(),
-				sample.measuredAt(), sample.receivedAt(), sample.temperature(), new BigDecimal("100.000001"),
-				sample.airPressure(), sample.gasResistance(), sample.batteryVoltage()));
-		assertThrows(IllegalArgumentException.class, () -> new Measurement(sample.deviceId(), sample.stationName(),
-				sample.measuredAt(), sample.receivedAt(), sample.temperature(), sample.humidity(),
-				BigDecimal.ZERO, sample.gasResistance(), sample.batteryVoltage()));
-		assertThrows(IllegalArgumentException.class, () -> new Measurement(sample.deviceId(), sample.stationName(),
-				sample.measuredAt(), sample.receivedAt(), sample.temperature(), sample.humidity(),
-				sample.airPressure(), new BigDecimal("-0.1"), sample.batteryVoltage()));
-		assertThrows(IllegalArgumentException.class, () -> new Measurement(sample.deviceId(), sample.stationName(),
-				sample.measuredAt(), sample.receivedAt(), sample.temperature(), sample.humidity(),
-				sample.airPressure(), sample.gasResistance(), new BigDecimal("5.001")));
+		assertThrows(NullPointerException.class, () -> sample.toBuilder().temperature(null).build());
+		assertThrows(IllegalArgumentException.class,
+				() -> sample.toBuilder().humidity(new BigDecimal("100.000001")).build());
+		assertThrows(IllegalArgumentException.class, () -> sample.toBuilder().airPressure(BigDecimal.ZERO).build());
+		assertThrows(IllegalArgumentException.class,
+				() -> sample.toBuilder().gasResistance(new BigDecimal("-0.1")).build());
+		assertThrows(IllegalArgumentException.class,
+				() -> sample.toBuilder().batteryVoltage(new BigDecimal("5.001")).build());
 	}
 
 	@Test
@@ -71,7 +63,6 @@ class MeasurementTest {
 	}
 
 	private static Measurement withTimes(Measurement sample, Instant measuredAt, Instant receivedAt) {
-		return new Measurement(sample.deviceId(), sample.stationName(), measuredAt, receivedAt,
-				sample.temperature(), sample.humidity(), sample.airPressure(), sample.gasResistance(), sample.batteryVoltage());
+		return sample.toBuilder().measuredAt(measuredAt).receivedAt(receivedAt).build();
 	}
 }

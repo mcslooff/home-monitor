@@ -12,33 +12,23 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.measurement.application.MeasurementTimePolicy;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository;
 
 @Repository
+@RequiredArgsConstructor
 public class JpaMeasurementRepositoryAdapter implements MeasurementRepository {
 	private final SpringDataMeasurementRepository measurements;
-	private final TransactionTemplate writes;
-	private final TransactionTemplate reads;
+	private final PlatformTransactionManager transactions;
 	private final MeasurementTimePolicy timePolicy;
-
-	public JpaMeasurementRepositoryAdapter(SpringDataMeasurementRepository measurements,
-			PlatformTransactionManager transactions, MeasurementTimePolicy timePolicy) {
-		this.measurements = measurements;
-		this.timePolicy = timePolicy;
-		writes = new TransactionTemplate(transactions);
-		writes.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		reads = new TransactionTemplate(transactions);
-		reads.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		reads.setReadOnly(true);
-	}
 
 	@Override
 	public StoreResult store(Measurement measurement) {
 		timePolicy.validate(measurement.measuredAt(), measurement.receivedAt());
 		try {
-			return writes.execute(status -> {
+			return transaction(false).execute(status -> {
 				measurements.saveAndFlush(MeasurementPersistenceMapper.toEntity(measurement));
 				return StoreResult.STORED;
 			});
@@ -57,9 +47,16 @@ public class JpaMeasurementRepositoryAdapter implements MeasurementRepository {
 
 	@Override
 	public Optional<Measurement> find(String deviceId, Instant measuredAt) {
-		return reads.execute(status -> measurements.findByDeviceIdAndMeasuredAt(
+		return transaction(true).execute(status -> measurements.findByDeviceIdAndMeasuredAt(
 				deviceId, LocalDateTime.ofInstant(measuredAt, ZoneOffset.UTC))
 				.map(MeasurementPersistenceMapper::toDomain));
+	}
+
+	private TransactionTemplate transaction(boolean readOnly) {
+		var transaction = new TransactionTemplate(transactions);
+		transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		transaction.setReadOnly(readOnly);
+		return transaction;
 	}
 
 	private static boolean isMeasurementKeyConflict(Throwable exception) {

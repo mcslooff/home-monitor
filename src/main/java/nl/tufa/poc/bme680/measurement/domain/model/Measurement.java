@@ -5,10 +5,13 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.Objects;
 
+import lombok.Builder;
+
 /**
  * One normalized, full-profile measurement. Units are C, %, hPa, kOhm and V.
  * Ingress identity binding and wire-unit validation belong to the caller.
  */
+@Builder(toBuilder = true)
 public record Measurement(String deviceId, String stationName, Instant measuredAt, Instant receivedAt,
 		BigDecimal temperature, BigDecimal humidity, BigDecimal airPressure,
 		BigDecimal gasResistance, BigDecimal batteryVoltage) {

@@ -45,6 +45,11 @@ fractional JSON timestamps, and HTTP/MQTT source binding remain ingress work in
 The framework-free `measurement.domain` contains `Measurement` and the
 `MeasurementRepository` port. The JPA entity, mapping, Spring Data repository,
 and transaction management live in `measurement.infrastructure.persistence`.
+Lombok supplies constructor injection and named-field builders. The immutable
+record's explicit constructor still validates every construction, including
+`builder()` and `toBuilder()` results. Architecture checks allow only Lombok's
+generated-code marker in addition to Java/domain dependencies, not runtime
+framework dependencies.
 The existing mutable `model.Bme680Measurement` remains unchanged for current
 ingestion; it is not the durable store model.
 

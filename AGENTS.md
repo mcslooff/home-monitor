@@ -1,5 +1,8 @@
 # Working agreements
 
+- Prefer Lombok for generated boilerplate such as constructor injection and
+  getters. Keep immutable value models as Java records; use `@Builder` when named
+  fields improve readability. Keep constructors with invariant checks explicit.
 - Prefix every JUnit test method name with `test`; lifecycle methods and helpers
   are exempt. Checkstyle enforces this naming rule.
 - Do not add attack-style code, including in tests or diagnostic scripts. The owner

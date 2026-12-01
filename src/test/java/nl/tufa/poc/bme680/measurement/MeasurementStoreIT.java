@@ -192,9 +192,8 @@ class MeasurementStoreIT {
 	void testReplayAndChangedReadingsDoNotOverwriteFirstCommittedSnapshot() {
 		var sample = MeasurementSamples.reading(prefix);
 		assertEquals(StoreResult.STORED, measurements.store(sample));
-		var replay = new Measurement(sample.deviceId(), "renamed", sample.measuredAt(),
-				sample.receivedAt().plusSeconds(10), new BigDecimal("18.2930000"), sample.humidity(),
-				sample.airPressure(), sample.gasResistance(), sample.batteryVoltage());
+		var replay = sample.toBuilder().stationName("renamed").receivedAt(sample.receivedAt().plusSeconds(10))
+				.temperature(new BigDecimal("18.2930000")).build();
 		assertEquals(StoreResult.DUPLICATE, measurements.store(replay));
 		reopenContext();
 		assertEquals(StoreResult.DUPLICATE, measurements.store(replay));
@@ -328,8 +327,7 @@ class MeasurementStoreIT {
 	}
 
 	private static Measurement withTimes(Measurement sample, Instant measuredAt, Instant receivedAt) {
-		return new Measurement(sample.deviceId(), sample.stationName(), measuredAt, receivedAt,
-				sample.temperature(), sample.humidity(), sample.airPressure(), sample.gasResistance(), sample.batteryVoltage());
+		return sample.toBuilder().measuredAt(measuredAt).receivedAt(receivedAt).build();
 	}
 
 	@Configuration(proxyBeanMethods = false)

@@ -5,6 +5,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import org.junit.jupiter.api.Test;
 
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 
@@ -13,8 +15,10 @@ class MeasurementArchitectureTest {
 	void testMeasurementDomainAndRepositoryPortDependOnlyOnJavaAndTheirDomain() {
 		var domain = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.measurement.domain");
-		classes().should().onlyDependOnClassesThat()
-				.resideInAnyPackage("java..", "nl.tufa.poc.bme680.measurement.domain..").check(domain);
+		var allowed = JavaClass.Predicates.resideInAnyPackage("java..", "nl.tufa.poc.bme680.measurement.domain..")
+				.or(DescribedPredicate.describe("Lombok generated-code marker",
+						(JavaClass dependency) -> dependency.getName().equals("lombok.Generated")));
+		classes().should().onlyDependOnClassesThat(allowed).check(domain);
 	}
 
 	@Test
