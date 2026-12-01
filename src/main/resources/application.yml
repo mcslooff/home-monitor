@@ -19,6 +19,12 @@ spring:
     init:
       mode: never
 
+measurement:
+  # Reject unsynchronized ESP epoch-plus-uptime readings without rejecting real backlog.
+  earliest-timestamp: 2020-01-01T00:00:00Z
+  # Containers use the NTP-synchronized host clock.
+  future-tolerance: 1m
+
 mqtt:
   broker:
     host: 0.0.0.0

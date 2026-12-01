@@ -115,6 +115,13 @@ de JaCoCo-percentages. Een gefaalde build publiceert geen nieuw dekkingsrapport.
 
 Zonder containeromgeving kun je een **aparte, lege testdatabase** op MariaDB 11.8 beschikbaar stellen via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en `TEST_DATABASE_PASSWORD`. De tests passen echte Flyway-migraties toe; gebruik nooit een productie- of ontwikkeldatabase met waardevolle gegevens. Er is geen H2-vervanging en een ontbrekende database/containeromgeving leidt tot een testfout, niet tot overgeslagen tests.
 
+De V4→V5-upgradetest vereist daarnaast een **andere lege database** via
+`TEST_MIGRATION_DATABASE_URL`, met dezelfde testcredentials. Deze database mag
+geen bestaande Flyway-history hebben; de test wist of downgradet geen schema.
+Zie de [meetgegevensopslagbasis](docs/measurement-store.md) voor schema, privileges,
+transacties en testinstructies. De opslagadapter is nog niet op de bestaande
+HTTP-/MQTT-meetgegevensverwerking aangesloten; dat volgt in #28/#29.
+
 ### Databaseconfiguratie en migraties
 
 Maak vooraf een lege database en een eigen databaseaccount aan; de applicatie maakt geen database of databasegebruikers aan. Lever de volgende variabelen aan via je shell, container- of secretconfiguratie:

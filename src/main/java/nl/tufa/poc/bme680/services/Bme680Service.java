@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.time.Clock;
+import java.time.temporal.ChronoUnit;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -16,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nl.tufa.poc.bme680.controller.dto.Bme680MeasurementDto;
 import nl.tufa.poc.bme680.model.Bme680Measurement;
+import nl.tufa.poc.bme680.measurement.application.MeasurementTimePolicy;
 
 @Slf4j
 @Service
@@ -23,6 +26,8 @@ import nl.tufa.poc.bme680.model.Bme680Measurement;
 public class Bme680Service {
 
 	private final Bme680Mapper mapper;
+	private final MeasurementTimePolicy timePolicy;
+	private final Clock clock;
 
 	private final Map<Integer, Date> register = new HashMap<>();
 
@@ -33,7 +38,9 @@ public class Bme680Service {
 
 	public void registerMeasurement(Bme680MeasurementDto dto) {
 
-		var entity = mapper.map(dto);
+		var receivedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
+		timePolicy.validateEpochSeconds(dto.getTimestamp(), receivedAt);
+		var entity = mapper.map(dto, receivedAt);
 
 		synchronized (this) {
 			if (register.get(entity.hashCode()) == null) {
