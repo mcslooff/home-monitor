@@ -3,8 +3,9 @@
 De basis implementeert de login-/sessiegrens uit het
 [goedgekeurde beheercontract](admin-ui-contract.md). Ze biedt Thymeleaf-pagina's,
 lokaal vastgezette HTMX 2.0.8-assets, een ADMIN-startpagina en POST-logout onder
-`/admin/ui`. Gebruikers-/HTTP- en MQTT-beheeroperaties/-schermen volgen apart;
-geen live deployment of accountmutatie hoort bij deze wijziging.
+`/admin/ui`. Gebruikers-/HTTP- en MQTT-beheeroperaties/-schermen volgen apart.
+Na de bouw-/testverificatie is de hieronder afzonderlijk goedgekeurde lokale
+testuitrol uitgevoerd; er zijn geen beheeraccounts of credentials gewijzigd.
 
 ## Verificatie op 6 december 2026
 
@@ -37,6 +38,41 @@ JaCoCo uit deze clean run: **93,0% regels** (813/874), **80,1% branches**
 (330/412), **95,1% methoden** (269/283), **94,0% instructies** (4392/4672).
 De packaged child-JVM's en lokale browserrun zijn niet geïnstrumenteerd.
 
+## Afzonderlijk goedgekeurde lokale testuitrol
+
+Op 6 december 2026 is runtimecommit `a6c2dcf` op verzoek van de eigenaar uitgerold
+als `localhost/home-monitor:ui42-a6c2dcf` in `home-monitor-dev`, voor UI-feedback.
+De eigenaar heeft de beschikbare basisinterface bekeken en geaccepteerd;
+uitgebreidere kleuren/styling blijven vervolgwerk, niet onderdeel van #42.
+
+- Image gebouwd uit uitsluitend de reeds geverifieerde JAR en een runtime-
+  Dockerfile; geen secrets in de buildcontext. JAR-checksum in het image gelijk
+  aan die van het geverifieerde artifact.
+- Na graceful stop van de oude app een actuele, volledige pre-V6-backup gemaakt
+  en versleuteld. Decryptie en restore op een afzonderlijke MariaDB 11.8 met
+  `--network=none` geverifieerd: alle 1215 meetrijen en identiteiten kwamen overeen.
+- Eerste start bereikte de DB niet: de container miste de bestaande rootless
+  `--userns=keep-id`-mapping en kon de read-only secrets niet lezen. De oorspronkelijke
+  mapping is hersteld zonder ruimere secretrechten; daarna is V5→V6 geslaagd.
+- Bestaande meetrijen (alle waarden/tijden), accounts, rollen en MQTT-grants
+  onveranderd bevestigd. Beide ADMIN-API's gaven 200. Chromium-login,
+  ADMIN-startpagina, lokale HTMX en logout werkten met het bestaande account.
+- Normale fysieke-sensoringestie hervatte; aantal meetrijen van 1215 naar 1247
+  tijdens de verificatie. Geen synthetische live metingen of accountmutaties.
+- HTTP blijft loopback `127.0.0.1:8180`; MQTT-/Camel-configuratie, hostnetwerk,
+  UID/GID 1000 en read-only secretmount behouden. Geen wachtwoorden in de
+  gecontroleerde applicatielogs gevonden. `open-webui` ongemoeid gelaten.
+- Oude container/image bewaard; geen live restore, downgrade of rollback uitgevoerd.
+  Een extra live herstart na cutover is niet getest. De lokale sleutels/archieven
+  vormen geen off-host disaster-recoverygarantie.
+
+Het beschermde deploymentrecord staat buiten Git onder
+`~/.local/state/home-monitor/backups/deployment-ui42-20261206T144021Z.json`.
+Het verwijst naar backup, beschermde sleutel, checksums en verificatie; geen dumps,
+credentials of privésleutels zijn in deze repository opgenomen.
+Deze verificatie geldt voor de runtimecommit hierboven; de handoff-update wijzigt
+alleen documentatie, niet de uitgerolde code.
+
 ## Grenzen en vervolg
 
 - Echte HTTPS-/proxycookieconfiguratie, andere browsers en de idle-timeout na
@@ -47,4 +83,5 @@ De packaged child-JVM's en lokale browserrun zijn niet geïnstrumenteerd.
   bescherming, accountdelete/reserveringen en handmatig grantbeheer nog niet.
 - Geen wijziging aan Moquette of claim van volledige topicisolatie/publieke
   geschiktheid. Geen uitgesloten MQTT-tests toegevoegd.
-- Er is geen dev-/productie-uitrol, live migratie of herstelactie uitgevoerd.
+- Alleen de hierboven goedgekeurde lokale testuitrol en V6-migratie zijn uitgevoerd;
+  geen productie-uitrol of herstel over waardevolle live data.

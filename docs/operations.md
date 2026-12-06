@@ -307,6 +307,14 @@ hostmapping aanvankelijk uitsluitend aan loopback. `EXPOSE` publiceert geen
 poorten en is geen toegangsbeveiliging. Containerimage-uitvoering is alleen
 geverifieerd als dat expliciet in het verificatieregister staat.
 
+Bij rootless Podman hoort ook de gebruikersnamespace bij de runtimeconfiguratie.
+De lokale testomgeving gebruikt `--userns=keep-id --user=1000:1000`, met de
+secret-directory read-only gemount. Alleen `--user=1000:1000` behouden is niet
+voldoende: zonder dezelfde mapping kan de container de hostsecrets niet lezen.
+Vergelijk de oorspronkelijke create-opties/UID-mapping vóór vervanging; verruim
+geen secretrechten en kopieer geen secrets het image in om een mappingfout op te lossen.
+Zie de [UI-basis-handoff](admin-ui-foundation.md) voor de uitgevoerde testuitrol.
+
 ## 5. Back-up en daadwerkelijke cutover
 
 - [ ] Firmwarevoorwaarden zijn op ieder actief/in scope apparaat getest; claim
