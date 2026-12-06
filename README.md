@@ -57,6 +57,15 @@ testdekking, uitgevoerde devuitrol en resterende grenzen.
 Controleer opgeslagen geschiedenis via de interne repository of bevoegde
 read-only database-inspectie, niet via een nog niet bestaande historie-API.
 
+## Admin UI — contractvoorbereiding
+
+Roadmapitem 3 gebruikt Thymeleaf en HTMX voor gebruikers-/HTTP-accountbeheer en
+MQTT-client-/rechtenbeheer. Het [beheercontract en de schermflows](docs/admin-ui-contract.md)
+voor [#41](https://github.com/mcslooff/home-monitor/issues/41) inventariseren de
+bestaande API's en leggen de door de eigenaar goedgekeurde lifecycle-/
+securityuitgangspunten vast.
+Dit is voorbereiding, geen geïmplementeerde UI; het meetdashboard volgt apart.
+
 ## Werken met de POC
 
 Voor eerste installatie, secrets, firmwarevoorwaarden, omschakeling en herstel:
