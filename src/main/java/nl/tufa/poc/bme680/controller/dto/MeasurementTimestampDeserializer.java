@@ -1,0 +1,17 @@
+package nl.tufa.poc.bme680.controller.dto;
+
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+
+/** Never silently truncate a fractional wire timestamp into a measurement key. */
+public class MeasurementTimestampDeserializer extends ValueDeserializer<Long> {
+	@Override
+	public Long deserialize(JsonParser parser, DeserializationContext context) {
+		if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
+			return context.reportInputMismatch(Long.class, "timestamp must be integer Unix seconds");
+		}
+		return parser.getLongValue();
+	}
+}

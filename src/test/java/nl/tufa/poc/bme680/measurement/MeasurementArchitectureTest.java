@@ -22,20 +22,22 @@ class MeasurementArchitectureTest {
 	}
 
 	@Test
-	void testStorageCapabilityDoesNotWireExistingIngestionToPersistence() {
+	void testIngestionDoesNotDependOnPersistenceImplementation() {
 		var ingestion = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.services", "nl.tufa.poc.bme680.routes",
 						"nl.tufa.poc.bme680.controller");
 		noClasses().should().dependOnClassesThat()
-				.resideInAnyPackage("nl.tufa.poc.bme680.measurement.domain.port..",
-						"nl.tufa.poc.bme680.measurement.infrastructure.persistence..").check(ingestion);
+				.resideInAnyPackage("nl.tufa.poc.bme680.measurement.infrastructure.persistence..").check(ingestion);
 	}
 
 	@Test
-	void testApplicationTimePolicyDoesNotDependOnSpringPersistenceOrWeb() {
+	void testApplicationDoesNotDependOnSpringPersistenceOrWeb() {
 		var application = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.measurement.application");
-		classes().should().onlyDependOnClassesThat().resideInAnyPackage("java..",
-				"nl.tufa.poc.bme680.measurement.application..", "nl.tufa.poc.bme680.measurement.domain..").check(application);
+		var allowed = JavaClass.Predicates.resideInAnyPackage("java..",
+				"nl.tufa.poc.bme680.measurement.application..", "nl.tufa.poc.bme680.measurement.domain..")
+				.or(DescribedPredicate.describe("Lombok generated-code marker",
+						(JavaClass dependency) -> dependency.getName().equals("lombok.Generated")));
+		classes().should().onlyDependOnClassesThat(allowed).check(application);
 	}
 }

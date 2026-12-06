@@ -73,6 +73,8 @@ class HttpUserSecurityIT {
 		try {
 			if (context != null) {
 				// Only remove this suite's own rows, even with an external test database.
+				context.getBean(nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementConstraintProbeRepository.class)
+						.deleteOwnedMeasurements(prefix + "%");
 				var mqtt = context.getBean(SpringDataMqttIdentityRepository.class);
 				mqtt.findAll().stream().filter(identity -> identity.getUsername().startsWith(prefix))
 						.forEach(identity -> mqtt.deleteById(identity.getId()));
@@ -250,12 +252,12 @@ class HttpUserSecurityIT {
 		mvc = MockMvcBuilders.webAppContextSetup((WebApplicationContext) context).apply(springSecurity()).build();
 	}
 
-	private static String measurement() {
+	private String measurement() {
 		return """
 				{"timestamp":1795478400,
-				 "station":{"id":"securitytest","name":"securitytest","power":{"voltage":3.3}},
+				 "station":{"id":"%s","name":"securitytest","power":{"voltage":3.3}},
 				 "measurement":{"temperature":{"value":21.5},"airPressure":{"value":1013},
 				 "humidity":{"value":50},"gasResistance":{"value":100}}}
-				""";
+				""".formatted(prefix);
 	}
 }

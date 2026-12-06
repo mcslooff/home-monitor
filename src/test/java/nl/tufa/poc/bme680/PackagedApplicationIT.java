@@ -17,6 +17,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.Base64;
 import java.util.concurrent.TimeUnit;
@@ -30,10 +34,24 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.persistence.autoconfigure.EntityScan;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+
+import nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementEntity;
+import nl.tufa.poc.bme680.measurement.infrastructure.persistence.SpringDataMeasurementRepository;
+import nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementConstraintProbeRepository;
 
 class PackagedApplicationIT {
 
 	private static DatabaseFixture database;
+	private static ConfigurableApplicationContext reader;
+	private static SpringDataMeasurementRepository measurements;
 	private static final String BOOTSTRAP_USERNAME = "packaged-" + UUID.randomUUID();
 	private static final String BOOTSTRAP_PASSWORD = "test-" + UUID.randomUUID();
 	private static final String DEVICE_ID = "packaged" + UUID.randomUUID().toString().replace("-", "");
@@ -41,13 +59,19 @@ class PackagedApplicationIT {
 	@BeforeAll
 	static void startDatabase() {
 		database = DatabaseFixture.open();
+		reader = new SpringApplicationBuilder(MeasurementReaderConfiguration.class).web(WebApplicationType.NONE)
+				.initializers(application -> TestPropertyValues.of(database.springProperties()).applyTo(application)).run();
+		measurements = reader.getBean(SpringDataMeasurementRepository.class);
 	}
 
 	@AfterAll
 	static void stopDatabase() {
 		if (database != null) {
 			try {
+				reader.getBean(MeasurementConstraintProbeRepository.class).deleteOwnedMeasurements(DEVICE_ID + "%");
+				reader.close();
 				database.removeHttpTestUser(BOOTSTRAP_USERNAME, BOOTSTRAP_PASSWORD);
+				database.removeHttpTestUser(DEVICE_ID + "http", BOOTSTRAP_PASSWORD);
 				database.removeMqttTestIdentities(DEVICE_ID);
 			} finally {
 				database.close();
@@ -157,22 +181,30 @@ class PackagedApplicationIT {
 							}
 							""".formatted(deviceId);
 					client.publish("sensors/" + deviceId + "/measur", payload.getBytes(StandardCharsets.UTF_8), 1, false);
-					// Observe the normal service boundary, not just the broker's PUBACK.
-					awaitLog(application, log, "deviceId=" + deviceId);
+					// A separate DB connection observes committed data, not a PUBACK or a log line.
+					var stored = awaitMeasurement(deviceId, 1795478400);
+					assertEquals(deviceId, stored.getStationName(), "MQTT topic replaces the payload station name");
+					assertEquals(new BigDecimal("21.500000"), stored.getTemperature());
+					assertEquals(new BigDecimal("1013.000000"), stored.getAirPressure());
+					assertEquals(new BigDecimal("50.000000"), stored.getHumidity());
+					assertEquals(new BigDecimal("100.000000"), stored.getGasResistance());
+					assertEquals(new BigDecimal("3.300000"), stored.getBatteryVoltage());
+					assertTrue(stored.getReceivedAt().isAfter(stored.getMeasuredAt().plusDays(1)));
 				} finally {
 					client.disconnect();
 				}
 			}
-			publishMeasurement(brokerUrl, second, 22.25);
-			awaitLog(application, log, "deviceId=" + deviceId + "two");
+			publishMeasurement(brokerUrl, second, 22.25, 1795478401);
+			assertEquals(new BigDecimal("22.250000"), awaitMeasurement(deviceId + "two", 1795478401).getTemperature());
 			var rotated = provision("http://127.0.0.1:" + httpPort, "/" + second.identity().id() + "/credentials", "{}");
 			// Repeated permitted measurements allow the SERVICE consumer time to reconnect and resubscribe.
 			long reconnectDeadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-			while (!readLog(log).contains("temperature=23.75") && System.nanoTime() < reconnectDeadline) {
-				publishMeasurement(brokerUrl, rotated, 23.75);
+			while (findMeasurement(deviceId + "two", 1795478402).isEmpty() && System.nanoTime() < reconnectDeadline) {
+				publishMeasurement(brokerUrl, rotated, 23.75, 1795478402);
 				Thread.sleep(500);
 			}
-			awaitLog(application, log, "temperature=23.75");
+			assertEquals(new BigDecimal("23.750000"), awaitMeasurement(deviceId + "two", 1795478402).getTemperature());
+			verifyHttpStorage("http://127.0.0.1:" + httpPort);
 			assertFalse(readLog(log).contains(service.secret()), "SERVICE secret must not appear in application logs");
 		} finally {
 			application.destroy();
@@ -205,7 +237,8 @@ class PackagedApplicationIT {
 	}
 
 	private static void publishMeasurement(String brokerUrl,
-			nl.tufa.poc.bme680.identity.application.IssuedMqttCredential credential, double temperature) throws Exception {
+			nl.tufa.poc.bme680.identity.application.IssuedMqttCredential credential, double temperature,
+			long timestamp) throws Exception {
 		try (var client = new MqttClient(brokerUrl, credential.identity().clientIds().getFirst(), new MemoryPersistence())) {
 			var options = new MqttConnectOptions();
 			options.setMqttVersion(MqttConnectOptions.MQTT_VERSION_3_1_1);
@@ -216,17 +249,97 @@ class PackagedApplicationIT {
 			client.connect(options);
 			try {
 				String payload = """
-						{"timestamp":1795478401,
+						{"timestamp":%s,
 						 "station":{"id":"%s","name":"%s","power":{"voltage":3.3}},
 						 "measurement":{"temperature":{"value":%s},"airPressure":{"value":1013},
 						 "humidity":{"value":50},"gasResistance":{"value":100}}}
-						""".formatted(credential.identity().deviceId(), credential.identity().deviceId(), temperature);
+						""".formatted(timestamp, credential.identity().deviceId(), credential.identity().deviceId(), temperature);
 				client.publish("sensors/" + credential.identity().deviceId() + "/measur",
 						payload.getBytes(StandardCharsets.UTF_8), 1, false);
 			} finally {
 				client.disconnect();
 			}
 		}
+	}
+
+	private static void verifyHttpStorage(String api) throws Exception {
+		String sensor = DEVICE_ID + "http";
+		try (var http = HttpClient.newHttpClient()) {
+			var created = http.send(HttpRequest.newBuilder(URI.create(api + "/admin/users"))
+					.header("Authorization", basic(BOOTSTRAP_USERNAME))
+					.header("Content-Type", "application/json")
+					.POST(HttpRequest.BodyPublishers.ofString("""
+							{"username":"%s","password":"%s","enabled":true,"roles":["SENSOR"]}
+							""".formatted(sensor, BOOTSTRAP_PASSWORD))).build(), HttpResponse.BodyHandlers.discarding());
+			assertEquals(201, created.statusCode());
+			long fresh = Instant.now().getEpochSecond();
+			for (long timestamp : new long[] {1795478400, fresh}) {
+				String payload = """
+						{"timestamp":%s,"station":{"id":"%s","name":"http-room","power":{"voltage":3.836}},
+						 "measurement":{"temperature":{"value":18.2930000,"unit":"C"},
+						 "airPressure":{"value":1013.890,"unit":"hPa"},"humidity":{"value":51.787,"unit":"%%"},
+						 "gasResistance":{"value":1146.9,"unit":"kOhm"}}}
+						""".formatted(timestamp, sensor);
+				var before = LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1);
+				var response = postMeasurement(http, api, sensor, payload);
+				assertEquals(200, response.statusCode());
+				assertEquals("success", response.body());
+				// No polling: a successful response must already be visible as a committed row.
+				var row = findMeasurement(sensor, timestamp).orElseThrow();
+				assertEquals(LocalDateTime.ofInstant(Instant.ofEpochSecond(timestamp), ZoneOffset.UTC), row.getMeasuredAt());
+				assertTrue(!row.getReceivedAt().isBefore(before));
+				assertTrue(!row.getReceivedAt().isAfter(LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1)));
+				assertEquals(new BigDecimal("18.293000"), row.getTemperature());
+				assertEquals(new BigDecimal("51.787000"), row.getHumidity());
+				assertEquals(new BigDecimal("1013.890000"), row.getAirPressure());
+				assertEquals(new BigDecimal("1146.900000"), row.getGasResistance());
+				assertEquals(new BigDecimal("3.836000"), row.getBatteryVoltage());
+				assertEquals(200, postMeasurement(http, api, sensor, payload).statusCode());
+				assertEquals(row.getReceivedAt(), findMeasurement(sensor, timestamp).orElseThrow().getReceivedAt());
+				assertEquals(409, postMeasurement(http, api, sensor, payload.replace("18.2930000", "19.293")).statusCode());
+				assertEquals(400, postMeasurement(http, api, sensor, payload.replace("hPa", "Pa")).statusCode());
+				assertEquals(400, postMeasurement(http, api, sensor, payload.replace(
+						"\"timestamp\":" + timestamp, "\"timestamp\":" + timestamp + ".5")).statusCode());
+			}
+			assertEquals(2, reader.getBean(MeasurementConstraintProbeRepository.class).countOwnedMeasurements(sensor));
+		}
+	}
+
+	private static HttpResponse<String> postMeasurement(HttpClient http, String api, String sensor, String payload)
+			throws Exception {
+		return http.send(HttpRequest.newBuilder(URI.create(api + "/bme680"))
+				.timeout(Duration.ofSeconds(5)).header("Authorization", basic(sensor))
+				.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(payload)).build(),
+				HttpResponse.BodyHandlers.ofString());
+	}
+
+	private static String basic(String username) {
+		return "Basic " + Base64.getEncoder().encodeToString(
+				(username + ":" + BOOTSTRAP_PASSWORD).getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static java.util.Optional<MeasurementEntity> findMeasurement(String device, long timestamp) {
+		return measurements.findByDeviceIdAndMeasuredAt(device,
+				LocalDateTime.ofInstant(Instant.ofEpochSecond(timestamp), ZoneOffset.UTC));
+	}
+
+	private static MeasurementEntity awaitMeasurement(String device, long timestamp) throws InterruptedException {
+		long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+		do {
+			var row = findMeasurement(device, timestamp);
+			if (row.isPresent()) {
+				return row.get();
+			}
+			Thread.sleep(100);
+		} while (System.nanoTime() < deadline);
+		return findMeasurement(device, timestamp).orElseThrow(() -> new AssertionError("No committed measurement for " + device));
+	}
+
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration
+	@EntityScan(basePackageClasses = MeasurementEntity.class)
+	@EnableJpaRepositories(basePackageClasses = SpringDataMeasurementRepository.class)
+	static class MeasurementReaderConfiguration {
 	}
 
 	@Test

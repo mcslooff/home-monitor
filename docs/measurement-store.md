@@ -1,10 +1,11 @@
-# Measurement store capability (#27)
+# Measurement storage and ingestion (#27–#28)
 
-This change adds the storage foundation for the
-[accepted measurement contract](measurement-storage-contract.md), not ingestion
-wiring. `Bme680Service` still logs/drains its original in-memory queue until
-#28/#29 replace that path. The owner's clock-policy follow-up adds timestamp
-rejection to that existing path, but does not connect it to durable storage.
+The storage foundation and synchronous ingestion implement the
+[accepted measurement contract](measurement-storage-contract.md).
+`Bme680Service` captures receipt time, normalizes/validates the full profile, and
+calls the framework-free `StoreMeasurement` use case. The old queue, scheduled
+log-and-discard drain, and hash-code duplicate register are removed.
+**Do not deploy until #29's admission, retry, timeout, and shutdown work is complete.**
 No new history API is exposed and no deployed container is upgraded by changing
 these source files.
 
@@ -36,9 +37,9 @@ columns; SQL viewers must interpret them as UTC.
 
 The domain model validates precision **before SQL**, rejecting numbers that
 require rounding. A typed SQL DECIMAL/DATETIME column alone cannot detect input
-precision already rounded/coerced by a client or deserializer. Wire units,
-fractional JSON timestamps, and HTTP/MQTT source binding remain ingress work in
-#28; this repository accepts only a normalized full-profile model.
+precision already rounded/coerced by a client or deserializer. Ingress validates
+wire units, rejects fractional JSON timestamps, and binds MQTT source identity
+before constructing the normalized full-profile model.
 
 ## Repository contract and transactions
 
@@ -50,8 +51,7 @@ record's explicit constructor still validates every construction, including
 `builder()` and `toBuilder()` results. Architecture checks allow only Lombok's
 generated-code marker in addition to Java/domain dependencies, not runtime
 framework dependencies.
-The existing mutable `model.Bme680Measurement` remains unchanged for current
-ingestion; it is not the durable store model.
+The old mutable `model.Bme680Measurement` is no longer used by ingestion.
 
 `store()` is insert-only through the domain port:
 
@@ -69,14 +69,43 @@ Decimal canonicalization makes numeric equality independent of input scale.
 Both insert and lookup transactions use `REQUIRES_NEW`, so an insert can never
 return `STORED` while waiting for a caller's transaction to commit. A surrounding
 caller rollback cannot undo a successful `store()`; callers must not assume
-atomicity with unrelated outer work. No retries, admission-control policy,
-transport response mapping, or custom timeout guarantee is implemented here;
-those remain #28/#29 responsibilities.
+atomicity with unrelated outer work. Retries, admission-control policy,
+custom timeouts, and coordinated shutdown remain #29 responsibilities.
+
+## Ingress normalization and outcomes
+
+Both ingress paths use the same `Bme680Mapper` boundary and domain validation.
+All required nested objects and numeric values are checked before SQL. Decimal
+values stay `BigDecimal` end-to-end. Omitted/null units assume canonical units;
+supplied units must exactly match `C`, `%`, `hPa`, or `kOhm`. Invalid units,
+out-of-range values, and decimals requiring rounding are rejected.
+The DTO timestamp deserializer accepts only integer JSON tokens in the `Long`
+range; it never truncates fractional input. The clock policy then checks the
+supported date range and configured bounds before time conversion.
+
+MQTT retains exact-topic subscription and topic-derived device ID/name, without
+applying HTTP's alphanumeric-only ID validator to valid hyphenated MQTT IDs.
+HTTP retains its existing SENSOR authorization, station validation, and source
+selection (nonblank ID, otherwise name). These are not new per-device HTTP grants.
+
+HTTP returns `200 success` only after `STORED` or committed `DUPLICATE`, `409` for
+changed values at an existing key, `400` for invalid input, and `503` for a storage
+failure or unknown commit outcome. Repository exceptions are wrapped at the
+application boundary; responses do not contain database exception details.
+There is no inline HTTP retry or memory-only acceptance.
+
+MQTT invokes the same synchronous use case and records `stored`, `duplicate`,
+`conflict`, `rejected`, or `storage_failed`, without full payloads or credentials.
+Failed writes are not cached as stored; later input can still be processed.
+**At this #28 stage MQTT makes only one attempt**; #29 adds its bounded transient
+retry budget. No manual-ACK, QoS, broker, or session setting changes are made.
+A PUBACK remains independent of the DB commit; pre-commit MQTT loss is accepted,
+not lossless delivery. The demo producer remains disabled by default.
 
 ## Device clocks and configurable admission
 
 The shared, framework-free `MeasurementTimePolicy` is applied before the current
-HTTP/MQTT service maps/enqueues a reading, and before the new repository inserts
+HTTP/MQTT service maps/stores a reading, and before the repository inserts
 one. The server captures receipt time from a UTC `Clock`; a device timestamp is
 never replaced with that time. `application.yml` supplies:
 
@@ -94,10 +123,9 @@ values are rejected. Zero tolerance is allowed; negative tolerance and invalid
 earliest-date configuration fail startup.
 
 Rejected MQTT readings are discarded with a safe rejection warning; HTTP returns
-400, not a queued success. Neither reaches the mapper/queue or storage adapter's
+400, not a queued success. Neither reaches the mapper or storage adapter's
 insert transaction. Previously stored history remains readable if the configured
-admission limits change. Wire-number precision/unit handling beyond timestamps
-remains part of #28.
+admission limits change.
 
 Linux containers use the host's realtime clock. Run NTP synchronization on the
 host, not a privileged daemon inside Home Monitor. Do not grant `SYS_TIME`,
@@ -134,8 +162,8 @@ tests also migrate fresh databases to the latest version.
 ```sh
 export DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/podman/podman.sock"
 export TESTCONTAINERS_RYUK_DISABLED=true
-mvn -B -Dtest=MeasurementTest,MeasurementArchitectureTest,JpaMeasurementRepositoryAdapterTest,MeasurementTimePolicyTest,MeasurementIngestionTimeTest \
-  -Dit.test=MeasurementStoreIT verify
+mvn -B -Dtest=MeasurementTest,MeasurementArchitectureTest,JpaMeasurementRepositoryAdapterTest,MeasurementTimePolicyTest,MeasurementIngestionTimeTest,MeasurementIngestionTest \
+  -Dit.test=MeasurementStoreIT,PackagedApplicationIT,HttpUserSecurityIT verify
 ```
 
 Without a Docker-compatible socket, supply the existing dedicated
@@ -150,5 +178,26 @@ Focused cases cover exact values and timestamp extremes across context restart,
 case-sensitive keys, JVM/Hibernate/SQL-session timezone independence, replay and
 conflict outcomes, concurrent inserts, required fields/check constraints,
 transaction rollback, credential lifecycle independence, and propagated pool/
-commit failures, configurable clock boundaries, and discard-before-enqueue.
+commit failures, configurable clock boundaries, and rejection before storage.
+The packaged-application checks assert rows through an independent connection
+after a permitted MQTT publication, after credential rotation/reconnect, and
+immediately after an authorized HTTP response. Fresh and delayed HTTP readings,
+exact values, replay/conflict responses, and invalid-unit/fractional-time
+rejection are covered. Unit tests hold a repository call open to ensure HTTP
+cannot return success early, and verify a storage failure cannot poison replay.
+These are test plans/coverage descriptions; record actual run results separately.
 No excluded broker/network scenarios are added.
+
+### #28 verification — 2026-12-06
+
+`mvn -B verify` passed **72 tests** (38 unit/architecture and 34 integration),
+with zero failures, errors, skips, or Checkstyle violations, using disposable
+MariaDB 11.8. Packaged HTTP and permitted MQTT ingestion both produced the
+expected committed rows; existing identity/security checks also passed.
+An earlier clean run passed the unit suite but could not initialize integration
+fixtures because the local Podman socket was inactive. After starting that test
+socket, the complete verification above passed.
+
+No live database, broker configuration, credentials, or application container was
+changed. This does not verify #29's pending retry/admission/timeout/shutdown
+requirements or authorize deployment.

@@ -4,8 +4,9 @@
 
 Phase 2 adds durable MariaDB storage for measurements. Phase 1 supplied secured
 HTTP/MQTT ingestion and identity storage; it did not supply measurement storage.
-The current `Bme680Service` queues, logs, and discards measurements. Its in-memory
-hash-code register is not a durable duplicate ledger.
+The phase 1 `Bme680Service` queued, logged, and discarded measurements. #28
+replaces that path with synchronous committed storage; replay identity is now
+database-backed rather than an in-memory hash-code register.
 
 The development cutover verified normal `living-room` ingestion, ADMIN access,
 and reconnection after a container restart. Those observations do not prove
@@ -13,8 +14,9 @@ measurement retention, database-failure recovery, or complete topic isolation.
 
 ## Implementation issues
 
-#26 is complete. #27 is in progress; the schema/repository capability does not
-wire live ingestion. #28–#30 remain planned implementation/verification work.
+#26 and #27 are complete (PR #33 merged). #28's source changes wire normal
+ingestion; #29's bounded failure handling and #30's operational verification
+remain required before deployment. No live container has been upgraded here.
 
 | Order | Issue | Deliverable | Dependencies |
 | --- | --- | --- | --- |

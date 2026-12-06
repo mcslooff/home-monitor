@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Data
 @AllArgsConstructor
@@ -15,6 +16,7 @@ public class Bme680MeasurementDto {
 	
 	@JsonProperty(required = true)
 	@NotNull
+	@JsonDeserialize(using = MeasurementTimestampDeserializer.class)
 	private Long timestamp;
 	
 	@Valid
