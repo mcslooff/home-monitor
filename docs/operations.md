@@ -1,9 +1,11 @@
 # POC: installatie, omschakeling en herstel
 
-Dit runbook hoort bij roadmapstap 1. Het beschrijft bediening van de ene ingebouwde
-broker, geen nieuwe releaseomgeving. Lees ook de API- en configuratiereferentie in
-[README](../README.md). Metingen blijven in-memory; duurzame meetopslag is latere
-functionaliteit.
+Dit runbook hoort bij roadmapstappen 1 en 2: identitybeheer en duurzame
+meetgegevensopslag met de ene ingebouwde broker, geen nieuwe releaseomgeving.
+Lees ook de API-/configuratiereferentie in [README](../README.md) en de
+[fase-2-verificatie en handoff](measurement-storage-handoff.md).
+HTTP-succes vereist commit of identieke gecommitte replay; MQTT blijft
+best-effort vóór commit. Er is geen meetgegevensqueue die later wordt opgeslagen.
 
 ## 1. Grenzen en stopvoorwaarden
 
@@ -41,7 +43,13 @@ Leg zonder secrets per apparaat vast:
 | Herstart, stroomuitval, configuratiebehoud | Op echt apparaat te controleren |
 | Beheer- en secretopslag | Alleen verwijzing, niet de secret zelf |
 
-### Firmwareafhankelijkheid — nog niet klaar voor fysieke omschakeling
+### Firmwarevoorwaarden en historische bronreview
+
+Onderstaande `c6c1532`-review legde de oorspronkelijke phase-1-blokkers vast, niet
+de huidige staat van ieder apparaat. De latere baseline `5b86cdc` ondersteunt de
+benodigde client-ID/topicvorm; normale `living-room`-ingestie en databasebehoud
+zijn op 2026-12-06 gecontroleerd. Voor een tweede of opnieuw geflasht apparaat
+blijft eigen firmware-/EEPROM-verificatie nodig; zie het handoff-register.
 
 Bronreview van
 [`esp8266_bme680_display` op `c6c1532`](https://github.com/mcslooff/esp8266_bme680_display/tree/c6c1532384a3eebeed3c2e9ccb243cda797fe8c0):
@@ -64,8 +72,8 @@ Bronreview van
 Deze veranderingen horen in de **firmwarerepository**, met eigen review,
 build en hardwaretest; de handoff staat in
 [firmware-issue #20](https://github.com/mcslooff/esp8266_bme680_display/issues/20).
-Hier is geen firmware aangepast, geflasht of vrijgegeven.
-Werk die handoff af vóór fysieke cutover. Herbeoordeel een nieuwere firmwareversie;
+Dit runbook past zelf geen firmware aan en geeft geen firmware vrij.
+Werk die handoff per apparaat af vóór fysieke cutover. Herbeoordeel een nieuwere firmwareversie;
 de bronreview is geen bewijs van wat momenteel op ieder apparaat draait.
 
 ## 3. Bouw, database en secrets
@@ -93,7 +101,7 @@ de bronreview is geen bewijs van wat momenteel op ieder apparaat draait.
    afzonderlijke Flyway-gebruiker de history kan lezen/schrijven en dat
    Hibernate via runtimecredentials zijn schemametadata kan valideren.
    Beoordeel nieuwe migraties afzonderlijk. Hibernate blijft `validate`.
-   V5 voegt de meetgegevenstabel toe zonder ingestie al aan te sluiten.
+   V5 voegt de meetgegevenstabel toe; HTTP en MQTT gebruiken de synchrone opslag.
    Een apart runtime-account heeft hiervoor alleen `SELECT/INSERT` op
    `measurement` en toegang tot schemametadata nodig; bestaande identity- en
    lockprivileges blijven nodig. Zie [schema en transacties](measurement-store.md).
@@ -173,8 +181,9 @@ lopende opslagoproepen, vóór afbraak van databaseresources. Controleer
 `Measurement shutdown drained=true pending=0`. Bij een timeout/interrupt wordt
 onbevestigd werk expliciet gelogd; geforceerd stoppen bewaart geen onvoltooide
 MQTT-backlog. Deze drainlimiet is geen totale wall-clockgarantie voor alle
-framework-shutdownfasen. #30 en afzonderlijke uitrolgoedkeuring blijven vereist;
-hiermee is geen draaiende container aangepast.
+framework-shutdownfasen. De geautoriseerde devuitrol van 2026-12-06 staat
+afzonderlijk in het handoff-register. Een volgende uitrol/herstelactie vereist
+opnieuw expliciete toestemming; een documentwijziging voert die niet uit.
 
 ## 4. Eerste inrichting zonder verbonden apparaten
 
@@ -253,33 +262,104 @@ geverifieerd als dat expliciet in het verificatieregister staat.
 
 ## 5. Back-up en daadwerkelijke cutover
 
-- [ ] Firmwarevoorwaarden hierboven zijn afgerond en op beide apparaten getest.
+- [ ] Firmwarevoorwaarden zijn op ieder actief/in scope apparaat getest; claim
+      geen tweede fysieke node als alleen `living-room` is gecontroleerd.
 - [ ] Tweede ADMIN-login en secretopslag zijn beschikbaar voor een bevoegde operator.
 - [ ] Bewaar een coherente, versleutelde MariaDB-back-up inclusief rollen, grants,
       generaties, locktabellen en `flyway_schema_history`, plus applicatieversie,
       niet-geheime configuratie en bijbehorende secretversies. Gebruik de
       bestaande DBA-back-upprocedure en een geteste restore op een aparte database.
       Bewaar ook het huidige apparaatimage/configuratie volgens de firmwareprocedure.
-- [ ] Plan een onderhoudsvenster; in-memory berichten/queues worden niet hersteld.
+- [ ] Plan een onderhoudsvenster; ongecommitte MQTT-berichten worden niet gegarandeerd
+      hersteld. Houd voldoende stopgrace voor de 30-seconden-drain plus frameworkfasen;
+      gebruik niet blind de korte standaardtimeout van de containerruntime.
 - [ ] Stop de oude applicatie. Geen twee applicaties met dezelfde SERVICE-basis-ID.
 - [ ] Start de compatibele complete applicatie/configuratie/databasecombinatie.
       Pas geen gedeeltelijke oude securityversie toe.
-- [ ] Controleer adminlogins, migratiestatus, effectieve listeners en beide
-      SERVICE-subscriptions voordat apparaten verbinden.
+- [ ] Controleer adminlogins, V5-migratiestatus, bewaarde identities/generaties,
+      effectieve listeners en geconfigureerde SERVICE-subscriptions.
 - [ ] Stel per apparaat eigen account, secret, actuele client-ID en concrete
       device-topic in. Herstart/herverbind één apparaat tegelijk.
-- [ ] Observeer binnen het geïnventariseerde interval een normale meting van beide
-      apparaten via MQTT → Camel → `Bme680Service`. Controleer de topicafgeleide
-      device-ID en meetwaarden; een client-PUBACK alleen is onvoldoende.
+- [ ] Observeer binnen het geïnventariseerde interval normale metingen van ieder
+      actief apparaat via MQTT → Camel → opslag. Controleer gecommitte DB-rijen,
+      topicafgeleide device-ID, exacte waarden en beide UTC-tijden; log/PUBACK
+      alleen is onvoldoende.
 - [ ] Controleer afwezigheid van secrets in de normale logs zonder ze opnieuw in
       logzoekcommando's of gedeelde output te zetten. Deel geen ruwe secretresponsen.
-- [ ] Herstart de applicatie eenmaal en bevestig normale beheerlogin en beide
-      metingen opnieuw. Leg tijden, versies en veilige uitkomsten vast.
+- [ ] Herstart eenmaal en bevestig beheerlogin, dezelfde bestaande DB-sleutels/
+      waarden/ontvangsttijden en nieuwe rijen van actieve apparaten. Databaseinspectie
+      vervangt geen ontbrekende historie-API. Leg tijden, versies en uitkomsten vast.
 
 Voer geen uitgesloten netwerkscenario's uit. De oorspronkelijke #8-acceptatie
 voor volledige afleverisolatie is niet aantoonbaar onder de geaccepteerde #6-
 beperkingen en testafspraken. Markeer die expliciet als niet uitgevoerd/geaccepteerde
 beperking, niet als geslaagd.
+
+### Coherente back-up en veilige restore
+
+- Bewaar **de hele applicatiedatabase** op één consistent InnoDB-snapshot:
+  `measurement`, HTTP-users/rollen, MQTT-identities/grants/generaties,
+  administration-locktabellen en `flyway_schema_history`. Een identity-only of
+  pre-V5-back-up bevat geen latere meetgeschiedenis. Maak tijdens de dump geen
+  DDL-/migratiewijzigingen. Bewaar serveraccountprivileges, configuratie,
+  image/commit en secretversies afzonderlijk via de bestaande DBA/secretprocedure;
+  app-rollen/grants zijn niet hetzelfde als MariaDB-serveraccounts.
+- Gebruik een bevoegd backupaccount met de voor deze dump benodigde lees-/
+  metadatarechten; ken geen globale ADMIN-rechten aan de runtime toe. Gebruik
+  een beschermd client-optiebestand (`0600`) of secretmanager, nooit
+  `--password=...`, shelltracing of credentials in een gedeelde opdracht.
+- Versleutel vóór opslag, controleer checksum en decryptie/integriteit, bewaar
+  archief én herstelbare sleutel veilig en arrangeer onafhankelijke/off-host
+  bewaring. Een archief en sleutel op dezelfde verloren host zijn geen disaster
+  recovery. Log geen dumpinhoud of hashes.
+
+Voorbeeld voor een door de operator ingericht optiebestand en encryptiesleutel
+(paden/recipient zijn placeholders, geen kant-en-klare live-restoreopdracht):
+
+```sh
+set -o pipefail
+umask 077
+mariadb-dump --defaults-extra-file=/secure/backup-client.cnf \
+  --single-transaction --quick --hex-blob --skip-lock-tables \
+  --databases homemonitor |
+  gpg --batch --encrypt --recipient '<goedgekeurde-backup-key-id>' \
+    --output /secure/archives/homemonitor.sql.gpg
+```
+
+Test restore alleen na toestemming op een **aparte geïsoleerde server/container**
+zonder live data of verbinding met echte apparaten. Een `--databases`-dump bevat
+zelf `CREATE DATABASE`/`USE`; alleen een andere `mariadb --database=...` meegeven
+maakt restore op de live server niet veilig. Importeer plaintext rechtstreeks
+van decryptie naar de geïsoleerde client, niet via een onbeschermd dumpbestand.
+Start een eventuele restore-app met consumer/producer uit en loopback/afzonderlijke
+poorten; voorkom verbinding met de live broker/SERVICE-sessie.
+
+Controleer na restore vóór acceptatie:
+
+1. De verwachte Flyway-versie/checksums en een compatibele applicatieversie.
+   Geen `clean`, ongerichte `repair`, wijziging van toegepaste migraties of
+   destructieve V5-downgrade om een oud image te laten starten.
+2. HTTP-/MQTT-identities, rollen/grants en actuele generaties tegen de beschermde
+   inventaris; voorkom herleving van ingetrokken toegang.
+3. Meetgegevensaantallen, enkele bestaande device/tijd-sleutels, alle exacte
+   decimalen en gemeten/ontvangen UTC-tijden tegen de back-upinventaris.
+4. Read-only ophalen na appherstart. Normale ingestie rooktesten alleen op
+   geïsoleerde testidentities/topics, nooit met ongeautoriseerde brokeracties.
+5. Leg gemeten uitkomsten en gaten vast. Een pre-V5-restoretest vervangt geen
+   restoretest van een actuele back-up mét meetgeschiedenis.
+
+Vóór een volgende rollout: controleer via een bevoegde read-only DB-sessie
+`@@innodb_flush_log_at_trx_commit` en `@@sync_binlog` en beoordeel opslaghardware,
+binlog/replicatie en herstelbeleid. `innodb_flush_log_at_trx_commit=1` is een
+relevante instelling, geen uitgevoerde stroomuitvaltest; `sync_binlog=0` bewijst
+geen per-commit binlogsynchronisatie. Logs of een containerherstart bewijzen geen
+herstel na disk-/stroomverlies.
+
+Het vóór opslag bewaarde phase-1-image is geen goedgekeurde phase-2-rollback:
+het kan HTTP-succes zonder duurzame opslag melden. Bewaar het voor onderzoek,
+maar schakel niet stilzwijgend naar log/discard terug. Pauzeer bij onzekere
+migratie-/compatibiliteitsfouten en kies een gereviewde forward-fix of expliciet
+goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie niet.
 
 ## 6. Rotatie en uitschakelen
 
@@ -338,14 +418,14 @@ een fysieke apparaat- of containercutover.
 
 | Onderdeel | Status |
 | --- | --- |
-| Java 21, Maven, MariaDB, HTTP, broker, Camel | Lokale `mvn -B clean verify`: 44 tests geslaagd (20 unit + 24 integratie), echte tijdelijke MariaDB 11.8; hosted CI voor deze wijziging nog niet geverifieerd |
-| JAR met CLI-listeners, twee DEVICE-accounts en SERVICE | Geautomatiseerde packaged-app-test |
+| Java 21, Maven, MariaDB, HTTP, broker, Camel | #30 na testoptimalisatie: `mvn -B clean verify`, 88 tests geslaagd (49 unit/architectuur + 39 integratie), nul fouten/skips/Checkstyle-overtredingen. JaCoCo: line 92,3%, branch 79,6%; zie [handoff](measurement-storage-handoff.md). Hosted CI voor #30 nog niet geverifieerd |
+| JAR met CLI-listeners, twee DEVICE-accounts en SERVICE | Packaged-app-test: onafhankelijke DB-inspectie, nieuwe JVM, bewaarde HTTP/MQTT-rijen, replay en verse MQTT-ingestie; geen tweede fysieke sensorclaim |
 | Environment-listeners en configtree-secretbestanden | Geslaagd: aparte packaged-app-start, effectieve poorten, normale ADMIN-aanvraag, shutdown en vrijgegeven MQTT-poort |
 | Accountopslag/herstart, rotatie, disablement | Bestaande repository-/lifecycle-integratietests |
-| Normale HTTP-ingestie | Bestaande HTTP-compatibiliteitstest |
+| Normale HTTP-ingestie | Gecommitte DB-rijen, exactheid/tijden, 200/replay, 409/conflict en gecontroleerde afwijzing via packaged-app-test |
 | Firmwarecapaciteiten | Alleen bronreview op hierboven vastgelegde commit |
-| Echt ESP8266-apparaat en EEPROM-/firmwaremigratie | Niet uitgevoerd; cutovervoorwaarde |
-| Containerimage-build en -uitvoering | Niet uitgevoerd |
+| Echt ESP8266-apparaat en EEPROM-/firmwaremigratie | Normale `living-room`-metingen in dev bevestigd; geen nieuwe flash/EEPROM-migratietest binnen #30 |
+| Containerimage-build en -uitvoering | Door eigenaar geautoriseerde devuitrol op 2026-12-06: image `dev-df81b6f`, V4→V5, ADMIN-APIs 200, rijen behouden en verse ingestie na herstart |
 | TLS-terminatie / MQTT-TLS en certificaatcontrole | Niet ingericht of geverifieerd; niet bedoeld voor deze private-LAN-uitrol |
-| Operationele databaseback-up en restore | Operatoractie; niet uitgevoerd op de operationele installatie |
+| Operationele databaseback-up en restore | Versleutelde pre-V5-back-up gemaakt en naar geïsoleerde disposable MariaDB hersteld; geen restore over live data. Actuele post-V5-historyback-up/restore en off-host bewaring blijven operatoracties |
 | Volledige afleverisolatie | Geen garantie; geaccepteerde brokerbeperkingen blijven gelden |

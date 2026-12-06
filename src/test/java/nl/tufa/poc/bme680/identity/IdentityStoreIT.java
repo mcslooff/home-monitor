@@ -8,18 +8,21 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Set;
 import java.util.UUID;
 
+import org.apache.camel.spring.boot.CamelAutoConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -28,6 +31,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import nl.tufa.poc.bme680.DatabaseFixture;
+import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
 import nl.tufa.poc.bme680.identity.domain.model.MqttGrant;
@@ -44,6 +48,8 @@ import nl.tufa.poc.bme680.identity.infrastructure.persistence.JpaMqttIdentityRep
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataHttpUserRepository;
 import nl.tufa.poc.bme680.security.WebSecurity;
 
+@ExtendWith(DatabaseFixtureExtension.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class IdentityStoreIT {
 	private static DatabaseFixture database;
 	private static PasswordHash hash;
@@ -54,37 +60,39 @@ class IdentityStoreIT {
 	private String prefix;
 
 	@BeforeAll
-	static void startDatabase() {
-		database = DatabaseFixture.open();
+	void startDatabase(DatabaseFixture fixture) {
+		database = fixture;
 		hash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-only-secret"));
+		reopenContext();
 	}
 
 	@AfterAll
-	static void stopDatabase() {
-		if (database != null) {
-			database.close();
+	void stopDatabase() {
+		try {
+			if (context != null) {
+				context.close();
+			}
+		} finally {
+			if (database != null) {
+				database.close();
+			}
 		}
 	}
 
 	@BeforeEach
-	void openContext() {
+	void selectOwnedRows() {
 		prefix = "it" + UUID.randomUUID().toString().replace("-", "");
-		reopenContext();
 	}
 
 	@AfterEach
-	void cleanUpOwnedRowsAndCloseContext() {
+	void cleanUpOwnedRows() {
 		if (context != null) {
-			try {
-				new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
-					probes.deleteGrants(prefix + "%");
-					probes.deleteMqttIdentities(prefix + "%");
-					probes.deleteRoles(prefix + "%");
-					probes.deleteUsers(prefix + "%");
-				});
-			} finally {
-				context.close();
-			}
+			new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
+				probes.deleteGrants(prefix + "%");
+				probes.deleteMqttIdentities(prefix + "%");
+				probes.deleteRoles(prefix + "%");
+				probes.deleteUsers(prefix + "%");
+			});
 		}
 	}
 
@@ -225,10 +233,11 @@ class IdentityStoreIT {
 		users = context.getBean(HttpUserRepository.class);
 		mqtt = context.getBean(MqttIdentityRepository.class);
 		probes = context.getBean(IdentityConstraintProbeRepository.class);
+		assertFalse(context.containsBean("camelContext"), "Repository fixture must not start Camel");
 	}
 
-	@Configuration(proxyBeanMethods = false)
-	@EnableAutoConfiguration
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration(exclude = CamelAutoConfiguration.class)
 	@EntityScan(basePackageClasses = HttpUserEntity.class)
 	@EnableJpaRepositories(basePackageClasses = SpringDataHttpUserRepository.class)
 	@Import({JpaHttpUserRepositoryAdapter.class, JpaMqttIdentityRepositoryAdapter.class})

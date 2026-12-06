@@ -26,6 +26,7 @@ import java.util.Base64;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
+import org.apache.camel.spring.boot.CamelAutoConfiguration;
 import org.eclipse.paho.client.mqttv3.MqttClient;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -47,6 +49,7 @@ import nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementEnti
 import nl.tufa.poc.bme680.measurement.infrastructure.persistence.SpringDataMeasurementRepository;
 import nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementConstraintProbeRepository;
 
+@ExtendWith(DatabaseFixtureExtension.class)
 class PackagedApplicationIT {
 
 	private static DatabaseFixture database;
@@ -57,8 +60,8 @@ class PackagedApplicationIT {
 	private static final String DEVICE_ID = "packaged" + UUID.randomUUID().toString().replace("-", "");
 
 	@BeforeAll
-	static void startDatabase() {
-		database = DatabaseFixture.open();
+	static void startDatabase(DatabaseFixture fixture) {
+		database = fixture;
 		reader = new SpringApplicationBuilder(MeasurementReaderConfiguration.class).web(WebApplicationType.NONE)
 				.initializers(application -> TestPropertyValues.of(database.springProperties()).applyTo(application)).run();
 		measurements = reader.getBean(SpringDataMeasurementRepository.class);
@@ -83,8 +86,8 @@ class PackagedApplicationIT {
 	Path workingDirectory;
 
 	@Test
-	@Timeout(120)
-	void testExecutableJarHonorsArgumentsAndProcessesMqtt() throws Exception {
+	@Timeout(180)
+	void testExecutableJarCommitsMeasurementsAndResumesAfterRestart() throws Exception {
 		Path jar = Path.of(System.getProperty("application.jar")).toAbsolutePath();
 		Path log = workingDirectory.resolve("application.log");
 		assertTrue(Files.isRegularFile(jar), "Run this test with mvn verify to build the JAR first");
@@ -204,7 +207,60 @@ class PackagedApplicationIT {
 				Thread.sleep(500);
 			}
 			assertEquals(new BigDecimal("23.750000"), awaitMeasurement(deviceId + "two", 1795478402).getTemperature());
-			verifyHttpStorage("http://127.0.0.1:" + httpPort);
+			var snapshots = new java.util.ArrayList<>(verifyHttpStorage("http://127.0.0.1:" + httpPort));
+			var mqttSnapshot = findMeasurement(deviceId, 1795478400).orElseThrow();
+			snapshots.add(mqttSnapshot);
+			snapshots.add(findMeasurement(deviceId + "two", 1795478401).orElseThrow());
+			snapshots.add(findMeasurement(deviceId + "two", 1795478402).orElseThrow());
+			var probes = reader.getBean(MeasurementConstraintProbeRepository.class);
+			assertEquals(snapshots.size(), probes.countOwnedMeasurements(deviceId + "%"));
+			assertFalse(readLog(log).contains(service.secret()), "SERVICE secret must not appear in application logs");
+			application.destroy();
+			assertTrue(application.waitFor(20, TimeUnit.SECONDS));
+			assertTrue(readLog(log).contains("Measurement shutdown drained=true pending=0"));
+
+			// Start a new JVM with the SAME database, DEVICE/SERVICE credentials, and exact topics.
+			application = builder.start();
+			awaitLog(application, log, "Started App in");
+			assertTrue(readLog(log).contains("Started mqtt-consumer"));
+			assertTrue(readLog(log).contains("mqtt-consumer-2"));
+			for (var snapshot : snapshots) {
+				assertSameStoredRow(snapshot, findMeasurement(snapshot.getDeviceId(),
+						snapshot.getMeasuredAt().toEpochSecond(ZoneOffset.UTC)).orElseThrow());
+			}
+			assertEquals(snapshots.size(), probes.countOwnedMeasurements(deviceId + "%"));
+			var restartedPort = Pattern.compile("Tomcat started on port (\\d+)").matcher(readLog(log));
+			assertTrue(restartedPort.find());
+			try (var http = HttpClient.newHttpClient()) {
+				var response = http.send(HttpRequest.newBuilder(URI.create(
+						"http://127.0.0.1:" + restartedPort.group(1) + "/admin/mqtt-identities"))
+						.timeout(Duration.ofSeconds(5)).header("Authorization", basic(BOOTSTRAP_USERNAME)).GET().build(),
+						HttpResponse.BodyHandlers.discarding());
+				assertEquals(200, response.statusCode());
+			}
+
+			publishMeasurement(brokerUrl, device, 21.5, 1795478400);
+			// Log only synchronizes with replay processing; row identity/content/count prove retention.
+			awaitLog(application, log, "outcome=duplicate deviceId=" + deviceId + " measuredAt=");
+			assertSameStoredRow(mqttSnapshot, findMeasurement(deviceId, 1795478400).orElseThrow());
+			assertEquals(snapshots.size(), probes.countOwnedMeasurements(deviceId + "%"));
+
+			long freshTimestamp = Instant.now().getEpochSecond();
+			var beforeReceipt = LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1);
+			publishMeasurement(brokerUrl, device, 24.125, freshTimestamp);
+			var resumed = awaitMeasurement(deviceId, freshTimestamp);
+			assertEquals(deviceId, resumed.getDeviceId());
+			assertEquals(deviceId, resumed.getStationName());
+			assertEquals(LocalDateTime.ofInstant(Instant.ofEpochSecond(freshTimestamp), ZoneOffset.UTC), resumed.getMeasuredAt());
+			assertTrue(!resumed.getReceivedAt().isBefore(beforeReceipt));
+			assertTrue(!resumed.getReceivedAt().isAfter(LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1)));
+			assertEquals(new BigDecimal("24.125000"), resumed.getTemperature());
+			assertEquals(new BigDecimal("1013.000000"), resumed.getAirPressure());
+			assertEquals(new BigDecimal("50.000000"), resumed.getHumidity());
+			assertEquals(new BigDecimal("100.000000"), resumed.getGasResistance());
+			assertEquals(new BigDecimal("3.300000"), resumed.getBatteryVoltage());
+			assertEquals(snapshots.size() + 1, probes.countOwnedMeasurements(deviceId + "%"));
+			assertFalse(readLog(log).contains("outcome=storage_failed"));
 			assertFalse(readLog(log).contains(service.secret()), "SERVICE secret must not appear in application logs");
 		} finally {
 			application.destroy();
@@ -262,8 +318,9 @@ class PackagedApplicationIT {
 		}
 	}
 
-	private static void verifyHttpStorage(String api) throws Exception {
+	private static java.util.List<MeasurementEntity> verifyHttpStorage(String api) throws Exception {
 		String sensor = DEVICE_ID + "http";
+		var snapshots = new java.util.ArrayList<MeasurementEntity>();
 		try (var http = HttpClient.newHttpClient()) {
 			var created = http.send(HttpRequest.newBuilder(URI.create(api + "/admin/users"))
 					.header("Authorization", basic(BOOTSTRAP_USERNAME))
@@ -286,6 +343,7 @@ class PackagedApplicationIT {
 				assertEquals("success", response.body());
 				// No polling: a successful response must already be visible as a committed row.
 				var row = findMeasurement(sensor, timestamp).orElseThrow();
+				snapshots.add(row);
 				assertEquals(LocalDateTime.ofInstant(Instant.ofEpochSecond(timestamp), ZoneOffset.UTC), row.getMeasuredAt());
 				assertTrue(!row.getReceivedAt().isBefore(before));
 				assertTrue(!row.getReceivedAt().isAfter(LocalDateTime.now(ZoneOffset.UTC).plusSeconds(1)));
@@ -303,6 +361,21 @@ class PackagedApplicationIT {
 			}
 			assertEquals(2, reader.getBean(MeasurementConstraintProbeRepository.class).countOwnedMeasurements(sensor));
 		}
+		return snapshots;
+	}
+
+	private static void assertSameStoredRow(MeasurementEntity expected, MeasurementEntity actual) {
+		org.junit.jupiter.api.Assertions.assertAll(
+				() -> assertEquals(expected.getId(), actual.getId()),
+				() -> assertEquals(expected.getDeviceId(), actual.getDeviceId()),
+				() -> assertEquals(expected.getStationName(), actual.getStationName()),
+				() -> assertEquals(expected.getMeasuredAt(), actual.getMeasuredAt()),
+				() -> assertEquals(expected.getReceivedAt(), actual.getReceivedAt()),
+				() -> assertEquals(expected.getTemperature(), actual.getTemperature()),
+				() -> assertEquals(expected.getHumidity(), actual.getHumidity()),
+				() -> assertEquals(expected.getAirPressure(), actual.getAirPressure()),
+				() -> assertEquals(expected.getGasResistance(), actual.getGasResistance()),
+				() -> assertEquals(expected.getBatteryVoltage(), actual.getBatteryVoltage()));
 	}
 
 	private static HttpResponse<String> postMeasurement(HttpClient http, String api, String sensor, String payload)
@@ -336,7 +409,7 @@ class PackagedApplicationIT {
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
-	@EnableAutoConfiguration
+	@EnableAutoConfiguration(exclude = CamelAutoConfiguration.class)
 	@EntityScan(basePackageClasses = MeasurementEntity.class)
 	@EnableJpaRepositories(basePackageClasses = SpringDataMeasurementRepository.class)
 	static class MeasurementReaderConfiguration {

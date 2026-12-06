@@ -52,6 +52,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import nl.tufa.poc.bme680.App;
 import nl.tufa.poc.bme680.DatabaseFixture;
+import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.config.ManagedMqttBroker;
 import nl.tufa.poc.bme680.identity.application.IssuedMqttCredential;
 import nl.tufa.poc.bme680.identity.application.MqttAuthenticationService;
@@ -74,7 +75,7 @@ import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataHttpUser
 import tools.jackson.databind.json.JsonMapper;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@ExtendWith(OutputCaptureExtension.class)
+@ExtendWith({OutputCaptureExtension.class, DatabaseFixtureExtension.class})
 class MqttAccountSecurityIT {
 	private final String prefix = "mqtt" + UUID.randomUUID().toString().replace("-", "");
 	private final String admin = prefix + "admin";
@@ -87,8 +88,8 @@ class MqttAccountSecurityIT {
 	private int mqttPort;
 
 	@BeforeAll
-	void start() throws Exception {
-		database = DatabaseFixture.open();
+	void start(DatabaseFixture fixture) throws Exception {
+		database = fixture;
 		int port;
 		try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
 			port = socket.getLocalPort();
