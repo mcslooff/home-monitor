@@ -3,6 +3,8 @@ package nl.tufa.poc.bme680.identity.infrastructure.web;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,6 +18,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
 import nl.tufa.poc.bme680.identity.application.UserSummary;
+import nl.tufa.poc.bme680.security.StoredUserDetails;
 
 @RestController
 @RequestMapping("/admin/users")
@@ -35,13 +38,21 @@ public class UserAdministrationController {
 	}
 
 	@PutMapping(value = "/{id}/roles", consumes = "application/json")
-	public UserSummary roles(@PathVariable long id, @RequestBody @Valid UserRequests.Roles request) {
-		return users.changeRoles(id, request.roles());
+	public UserSummary roles(@PathVariable long id, @RequestBody @Valid UserRequests.Roles request,
+			@AuthenticationPrincipal StoredUserDetails actor) {
+		return users.changeRoles(actor.getAccountId(), id, request.roles());
 	}
 
 	@PutMapping(value = "/{id}/enabled", consumes = "application/json")
-	public UserSummary enabled(@PathVariable long id, @RequestBody @Valid UserRequests.Enabled request) {
-		return users.setEnabled(id, request.enabled());
+	public UserSummary enabled(@PathVariable long id, @RequestBody @Valid UserRequests.Enabled request,
+			@AuthenticationPrincipal StoredUserDetails actor) {
+		return users.setEnabled(actor.getAccountId(), id, request.enabled());
+	}
+
+	@DeleteMapping(value = "/{id}", consumes = "application/json")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	public void delete(@PathVariable long id, @AuthenticationPrincipal StoredUserDetails actor) {
+		users.delete(actor.getAccountId(), id);
 	}
 
 	@PutMapping(value = "/{id}/password", consumes = "application/json")

@@ -31,13 +31,14 @@ public class WebSecurity {
 		provider.setPasswordEncoder(encoder);
 		http.authenticationProvider(provider)
 				// JSON is not a CORS-safelisted content type. These endpoints also
-				// require JSON bodies; simple browser submissions remain CSRF-protected.
+				// require JSON content type; simple browser submissions remain CSRF-protected.
 				.csrf(csrf -> csrf.ignoringRequestMatchers(WebSecurity::isJsonMutation))
 				.authorizeHttpRequests(auth -> auth
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.POST, "/bme680").hasRole("SENSOR")
 						.requestMatchers(HttpMethod.GET, "/admin/users").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.POST, "/admin/users").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.DELETE, "/admin/users/*").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.PUT, "/admin/users/*/roles",
 								"/admin/users/*/password", "/admin/users/*/enabled").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.GET, "/admin/mqtt-identities").hasRole("ADMIN")
@@ -82,7 +83,8 @@ public class WebSecurity {
 						&& (path.matches("/admin/users/[^/]+/(roles|password|enabled)")
 								|| path.matches("/admin/mqtt-identities/[^/]+/(enabled|grants)")))
 				|| ("DELETE".equals(request.getMethod())
-						&& path.matches("/admin/mqtt-identities/[^/]+(?:/grants)?"));
+						&& (path.matches("/admin/mqtt-identities/[^/]+(?:/grants)?")
+								|| path.matches("/admin/users/[^/]+")));
 		if (!endpoint || request.getContentType() == null) {
 			return false;
 		}

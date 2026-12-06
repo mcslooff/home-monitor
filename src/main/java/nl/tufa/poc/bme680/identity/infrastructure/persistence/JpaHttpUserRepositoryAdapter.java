@@ -15,6 +15,7 @@ import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
 @RequiredArgsConstructor
 public class JpaHttpUserRepositoryAdapter implements HttpUserRepository {
 	private final SpringDataHttpUserRepository users;
+	private final SpringDataHttpUserReservationRepository reservations;
 
 	@Override
 	@Transactional
@@ -48,5 +49,23 @@ public class JpaHttpUserRepositoryAdapter implements HttpUserRepository {
 	@Override
 	public long countEnabledAdministrators() {
 		return users.countEnabledWithRole(Role.ADMIN);
+	}
+
+	@Override
+	public boolean isUsernameReserved(String username) {
+		return reservations.existsById(username);
+	}
+
+	@Override
+	@Transactional
+	public void reserveUsername(String username) {
+		reservations.reserve(username);
+	}
+
+	@Override
+	@Transactional
+	public void delete(long id) {
+		users.deleteById(id);
+		users.flush();
 	}
 }

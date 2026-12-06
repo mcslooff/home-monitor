@@ -79,6 +79,53 @@ class UserAdministrationServiceTest {
 	}
 
 	@Test
+	void testSelfProtectionAlsoAppliesWithAnotherEnabledAdministrator() {
+		var hash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-original-secret"));
+		var user = new HttpUser(7L, "operator", hash, true, Set.of(Role.ADMIN));
+		when(repository.findById(7L)).thenReturn(Optional.of(user));
+		when(repository.countEnabledAdministrators()).thenReturn(2L);
+		var service = service();
+		assertThrows(UserManagementException.class, () -> service.delete(7L, 7L));
+		assertThrows(UserManagementException.class, () -> service.setEnabled(7L, 7L, false));
+		assertThrows(UserManagementException.class, () -> service.changeRoles(7L, 7L, Set.of(Role.USER)));
+		verify(repository, never()).delete(7L);
+		verify(repository, never()).reserveUsername(any());
+		verify(repository, never()).save(any());
+		service.resetPassword(7L, "test-replacement-secret");
+		verify(repository).save(any());
+	}
+
+	@Test
+	void testLastEnabledAdministratorDeleteLockAndDemoteAndMissingAccount() {
+		var hash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-original-secret"));
+		when(repository.findById(7L)).thenReturn(Optional.of(
+				new HttpUser(7L, "operator", hash, true, Set.of(Role.ADMIN))));
+		when(repository.countEnabledAdministrators()).thenReturn(1L);
+		var service = service();
+		assertThrows(UserManagementException.class, () -> service.delete(99L, 7L));
+		assertThrows(UserManagementException.class, () -> service.setEnabled(99L, 7L, false));
+		assertThrows(UserManagementException.class, () -> service.changeRoles(99L, 7L, Set.of(Role.USER)));
+		assertEquals(UserManagementException.Reason.NOT_FOUND,
+				assertThrows(UserManagementException.class, () -> service.delete(99L, 8L)).reason());
+		verify(repository, never()).reserveUsername(any());
+		when(repository.findById(7L)).thenReturn(Optional.of(
+				new HttpUser(7L, "operator", hash, false, Set.of(Role.ADMIN))));
+		service.delete(99L, 7L);
+		verify(repository).reserveUsername("operator");
+		verify(repository).delete(7L);
+	}
+
+	@Test
+	void testReservedNamesCannotBeCreatedOrBootstrapped() {
+		when(repository.isUsernameReserved("retired")).thenReturn(true);
+		var service = service();
+		assertThrows(UserManagementException.class,
+				() -> service.create("retired", "test-original-secret", true, Set.of(Role.USER)));
+		assertThrows(UserManagementException.class, () -> service.bootstrap("retired", "test-original-secret"));
+		verify(repository, never()).save(any());
+	}
+
+	@Test
 	void testSessionRevisionChangesOnlyForStatusRolesAndEveryPasswordReset() {
 		var hash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-original-secret"));
 		var current = new AtomicReference<>(new HttpUser(7L, "sensor", hash, true, Set.of(Role.SENSOR)));
@@ -88,16 +135,16 @@ class UserAdministrationServiceTest {
 			return current.get();
 		});
 		var service = service();
-		service.setEnabled(7L, true);
-		service.changeRoles(7L, Set.of(Role.SENSOR));
+		service.setEnabled(99L, 7L, true);
+		service.changeRoles(99L, 7L, Set.of(Role.SENSOR));
 		assertEquals(0, current.get().sessionRevision());
-		service.setEnabled(7L, false);
+		service.setEnabled(99L, 7L, false);
 		assertEquals(1, current.get().sessionRevision());
-		service.setEnabled(7L, true);
+		service.setEnabled(99L, 7L, true);
 		assertEquals(2, current.get().sessionRevision());
-		service.changeRoles(7L, Set.of(Role.USER));
+		service.changeRoles(99L, 7L, Set.of(Role.USER));
 		assertEquals(3, current.get().sessionRevision());
-		service.setEnabled(7L, false);
+		service.setEnabled(99L, 7L, false);
 		service.resetPassword(7L, "test-replacement-secret");
 		assertEquals(5, current.get().sessionRevision());
 		assertFalse(current.get().enabled());

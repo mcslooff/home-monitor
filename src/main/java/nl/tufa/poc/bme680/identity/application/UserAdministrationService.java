@@ -41,6 +41,7 @@ public class UserAdministrationService {
 			}
 			validateUsername(username);
 			validatePassword(password);
+			requireAvailableUsername(username);
 			users.save(new HttpUser(null, username, passwords.hash(password), true, Set.of(Role.ADMIN)));
 			return null;
 		});
@@ -51,9 +52,7 @@ public class UserAdministrationService {
 		validatePassword(password);
 		validateRoles(roles);
 		return transaction.execute(() -> {
-			if (users.findByUsername(username).isPresent()) {
-				throw new UserManagementException(CONFLICT, "Username already exists");
-			}
+			requireAvailableUsername(username);
 			return UserSummary.from(users.save(new HttpUser(null, username, passwords.hash(password), enabled, roles)));
 		});
 	}
@@ -62,10 +61,13 @@ public class UserAdministrationService {
 		return users.findAll().stream().map(UserSummary::from).toList();
 	}
 
-	public UserSummary changeRoles(long id, Set<Role> roles) {
+	public UserSummary changeRoles(long actorId, long id, Set<Role> roles) {
 		validateRoles(roles);
 		return transaction.execute(() -> {
 			HttpUser user = requireUser(id);
+			if (actorId == id && user.roles().contains(Role.ADMIN) && !roles.contains(Role.ADMIN)) {
+				throw new UserManagementException(CONFLICT, "Cannot remove your own administrator role");
+			}
 			protectLastAdministrator(user, user.enabled(), roles);
 			return UserSummary.from(users.save(
 					new HttpUser(user.id(), user.username(), user.passwordHash(), user.enabled(), roles,
@@ -73,9 +75,12 @@ public class UserAdministrationService {
 		});
 	}
 
-	public UserSummary setEnabled(long id, boolean enabled) {
+	public UserSummary setEnabled(long actorId, long id, boolean enabled) {
 		return transaction.execute(() -> {
 			HttpUser user = requireUser(id);
+			if (actorId == id && !enabled) {
+				throw new UserManagementException(CONFLICT, "Cannot lock your own account");
+			}
 			protectLastAdministrator(user, enabled, user.roles());
 			return UserSummary.from(users.save(
 					new HttpUser(user.id(), user.username(), user.passwordHash(), enabled, user.roles(),
@@ -93,6 +98,25 @@ public class UserAdministrationService {
 		});
 	}
 
+	public void delete(long actorId, long id) {
+		transaction.execute(() -> {
+			HttpUser user = requireUser(id);
+			if (actorId == id) {
+				throw new UserManagementException(CONFLICT, "Cannot delete your own account");
+			}
+			protectLastAdministrator(user, false, user.roles());
+			users.reserveUsername(user.username());
+			users.delete(id);
+			return null;
+		});
+	}
+
+	private void requireAvailableUsername(String username) {
+		if (users.findByUsername(username).isPresent() || users.isUsernameReserved(username)) {
+			throw new UserManagementException(CONFLICT, "Username already exists or is reserved");
+		}
+	}
+
 	private HttpUser requireUser(long id) {
 		return users.findById(id).orElseThrow(() -> new UserManagementException(NOT_FOUND, "User not found"));
 	}
@@ -100,7 +124,7 @@ public class UserAdministrationService {
 	private void protectLastAdministrator(HttpUser user, boolean enabled, Set<Role> roles) {
 		if (user.enabled() && user.roles().contains(Role.ADMIN) && (!enabled || !roles.contains(Role.ADMIN))
 				&& users.countEnabledAdministrators() <= 1) {
-			throw new UserManagementException(CONFLICT, "Cannot disable or demote the last enabled administrator");
+			throw new UserManagementException(CONFLICT, "Cannot delete, lock or demote the last enabled administrator");
 		}
 	}
 
