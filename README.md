@@ -74,8 +74,11 @@ Lifecyclemethoden en helpers vallen niet onder deze naamregel.
 ### Dependency-updates en controles
 
 [Dependabot](.github/dependabot.yml) controleert wekelijks Maven-dependencies en
-GitHub Actions op nieuwe versies en opent update-PR's (maximaal vijf per ecosysteem).
-Er is geen automatische merge; update-PR's moeten de gewone CI doorlopen.
+GitHub Actions op nieuwe versies. Versie-updates worden per ecosysteem gebundeld,
+met maximaal één open Maven-update-PR en één open GitHub Actions-update-PR.
+De limiet geldt niet voor afzonderlijke security-update-PR's. Bestaande losse PR's
+en lopende builds worden door deze configuratiewijziging niet direct gesloten of
+geannuleerd. Er is geen automatische merge; update-PR's moeten de gewone CI doorlopen.
 
 De aparte PR-check **Dependency review** gebruikt de GitHub dependency graph en
 faalt bij nieuwe dependencywijzigingen met bekende kwetsbaarheden vanaf severity
