@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import nl.tufa.poc.bme680.identity.application.MqttAuthorizationService;
 import nl.tufa.poc.bme680.measurement.application.InvalidMeasurementTimeException;
+import nl.tufa.poc.bme680.measurement.application.InvalidMeasurementException;
+import nl.tufa.poc.bme680.measurement.application.MeasurementStorageException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -67,11 +69,13 @@ public class MqttRoutes extends RouteBuilder {
                         exchange.getMessage().getBody(Bme680MeasurementDto.class));
                 bme680Service.registerMeasurement(measurement);
             })
-            .log(LoggingLevel.DEBUG, "Processed measurement topic=${exchangeProperty.measurementTopic}")
-            .doCatch(InvalidMeasurementTimeException.class)
-                .log(LoggingLevel.WARN, "MQTT measurement rejected: invalid measurement time")
+            .doCatch(InvalidMeasurementTimeException.class, InvalidMeasurementException.class,
+                    tools.jackson.core.JacksonException.class, IllegalArgumentException.class)
+                .log(LoggingLevel.WARN, "MQTT measurement outcome=rejected")
+            .doCatch(MeasurementStorageException.class)
+                .log(LoggingLevel.WARN, "MQTT measurement outcome=storage_failed; pre-commit loss is possible")
             .doCatch(Exception.class)
-                .log(LoggingLevel.WARN, "MQTT measurement could not be processed")
+                .log(LoggingLevel.WARN, "MQTT measurement outcome=storage_failed; processing failed before confirmed storage")
             .end();
         }
 
