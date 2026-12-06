@@ -11,7 +11,13 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
     hikari:
-      connection-timeout: 5000
+      connection-timeout: 1000
+      validation-timeout: 500
+      data-source-properties:
+        connectTimeout: 1000
+        socketTimeout: 3000
+      # Seconds: bound row/metadata locks and SQL execution on every pooled session.
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout=1, lock_wait_timeout=2, max_statement_time=2
   flyway:
     clean-disabled: true
     validate-on-migrate: true

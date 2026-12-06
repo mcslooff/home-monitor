@@ -1,11 +1,12 @@
-# Measurement storage and ingestion (#27–#28)
+# Measurement storage, ingestion, and bounded recovery (#27–#29)
 
 The storage foundation and synchronous ingestion implement the
 [accepted measurement contract](measurement-storage-contract.md).
 `Bme680Service` captures receipt time, normalizes/validates the full profile, and
 calls the framework-free `StoreMeasurement` use case. The old queue, scheduled
 log-and-discard drain, and hash-code duplicate register are removed.
-**Do not deploy until #29's admission, retry, timeout, and shutdown work is complete.**
+#29 adds bounded recovery below. Operational handoff/approved rollout remains
+#30 work; source changes do not authorize deployment.
 No new history API is exposed and no deployed container is upgraded by changing
 these source files.
 
@@ -69,8 +70,8 @@ Decimal canonicalization makes numeric equality independent of input scale.
 Both insert and lookup transactions use `REQUIRES_NEW`, so an insert can never
 return `STORED` while waiting for a caller's transaction to commit. A surrounding
 caller rollback cannot undo a successful `store()`; callers must not assume
-atomicity with unrelated outer work. Retries, admission-control policy,
-custom timeouts, and coordinated shutdown remain #29 responsibilities.
+atomicity with unrelated outer work. Both transaction templates have a two-second
+timeout target. Timeouts cannot turn an uncertain commit into proof of rollback.
 
 ## Ingress normalization and outcomes
 
@@ -97,10 +98,87 @@ There is no inline HTTP retry or memory-only acceptance.
 MQTT invokes the same synchronous use case and records `stored`, `duplicate`,
 `conflict`, `rejected`, or `storage_failed`, without full payloads or credentials.
 Failed writes are not cached as stored; later input can still be processed.
-**At this #28 stage MQTT makes only one attempt**; #29 adds its bounded transient
-retry budget. No manual-ACK, QoS, broker, or session setting changes are made.
+MQTT has the bounded transient retry budget below.
+No manual-ACK, QoS, broker, or session setting changes are made.
 A PUBACK remains independent of the DB commit; pre-commit MQTT loss is accepted,
 not lossless delivery. The demo producer remains disabled by default.
+
+## Bounded recovery and shutdown (#29)
+
+`StoreMeasurement` admits at most **eight** simultaneous storage calls across
+HTTP and MQTT. Admission is nonblocking; capacity/shutdown rejection is a
+`MeasurementStorageException` mapped to HTTP **503** or MQTT **storage_failed**.
+One permit covers the entire call, including retry waits, and is released on
+every completion/failure/interruption. No queue, spool, duplicate cache, retry
+worker, or new executor is added. This does not bound HTTP/Paho/TCP/ESP buffers
+or authentication/database work outside measurement storage.
+
+HTTP makes one attempt and relies on caller replay. MQTT makes at most **three**
+attempts, waiting **100 ms then 500 ms** only for transient connection failures,
+MariaDB deadlock (1213), or lock-wait timeout (1205). The infrastructure classifier
+examines SQL causes/chained exceptions without passing framework dependencies
+into the application. Unknown/schema/constraint/statement-limit failures are
+not retried. Invalid input and conflicting content are terminal.
+Receipt time and normalized values are reused unchanged. Every attempt re-enters
+the repository's independent transaction; waits occur after rollback/commit,
+never inside a transaction. A lost commit confirmation can therefore resolve
+as an identical duplicate on the next attempt, not an overwrite.
+
+Finite defaults in `application.yml`:
+
+| Setting | Default | Scope |
+| --- | --- | --- |
+| Hikari connection acquisition | 1000 ms | Shared pool |
+| Hikari validation | 500 ms | Shared pool |
+| MariaDB JDBC connect timeout | 1000 ms | New driver connections |
+| MariaDB JDBC socket timeout | 3000 ms | Socket reads, including an unresponsive DB |
+| `innodb_lock_wait_timeout` | 1 s | Each pooled session |
+| `lock_wait_timeout` | 2 s | Each pooled session, metadata locks |
+| `max_statement_time` | 2 s | Each pooled session, SQL execution |
+| Measurement transaction timeout | 2 s | Insert and fresh-row lookup |
+
+Session limits are set on connection initialization, not globally, and also
+affect identity queries/migrations using the same pool. No ADMIN/global-variable
+grant is needed. Assess overrides, especially timeouts supplied in a JDBC URL,
+before rollout; deployed settings are not verified merely by these source
+defaults. Acquisition, execution, rollback, driver cleanup, and retry delays may
+add together. These settings are **not a hard two-second wall-clock deadline**.
+The outage tests measure the actual disposable-driver/database behavior with
+explicit observation budgets, rather than assuming a transaction annotation
+can interrupt an unresponsive socket.
+
+Observed driver interaction: Hibernate applies the remaining transaction budget
+to JDBC statements with whole-second granularity. A contended insert can hit
+MariaDB execution-timeout **1969** before the one-second InnoDB lock wait emits
+**1205**. That is a bounded, terminal storage failure, not silently reclassified
+as a retryable deadlock. The narrow retry policy applies when an actual 1205/1213
+or connection failure is reported; it does not promise automatic recovery from
+every lock-contended statement. A later caller/measurement can still succeed.
+
+On Spring context close, `MeasurementShutdown` stops admission first and waits
+up to **30 seconds** for admitted calls while database resources are still alive.
+It logs `drained` and the number of pending calls. This drain budget is not a
+promise that every framework shutdown phase, operating-system pause, or hung
+resource completes within 30 seconds. A timeout/interrupted drain leaves an
+explicit unfinished-work signal; neither queued success nor saved backlog is
+claimed. Interrupting a retry wait preserves the thread interrupt and releases
+its permit without another attempt. Forced termination can lose uncommitted
+MQTT work. Committed rows remain, and HTTP can replay an uncertain request.
+
+Service logs report only confirmed final `stored`/`duplicate`/`conflict` results,
+safe `rejected` reasons, or `storage_failed` with STORAGE/CAPACITY/STOPPING/
+INTERRUPTED categories and device/time metadata. A retry is not counted/logged
+as a commit. Database exceptions/credentials/full payloads are not added to these
+logs or HTTP responses. The existing MQTT catch block deliberately records
+failure and keeps the route available, **not** a durable success or replay ACK.
+
+Source recheck for Camel **4.24.0**: `PahoClientCallback.messageArrived` delegates
+to `PahoConsumer.onMessageArrived`, which still dispatches through the async
+processor. Manual acknowledgement remains opt-in and tied to exchange completion.
+The accepted automatic-PUBACK/QoS-0/clean-session loss boundary is unchanged.
+This is source evidence, not a new wire-level PUBACK timing experiment:
+[consumer](https://github.com/apache/camel/blob/camel-4.24.0/components/camel-paho/src/main/java/org/apache/camel/component/paho/PahoConsumer.java),
+[callback](https://github.com/apache/camel/blob/camel-4.24.0/components/camel-paho/src/main/java/org/apache/camel/component/paho/PahoClientCallback.java).
 
 ## Device clocks and configurable admission
 
@@ -162,8 +240,8 @@ tests also migrate fresh databases to the latest version.
 ```sh
 export DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/podman/podman.sock"
 export TESTCONTAINERS_RYUK_DISABLED=true
-mvn -B -Dtest=MeasurementTest,MeasurementArchitectureTest,JpaMeasurementRepositoryAdapterTest,MeasurementTimePolicyTest,MeasurementIngestionTimeTest,MeasurementIngestionTest \
-  -Dit.test=MeasurementStoreIT,PackagedApplicationIT,HttpUserSecurityIT verify
+mvn -B -Dtest=MeasurementTest,MeasurementArchitectureTest,JpaMeasurementRepositoryAdapterTest,MeasurementTimePolicyTest,MeasurementIngestionTimeTest,MeasurementIngestionTest,StorageRecoveryPolicyTest,TransientMeasurementFailureTest,MeasurementShutdownTest \
+  -Dit.test=MeasurementStoreIT,StorageFailureRecoveryIT,PackagedApplicationIT,HttpUserSecurityIT verify
 ```
 
 Without a Docker-compatible socket, supply the existing dedicated
@@ -173,6 +251,9 @@ credentials. The migration fixture intentionally refuses an initialized Flyway
 database and never clears/downgrades one to manufacture an upgrade test. It leaves
 the migrated schema in place; supply a fresh migration database on the next run.
 Never use the live `homemonitor` database for either test URL.
+The network-outage case freezes/resumes **only its own disposable MariaDB
+container** and is skipped with an external test database; it never pauses or
+stops an externally managed database.
 
 Focused cases cover exact values and timestamp extremes across context restart,
 case-sensitive keys, JVM/Hibernate/SQL-session timezone independence, replay and
@@ -188,6 +269,15 @@ cannot return success early, and verify a storage failure cannot poison replay.
 These are test plans/coverage descriptions; record actual run results separately.
 No excluded broker/network scenarios are added.
 
+#29 coverage adds shared admission saturation, precise retry budgets, permit
+release/interruption, bounded shutdown waits and context-close resource ordering,
+real session/statement/lock/acquisition limits, and disposable-DB outage/recovery.
+Lost confirmation is injected **after a real commit**, verifying replay without
+claiming a precisely timed physical connection cut at COMMIT.
+Forced process kill during a transaction, power loss, deployed timeout overrides,
+and wire-level MQTT ACK timing remain unverified here; #30's operational handoff
+must preserve these distinctions. No lossless-delivery claim is made.
+
 ### #28 verification — 2026-12-06
 
 `mvn -B verify` passed **72 tests** (38 unit/architecture and 34 integration),
@@ -201,3 +291,26 @@ socket, the complete verification above passed.
 No live database, broker configuration, credentials, or application container was
 changed. This does not verify #29's pending retry/admission/timeout/shutdown
 requirements or authorize deployment.
+
+### #29 verification — 2026-12-06
+
+`mvn -B clean verify` passed **86 tests** (47 unit/architecture and 39 integration),
+with zero failures, errors, skips, or Checkstyle violations, against disposable
+MariaDB 11.8. This includes the five failure/recovery cases, shared-capacity and
+retry policies, shutdown/resource ordering, prior replay/concurrency/restart
+checks, packaged normal HTTP/MQTT ingestion, and existing identity/security tests
+under the new shared timeout defaults.
+
+The actual outage case paused and resumed its own disposable DB, observed one
+failed HTTP-use-case attempt and three failed MQTT-use-case attempts within the
+test budgets, then committed and replayed the same record after recovery.
+Pool/session/statement/contended-insert limits were checked against the real
+driver/database. The statement-before-lock-timeout behavior described above was
+observed and retained as a terminal failure, not broadened into a retry rule.
+Lost-confirmation coverage injects uncertainty after a real commit; shutdown
+ordering uses a Spring context and a held storage call, not a forced process kill.
+
+Camel 4.24.0 callback/consumer ACK behavior was rechecked from source. These tests
+do not establish new wire-level ACK timing or lossless delivery. No live database,
+application container, credentials, or Moquette code was changed. Deployment and
+#30's operational handoff remain separate.
