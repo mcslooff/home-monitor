@@ -104,6 +104,26 @@ JUnit-testmethoden moeten met `test` beginnen; Checkstyle controleert dit voor
 `@Test`, `@ParameterizedTest`, `@RepeatedTest`, `@TestFactory` en `@TestTemplate`.
 Lifecyclemethoden en helpers vallen niet onder deze naamregel.
 
+### Wanneer CI draait
+
+De Maven-workflow voert eerst een lichte wijzigingscontrole uit. Wanneer alle
+gewijzigde bestanden Markdown (`**/*.md`, inclusief `README.md`) of bestanden onder
+`docs/` zijn, worden build, dependency review en dependency submission overgeslagen.
+De workflow zelf blijft starten, zodat de checks zichtbaar blijven en verplichte
+checks niet door een workflow-padfilter op `Pending` blijven staan. GitHub accepteert
+een op jobniveau overgeslagen check voor branch protection.
+
+Gemengde wijzigingen en wijzigingen aan code, tests, configuratie, dependencies
+of workflows blijven de volledige CI activeren. Bij PR's geldt de volledige diff
+vanaf de gemeenschappelijke voorouder, niet alleen de laatste commit; pushes
+vergelijken de oude en nieuwe branch-tip. Nieuwe branches vergelijken met de
+gemeenschappelijke voorouder op de default branch. Onzekere detectie start uit
+voorzorg een build. Houd `docs/` uitsluitend voor documentatie.
+Zonder build volgt geen nieuw coverage-rapport of coverage-comment; de
+coverage-workflow controleert eerst of een rapport aanwezig is.
+
+Repositoryregels worden niet door deze workflowwijziging aangepast.
+
 ### Dependency-updates en controles
 
 [Dependabot](.github/dependabot.yml) controleert wekelijks Maven-dependencies en
