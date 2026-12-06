@@ -13,6 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public interface IdentityConstraintProbeRepository extends Repository<HttpUserEntity, Long> {
 	@Modifying
+	@Query(value = "INSERT INTO http_user (username, password_hash, enabled) VALUES (:name, :hash, true)", nativeQuery = true)
+	void insertLegacyUser(@Param("name") String name, @Param("hash") String hash);
+
+	@Query(value = "SELECT id FROM http_user WHERE username = :name", nativeQuery = true)
+	long legacyUserId(@Param("name") String name);
+
+	@Modifying
 	@Query(value = "INSERT INTO http_user_role (user_id, role) VALUES (:id, :role)", nativeQuery = true)
 	void insertRole(@Param("id") long id, @Param("role") String role);
 

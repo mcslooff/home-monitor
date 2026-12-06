@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('Beheer')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content" aria-labelledby="page-title">
+    <h1 id="page-title">Beheer</h1>
+    <p>Je bent aangemeld als beheerder.</p>
+    <h2>Gebruikers en HTTP-clients</h2>
+    <p>De beheerschermen volgen in ticket #46. Er zijn hier nog geen accountmutaties beschikbaar.</p>
+    <h2>MQTT-identiteiten en rechten</h2>
+    <p>De beheerschermen volgen in ticket #45. MQTT blijft best-effort op het vertrouwde netwerk.</p>
+    <p>Het meetdashboard wordt afzonderlijk ontwikkeld.</p>
+  </section>
+</main>
+</body>
+</html>

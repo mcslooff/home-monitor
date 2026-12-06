@@ -1,0 +1,43 @@
+package nl.tufa.poc.bme680.security;
+
+import java.io.IOException;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+import org.thymeleaf.TemplateEngine;
+import org.thymeleaf.context.Context;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+
+@Component
+@RequiredArgsConstructor
+public class BrowserResponses {
+	private final TemplateEngine templates;
+
+	public static boolean isFragment(HttpServletRequest request) {
+		return "true".equalsIgnoreCase(request.getHeader("HX-Request"));
+	}
+
+	public void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		String login = request.getContextPath() + "/admin/ui/login";
+		if (isFragment(request)) {
+			response.setHeader("HX-Redirect", login);
+			error(request, response, 401, "Je sessie is verlopen. Meld je opnieuw aan.");
+		} else {
+			response.sendRedirect(login);
+		}
+	}
+
+	public void error(HttpServletRequest request, HttpServletResponse response, int status, String message)
+			throws IOException {
+		response.setStatus(status);
+		response.setContentType("text/html;charset=UTF-8");
+		response.setHeader("Cache-Control", "no-store");
+		response.setHeader("Vary", "HX-Request");
+		var model = new Context(request.getLocale(), Map.of("status", status, "message", message,
+				"uiPath", request.getContextPath() + "/admin/ui"));
+		templates.process(isFragment(request) ? "admin/fragments/error" : "admin/error", model, response.getWriter());
+	}
+}

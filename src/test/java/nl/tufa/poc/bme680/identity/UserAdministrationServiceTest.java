@@ -12,6 +12,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Set;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.Test;
@@ -74,5 +76,35 @@ class UserAdministrationServiceTest {
 		assertFalse(request.toString().contains("test-valid-secret"));
 		assertFalse(new UserRequests.Password("test-valid-secret").toString().contains("test-valid-secret"));
 		verify(repository, never()).save(any());
+	}
+
+	@Test
+	void testSessionRevisionChangesOnlyForStatusRolesAndEveryPasswordReset() {
+		var hash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-original-secret"));
+		var current = new AtomicReference<>(new HttpUser(7L, "sensor", hash, true, Set.of(Role.SENSOR)));
+		when(repository.findById(7L)).thenAnswer(invocation -> Optional.of(current.get()));
+		when(repository.save(any())).thenAnswer(invocation -> {
+			current.set(invocation.getArgument(0));
+			return current.get();
+		});
+		var service = service();
+		service.setEnabled(7L, true);
+		service.changeRoles(7L, Set.of(Role.SENSOR));
+		assertEquals(0, current.get().sessionRevision());
+		service.setEnabled(7L, false);
+		assertEquals(1, current.get().sessionRevision());
+		service.setEnabled(7L, true);
+		assertEquals(2, current.get().sessionRevision());
+		service.changeRoles(7L, Set.of(Role.USER));
+		assertEquals(3, current.get().sessionRevision());
+		service.setEnabled(7L, false);
+		service.resetPassword(7L, "test-replacement-secret");
+		assertEquals(5, current.get().sessionRevision());
+		assertFalse(current.get().enabled());
+		assertEquals(Set.of(Role.USER), current.get().roles());
+		service.resetPassword(7L, "test-replacement-secret");
+		assertEquals(6, current.get().sessionRevision());
+		assertThrows(IllegalArgumentException.class,
+				() -> new HttpUser(7L, "sensor", hash, true, Set.of(Role.SENSOR), -1));
 	}
 }

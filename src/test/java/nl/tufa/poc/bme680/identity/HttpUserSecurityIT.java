@@ -3,6 +3,8 @@ package nl.tufa.poc.bme680.identity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -12,6 +14,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -33,6 +39,9 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -50,6 +59,7 @@ import nl.tufa.poc.bme680.identity.domain.port.MqttIdentityRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataHttpUserRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataMqttIdentityRepository;
 import nl.tufa.poc.bme680.security.WebSecurity;
+import nl.tufa.poc.bme680.security.StoredUserDetails;
 import tools.jackson.databind.json.JsonMapper;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -212,6 +222,111 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/admin/users").with(httpBasic(admin, "different-bootstrap-secret"))).andExpect(status().isUnauthorized());
 		assertEquals(1, context.getBean(HttpUserRepository.class).findAll().stream()
 				.filter(user -> user.username().equals(admin)).count());
+	}
+
+	@Test
+	void testBrowserLoginTemplatesFragmentsLogoutAndApiSeparation() throws Exception {
+		mvc.perform(get("/admin/ui")).andExpect(status().is3xxRedirection())
+				.andExpect(redirectedUrl("/admin/ui/login"));
+		mvc.perform(get("/admin/ui").header("HX-Request", "true"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"))
+				.andExpect(content().string(not(containsString("<html"))));
+		mvc.perform(get("/admin/ui/login")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("name=\"_csrf\"")))
+				.andExpect(content().string(containsString("type=\"hidden\"")))
+				.andExpect(content().string(containsString("hx-history=\"false\"")))
+				.andExpect(header().string("Cache-Control", containsString("no-store")));
+		mvc.perform(get("/admin/ui/assets/htmx.min.js")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("2.0.8")));
+		mvc.perform(get("/admin/ui/assets/admin.js")).andExpect(status().isOk());
+		mvc.perform(get("/admin/ui/assets/admin.css")).andExpect(status().isOk());
+		mvc.perform(post("/admin/ui/login").param("username", admin).param("password", adminPassword))
+				.andExpect(status().isForbidden());
+		mvc.perform(post("/admin/ui/login").with(csrf())
+						.param("username", admin).param("password", "incorrect"))
+				.andExpect(redirectedUrl("/admin/ui/login?error"));
+
+		var before = new MockHttpSession();
+		String oldId = before.getId();
+		var session = browserLogin(admin, adminPassword, before);
+		assertNotEquals(oldId, session.getId());
+		var security = (SecurityContext) session.getAttribute(
+				HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+		assertNull(((StoredUserDetails) security.getAuthentication().getPrincipal()).getPassword());
+		mvc.perform(get("/admin/ui").session(session)).andExpect(status().isOk())
+				.andExpect(content().string(containsString("<html")))
+				.andExpect(content().string(containsString("Afmelden")))
+				.andExpect(header().string("Content-Security-Policy", containsString("script-src 'self'")));
+		mvc.perform(get("/admin/ui").session(session).header("HX-Request", "true"))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Gebruikers en HTTP-clients")))
+				.andExpect(content().string(not(containsString("<html"))))
+				.andExpect(header().string("Vary", "HX-Request"));
+		mvc.perform(get("/admin/users").session(session)).andExpect(status().isUnauthorized())
+				.andExpect(header().doesNotExist("Location"));
+		mvc.perform(post("/admin/ui/logout").session(session)).andExpect(status().isForbidden());
+		mvc.perform(post("/admin/ui/logout").session(session).contentType("application/json").content("{}"))
+				.andExpect(status().isForbidden());
+		mvc.perform(put("/admin/ui/users/7/enabled").session(session)
+						.contentType("application/json").content("{\"enabled\":false}"))
+				.andExpect(status().isForbidden());
+		mvc.perform(post("/admin/ui/logout").session(session).with(csrf()))
+				.andExpect(redirectedUrl("/admin/ui/login"));
+		assertTrue(session.isInvalid());
+	}
+
+	@Test
+	void testBrowserUsesCurrentStatusRolesPasswordRevisionAndAccountExistence() throws Exception {
+		var service = context.getBean(UserAdministrationService.class);
+		var name = prefix + "browseradmin";
+		var password = "test-browser-admin-secret";
+		var account = service.create(name, password, true, Set.of(Role.ADMIN));
+		try {
+			var locked = browserLogin(name, password, new MockHttpSession());
+			service.setEnabled(account.id(), false);
+			mvc.perform(get("/admin/ui").session(locked)).andExpect(redirectedUrl("/admin/ui/login"));
+			assertTrue(locked.isInvalid());
+			service.setEnabled(account.id(), true);
+
+			var lockUnlock = browserLogin(name, password, new MockHttpSession());
+			service.setEnabled(account.id(), false);
+			service.setEnabled(account.id(), true);
+			mvc.perform(get("/admin/ui").session(lockUnlock).header("HX-Request", "true"))
+					.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"));
+			assertTrue(lockUnlock.isInvalid());
+
+			var roles = browserLogin(name, password, new MockHttpSession());
+			service.changeRoles(account.id(), Set.of(Role.USER));
+			mvc.perform(get("/admin/ui").session(roles)).andExpect(redirectedUrl("/admin/ui/login"));
+			var nonAdmin = browserLogin(name, password, new MockHttpSession());
+			mvc.perform(get("/admin/ui").session(nonAdmin)).andExpect(status().isForbidden());
+			mvc.perform(get("/admin/ui").session(nonAdmin).header("HX-Request", "true"))
+					.andExpect(status().isForbidden()).andExpect(content().string(not(containsString("<html"))));
+			service.changeRoles(account.id(), Set.of(Role.ADMIN));
+
+			var reset = browserLogin(name, password, new MockHttpSession());
+			service.resetPassword(account.id(), password);
+			mvc.perform(get("/admin/ui").session(reset)).andExpect(redirectedUrl("/admin/ui/login"));
+			assertTrue(reset.isInvalid());
+
+			var deleted = browserLogin(name, password, new MockHttpSession());
+			context.getBean(SpringDataHttpUserRepository.class).deleteById(account.id());
+			mvc.perform(get("/admin/ui").session(deleted)).andExpect(redirectedUrl("/admin/ui/login"));
+			assertTrue(deleted.isInvalid());
+		} finally {
+			if (context.getBean(HttpUserRepository.class).findById(account.id()).isPresent()) {
+				service.setEnabled(account.id(), false);
+			}
+		}
+	}
+
+	private MockHttpSession browserLogin(String name, String password, MockHttpSession session) throws Exception {
+		return (MockHttpSession) mvc.perform(post("/admin/ui/login").session(session).with(request -> {
+					request.setRequestedSessionId(session.getId());
+					request.setRequestedSessionIdValid(true);
+					return request;
+				}).with(csrf())
+						.param("username", name).param("password", password))
+				.andExpect(redirectedUrl("/admin/ui")).andReturn().getRequest().getSession(false);
 	}
 
 	private static boolean disableAtOnce(UserAdministrationService service, long id, CountDownLatch start) throws Exception {

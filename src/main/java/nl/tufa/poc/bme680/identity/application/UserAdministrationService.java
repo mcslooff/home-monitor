@@ -68,7 +68,8 @@ public class UserAdministrationService {
 			HttpUser user = requireUser(id);
 			protectLastAdministrator(user, user.enabled(), roles);
 			return UserSummary.from(users.save(
-					new HttpUser(user.id(), user.username(), user.passwordHash(), user.enabled(), roles)));
+					new HttpUser(user.id(), user.username(), user.passwordHash(), user.enabled(), roles,
+							user.roles().equals(roles) ? user.sessionRevision() : Math.incrementExact(user.sessionRevision()))));
 		});
 	}
 
@@ -77,7 +78,8 @@ public class UserAdministrationService {
 			HttpUser user = requireUser(id);
 			protectLastAdministrator(user, enabled, user.roles());
 			return UserSummary.from(users.save(
-					new HttpUser(user.id(), user.username(), user.passwordHash(), enabled, user.roles())));
+					new HttpUser(user.id(), user.username(), user.passwordHash(), enabled, user.roles(),
+							user.enabled() == enabled ? user.sessionRevision() : Math.incrementExact(user.sessionRevision()))));
 		});
 	}
 
@@ -85,7 +87,8 @@ public class UserAdministrationService {
 		validatePassword(password);
 		transaction.execute(() -> {
 			HttpUser user = requireUser(id);
-			users.save(new HttpUser(user.id(), user.username(), passwords.hash(password), user.enabled(), user.roles()));
+			users.save(new HttpUser(user.id(), user.username(), passwords.hash(password), user.enabled(), user.roles(),
+					Math.incrementExact(user.sessionRevision())));
 			return null;
 		});
 	}

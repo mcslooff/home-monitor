@@ -10,7 +10,6 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
@@ -57,10 +56,7 @@ public class WebSecurity {
 		return username -> {
 			var user = users.findByUsername(username)
 					.orElseThrow(() -> new UsernameNotFoundException("Invalid credentials"));
-			return User.withUsername(user.username()).password(user.passwordHash().encoded())
-					.disabled(!user.enabled())
-					.authorities(user.roles().stream().map(role -> "ROLE_" + role.name()).toArray(String[]::new))
-					.build();
+			return new StoredUserDetails(user);
 		};
 	}
 
@@ -80,7 +76,8 @@ public class WebSecurity {
 						|| "/admin/mqtt-identities/services".equals(path)
 						|| path.matches("/admin/mqtt-identities/[^/]+/credentials")))
 				|| ("PUT".equals(request.getMethod())
-						&& (path.startsWith("/admin/users/") || path.startsWith("/admin/mqtt-identities/")));
+						&& (path.matches("/admin/users/[^/]+/(roles|password|enabled)")
+								|| path.matches("/admin/mqtt-identities/[^/]+/enabled")));
 		if (!endpoint || request.getContentType() == null) {
 			return false;
 		}
