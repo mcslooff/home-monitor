@@ -5,8 +5,9 @@ The storage foundation and synchronous ingestion implement the
 `Bme680Service` captures receipt time, normalizes/validates the full profile, and
 calls the framework-free `StoreMeasurement` use case. The old queue, scheduled
 log-and-discard drain, and hash-code duplicate register are removed.
-#29 adds bounded recovery below. Operational handoff/approved rollout remains
-#30 work; source changes do not authorize deployment.
+#29 adds bounded recovery below. The [#30 handoff](measurement-storage-handoff.md)
+records automated verification separately from the owner-approved 2026-12-06
+dev rollout. Source changes do not authorize another deployment.
 No new history API is exposed and no deployed container is upgraded by changing
 these source files.
 

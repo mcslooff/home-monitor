@@ -12,12 +12,14 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.camel.spring.boot.CamelAutoConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -49,6 +51,7 @@ import nl.tufa.poc.bme680.measurement.infrastructure.persistence.SpringDataMeasu
 import nl.tufa.poc.bme680.measurement.infrastructure.persistence.TransientMeasurementFailure;
 
 @Timeout(90)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StorageFailureRecoveryIT {
 	private static DatabaseFixture database;
 	private ConfigurableApplicationContext context;
@@ -57,35 +60,42 @@ class StorageFailureRecoveryIT {
 	private String device;
 
 	@BeforeAll
-	static void startDatabase() {
+	void startDatabase() {
 		database = DatabaseFixture.open();
+		startContext();
 	}
 
 	@AfterAll
-	static void stopDatabase() {
-		if (database != null) {
-			database.close();
+	void stopDatabase() {
+		try {
+			if (context != null) {
+				context.close();
+			}
+		} finally {
+			if (database != null) {
+				database.close();
+			}
 		}
 	}
 
 	@BeforeEach
-	void startContext() {
+	void selectOwnedRows() {
 		device = "failure29" + UUID.randomUUID().toString().replace("-", "");
+	}
+
+	private void startContext() {
 		context = new SpringApplicationBuilder(RepositoryConfiguration.class).web(WebApplicationType.NONE)
 				.initializers(application -> TestPropertyValues.of(database.springProperties())
 						.and("spring.datasource.hikari.maximum-pool-size=2").applyTo(application)).run();
 		repository = context.getBean(MeasurementRepository.class);
 		probes = context.getBean(MeasurementConstraintProbeRepository.class);
+		assertFalse(context.containsBean("camelContext"), "Repository fixture must not start Camel");
 	}
 
 	@AfterEach
 	void cleanup() {
 		if (context != null) {
-			try {
-				probes.deleteOwnedMeasurements(device);
-			} finally {
-				context.close();
-			}
+			probes.deleteOwnedMeasurements(device);
 		}
 	}
 
@@ -239,7 +249,7 @@ class StorageFailureRecoveryIT {
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
-	@EnableAutoConfiguration
+	@EnableAutoConfiguration(exclude = CamelAutoConfiguration.class)
 	@EntityScan(basePackageClasses = MeasurementEntity.class)
 	@EnableJpaRepositories(basePackageClasses = SpringDataMeasurementRepository.class)
 	@Import({JpaMeasurementRepositoryAdapter.class, MeasurementTimeConfiguration.class, MeasurementIngestionConfiguration.class})

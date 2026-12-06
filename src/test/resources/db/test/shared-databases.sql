@@ -1,0 +1,12 @@
+-- Executed by the disposable container entrypoint, not by application Flyway.
+-- Database isolation preserves bootstrap/admin/grant and V4-upgrade assumptions.
+CREATE DATABASE identitystoreit;
+CREATE DATABASE httpusersecurityit;
+CREATE DATABASE mqttaccountsecurityit;
+CREATE DATABASE packagedapplicationit;
+CREATE DATABASE measurementstoreit;
+GRANT ALL PRIVILEGES ON identitystoreit.* TO 'test'@'%';
+GRANT ALL PRIVILEGES ON httpusersecurityit.* TO 'test'@'%';
+GRANT ALL PRIVILEGES ON mqttaccountsecurityit.* TO 'test'@'%';
+GRANT ALL PRIVILEGES ON packagedapplicationit.* TO 'test'@'%';
+GRANT ALL PRIVILEGES ON measurementstoreit.* TO 'test'@'%';

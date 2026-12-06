@@ -8,16 +8,20 @@ The phase 1 `Bme680Service` queued, logged, and discarded measurements. #28
 replaces that path with synchronous committed storage; replay identity is now
 database-backed rather than an in-memory hash-code register.
 
-The development cutover verified normal `living-room` ingestion, ADMIN access,
-and reconnection after a container restart. Those observations do not prove
-measurement retention, database-failure recovery, or complete topic isolation.
+The owner-approved development cutover on 2026-12-06 verified committed normal
+`living-room` rows, ADMIN access, retention of a committed key, and fresh ingestion
+after container restart. Disposable automated tests—not live failure injection—
+verify DB failure/recovery. Neither establishes complete topic isolation or
+lossless delivery. See the [verification/handoff record](measurement-storage-handoff.md).
 
 ## Implementation issues
 
-#26–#28 are merged (storage PRs #33/#36). #29's source changes add bounded
-admission/retries, finite DB waits, and shutdown handling. #30's operational
-verification and explicit rollout approval remain required before deployment.
-No live container has been upgraded here.
+#26–#29 are merged (storage PRs #33/#36/#38). #30 extends packaged-JVM
+restart/replay/resumption evidence and completes the documentation handoff.
+Its final optimized local clean verification passed 88 tests with zero failures/errors/skips
+and zero Checkstyle violations; review/merge remains separate.
+The owner separately authorized and performed the dev cutover through this
+assistant; #30 work itself does not authorize another deployment or live restore.
 
 | Order | Issue | Deliverable | Dependencies |
 | --- | --- | --- | --- |
@@ -31,7 +35,7 @@ Implement #28 and #29 as a coherent ingestion change before operational rollout;
 do not ship a partially wired path that discards failed writes or claims durable
 success before its required commit point.
 
-## Decisions to settle first (#26)
+## Accepted decisions (#26)
 
 The accepted [measurement storage contract](measurement-storage-contract.md)
 records the source review and the owner's selected commit-durability boundary.

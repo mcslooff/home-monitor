@@ -17,19 +17,22 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import org.apache.camel.spring.boot.CamelAutoConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
@@ -38,6 +41,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import nl.tufa.poc.bme680.DatabaseFixture;
+import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
 import nl.tufa.poc.bme680.identity.domain.model.MqttGrant;
@@ -64,6 +68,8 @@ import nl.tufa.poc.bme680.measurement.infrastructure.persistence.SpringDataMeasu
 import nl.tufa.poc.bme680.security.WebSecurity;
 
 @Timeout(90)
+@ExtendWith(DatabaseFixtureExtension.class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MeasurementStoreIT {
 	private static DatabaseFixture database;
 	private static String seedPrefix;
@@ -74,10 +80,11 @@ class MeasurementStoreIT {
 	private MeasurementRepository measurements;
 	private MeasurementConstraintProbeRepository probes;
 	private String prefix;
+	private boolean customConfiguration;
 
 	@BeforeAll
-	static void migrateExistingIdentityDatabase() {
-		database = DatabaseFixture.openMigrationDatabase();
+	void migrateExistingIdentityDatabase(@DatabaseFixtureExtension.Migration DatabaseFixture fixture) {
+		database = fixture;
 		assertNull(database.flyway().info().current(), "Migration fixture must be a separate empty test database");
 		seedPrefix = "seed27" + UUID.randomUUID().toString().replace("-", "");
 		try (var legacy = context(LegacyConfiguration.class, "spring.flyway.target=4")) {
@@ -91,15 +98,16 @@ class MeasurementStoreIT {
 			identities.addGrant(seedGrant);
 		}
 		assertEquals(1, database.flyway().migrate().migrationsExecuted);
+		reopenContext();
 	}
 
 	@AfterAll
-	static void cleanSeedAndStopDatabase() {
+	void cleanSeedAndStopDatabase() {
 		if (database != null) {
 			try {
-				if (seedUser != null) {
-					try (var cleanup = context(RepositoryConfiguration.class)) {
-						var identities = cleanup.getBean(IdentityConstraintProbeRepository.class);
+				if (context != null) {
+					if (seedUser != null) {
+						var identities = context.getBean(IdentityConstraintProbeRepository.class);
 						identities.deleteGrants(seedPrefix + "%");
 						identities.deleteMqttIdentities(seedPrefix + "%");
 						identities.deleteRoles(seedPrefix + "%");
@@ -107,19 +115,21 @@ class MeasurementStoreIT {
 					}
 				}
 			} finally {
+				if (context != null) {
+					context.close();
+				}
 				database.close();
 			}
 		}
 	}
 
 	@BeforeEach
-	void openContext() {
+	void selectOwnedRows() {
 		prefix = "m27" + UUID.randomUUID().toString().replace("-", "");
-		reopenContext();
 	}
 
 	@AfterEach
-	void cleanOwnedRowsAndCloseContext() {
+	void cleanOwnedRowsAndRestoreConfiguration() {
 		if (context != null) {
 			try {
 				probes.deleteOwnedMeasurements(prefix + "%");
@@ -127,7 +137,9 @@ class MeasurementStoreIT {
 				identities.deleteGrants(prefix + "%");
 				identities.deleteMqttIdentities(prefix + "%");
 			} finally {
-				context.close();
+				if (customConfiguration) {
+					reopenContext();
+				}
 			}
 		}
 	}
@@ -318,6 +330,8 @@ class MeasurementStoreIT {
 		context = context(RepositoryConfiguration.class, properties);
 		measurements = context.getBean(MeasurementRepository.class);
 		probes = context.getBean(MeasurementConstraintProbeRepository.class);
+		customConfiguration = properties.length != 0;
+		assertTrue(!context.containsBean("camelContext"), "Repository fixture must not start Camel");
 	}
 
 	private static ConfigurableApplicationContext context(Class<?> configuration, String... properties) {
@@ -330,16 +344,16 @@ class MeasurementStoreIT {
 		return sample.toBuilder().measuredAt(measuredAt).receivedAt(receivedAt).build();
 	}
 
-	@Configuration(proxyBeanMethods = false)
-	@EnableAutoConfiguration
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration(exclude = CamelAutoConfiguration.class)
 	@EntityScan(basePackageClasses = HttpUserEntity.class)
 	@EnableJpaRepositories(basePackageClasses = SpringDataHttpUserRepository.class)
 	@Import({JpaHttpUserRepositoryAdapter.class, JpaMqttIdentityRepositoryAdapter.class})
 	static class LegacyConfiguration {
 	}
 
-	@Configuration(proxyBeanMethods = false)
-	@EnableAutoConfiguration
+	@TestConfiguration(proxyBeanMethods = false)
+	@EnableAutoConfiguration(exclude = CamelAutoConfiguration.class)
 	@EntityScan(basePackageClasses = {HttpUserEntity.class, MeasurementEntity.class})
 	@EnableJpaRepositories(basePackageClasses = {SpringDataHttpUserRepository.class, SpringDataMeasurementRepository.class})
 	@Import({JpaHttpUserRepositoryAdapter.class, JpaMqttIdentityRepositoryAdapter.class,

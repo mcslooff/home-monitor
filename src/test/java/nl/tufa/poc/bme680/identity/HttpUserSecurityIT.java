@@ -38,6 +38,7 @@ import org.springframework.web.context.WebApplicationContext;
 
 import nl.tufa.poc.bme680.App;
 import nl.tufa.poc.bme680.DatabaseFixture;
+import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
 import nl.tufa.poc.bme680.identity.application.UserManagementException;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
@@ -52,7 +53,7 @@ import nl.tufa.poc.bme680.security.WebSecurity;
 import tools.jackson.databind.json.JsonMapper;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@ExtendWith(OutputCaptureExtension.class)
+@ExtendWith({OutputCaptureExtension.class, DatabaseFixtureExtension.class})
 class HttpUserSecurityIT {
 	private final String prefix = "web" + UUID.randomUUID().toString().replace("-", "");
 	private final String admin = prefix + "admin";
@@ -63,8 +64,8 @@ class HttpUserSecurityIT {
 	private final JsonMapper json = JsonMapper.builder().build();
 
 	@BeforeAll
-	void start() throws Exception {
-		database = DatabaseFixture.open();
+	void start(DatabaseFixture fixture) throws Exception {
+		database = fixture;
 		openApplication(adminPassword);
 	}
 

@@ -4,7 +4,7 @@ Home Monitor is een Java-project voor het verzamelen, bewaren en bekijken van me
 
 ## Projectstatus
 
-Home Monitor bevindt zich in de proof-of-conceptfase (POC). De huidige Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho om MQTT-berichten te publiceren en te ontvangen. Het project bevat Moquette als ingebouwde MQTT-broker en een MariaDB-opslagbasis voor gebruikers, MQTT-identiteiten en topicrechten. De ESP8266/BME680-node is operationeel en levert via MQTT meetgegevens aan Home Monitor. De overige integraties, meetgegevensopslag en het dashboard staan op de roadmap.
+Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De opslag is op 2026-12-06 in de lokale devomgeving uitgerold en na herstart met databasegegevens gecontroleerd. De overige integraties en gebruikersinterfaces blijven gepland; er is nog geen dashboard of publieke historie-API.
 
 ## Gegevensbronnen
 
@@ -23,13 +23,39 @@ De Java-backend brengt metingen uit de verschillende bronnen samen en slaat ze o
 - **Historische overzichten** tonen grafieken voor een gekozen periode en samenvattingen per dag, week of maand, bijvoorbeeld energieverbruik per dag.
 - **Correlaties** helpen verbanden te onderzoeken. Leg bijvoorbeeld buitentemperatuur, cv-activiteit en gasverbruik over dezelfde periode naast elkaar om te zien hoe die samen veranderen.
 
-## Roadmap — fase 2
+## Fase 2 — duurzame meetgegevensopslag
 
-De volgende fase voegt duurzame meetgegevensopslag in MariaDB toe. Het
+Fase 2 vervangt de in-memory log-/discardqueue door gecommitte opslag in MariaDB. Het
 [fase-2-plan](docs/phase-2-measurement-storage.md) beschrijft issues
 [#26–#30](https://github.com/mcslooff/home-monitor/issues/26), hun afhankelijkheden,
-open ontwerpbeslissingen en verificatiecriteria. Dit is gepland werk: de huidige
-meetgegevensqueue logt metingen en slaat ze nog niet op in de database.
+het geaccepteerde contract en de verificatiecriteria. Zie de
+[opslagreferentie](docs/measurement-store.md) en
+[verificatie/operationele handoff](docs/measurement-storage-handoff.md) voor de
+testdekking, uitgevoerde devuitrol en resterende grenzen.
+
+### Opslag- en aflevercontract
+
+- Bewaar bron-ID, stationsnaam, oorspronkelijke UTC-meettijd, één serverontvangsttijd
+  en exacte `BigDecimal`-waarden (C, %, hPa, kOhm en V) via Flyway V5.
+- MQTT-bron-ID en stationsnaam komen uitsluitend uit het concrete geabonneerde
+  topic. HTTP behoudt de bestaande SENSOR-autorisatie en ID-/naamselectie.
+- De hoofdlettergevoelige sleutel `(device_id, measured_at)` bepaalt replay:
+  identieke waarden geven `duplicate`, gewijzigde waarden geven `conflict`.
+  De eerste commit blijft behouden, inclusief oorspronkelijke ontvangsttijd.
+- HTTP geeft alleen na commit of een identiek gecommitte exemplaar `200 success`.
+  Ongeldige invoer geeft `400`, conflicten `409`, opslag-/capaciteitsfouten `503`.
+  Een onzekere commit kan na herstel met dezelfde meting worden herhaald.
+- Maximaal acht opslagoproepen tegelijk; HTTP één poging, MQTT maximaal drie
+  pogingen voor de nauw begrensde tijdelijke DB-fouten. Wachttijden zijn 100/500 ms.
+  Een statementtimeout is niet automatisch retrybaar; zie de drivergrens in de
+  opslagreferentie. Shutdown sluit admission en probeert lopend werk te draineren.
+- MQTT blijft **best-effort vóór commit**. Firmware-queueing, PUBACK, reconnect of
+  een logregel bewijzen geen databaseopslag. Uitval, capaciteitsverlies en
+  geforceerd stoppen kunnen ongecommitte MQTT-metingen verliezen. Geen lossless-
+  of exactly-oncegarantie; de geaccepteerde Moquette-beperkingen blijven gelden.
+
+Controleer opgeslagen geschiedenis via de interne repository of bevoegde
+read-only database-inspectie, niet via een nog niet bestaande historie-API.
 
 ## Werken met de POC
 
@@ -54,7 +80,14 @@ Bouw en verifieer de applicatie met Java 21 en Maven:
 mvn -B verify
 ```
 
-`verify` start met Testcontainers tijdelijke MariaDB 11.8-databases en test migraties, databaseconstraints en repositories. Ook wordt de gebouwde JAR gestart in een tijdelijke werkmap met lokale, geïsoleerde HTTP- en MQTT-poorten. Deze test controleert MQTT-verwerking en afsluiten, en verifieert dat een databasefout het opstarten blokkeert voordat HTTP of MQTT verbindingen accepteert. Containers en processen worden na afloop gestopt. `mvn test` voert alleen de unittests uit.
+`verify` start met Testcontainers tijdelijke MariaDB 11.8-databases en test migraties, databaseconstraints, repositories en begrensd DB-herstel. Ook wordt de gebouwde JAR gestart in een tijdelijke werkmap met lokale, geïsoleerde HTTP- en MQTT-poorten. De packaged-app-test controleert gecommitte HTTP-/MQTT-rijen, behoud van exacte waarden en tijden na een nieuwe JVM-start, identieke replay en verse MQTT-ingestie na herstart. Een andere test verifieert dat een databasefout het opstarten blokkeert voordat HTTP of MQTT verbindingen accepteert. Containers en processen worden na afloop gestopt. `mvn test` voert alleen de unittests uit.
+
+Normale integratietestklassen delen één disposable MariaDB-server, met een eigen
+database per klasse. De serverbrede uitvaltest houdt een afzonderlijke container.
+Repositorytests hergebruiken hun Spring-context waar herstart geen onderdeel van
+de test is; echte herstart-/configuratie-/foutscenario's blijven behouden.
+Zie [testlevenscyclus en timings](docs/test-performance.md). Er is geen
+containerhergebruik tussen builds en tests worden niet parallel uitgevoerd.
 
 Checkstyle controleert Java-bronnen en tests tijdens Maven `validate`, dus ook bij
 `test` en `verify`. CI heeft daarnaast een afzonderlijke stap **Check Java style**
@@ -116,14 +149,14 @@ Er geldt nog geen minimale dekkingsdrempel. De apart gestarte packaged-JAR-
 processen zijn niet geïnstrumenteerd; hun interne uitvoering telt niet mee in
 de JaCoCo-percentages. Een gefaalde build publiceert geen nieuw dekkingsrapport.
 
-Zonder containeromgeving kun je een **aparte, lege testdatabase** op MariaDB 11.8 beschikbaar stellen via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en `TEST_DATABASE_PASSWORD`. De tests passen echte Flyway-migraties toe; gebruik nooit een productie- of ontwikkeldatabase met waardevolle gegevens. Er is geen H2-vervanging en een ontbrekende database/containeromgeving leidt tot een testfout, niet tot overgeslagen tests.
+Zonder containeromgeving kun je een **aparte, lege testdatabase** op MariaDB 11.8 beschikbaar stellen via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en `TEST_DATABASE_PASSWORD`. De tests passen echte Flyway-migraties toe; gebruik nooit een productie- of ontwikkeldatabase met waardevolle gegevens. Er is geen H2-vervanging en een ontbrekende database/containeromgeving leidt tot een testfout. Alleen de netwerkuitvaltest die zijn eigen disposable DB pauzeert, wordt bij een externe testdatabase expliciet overgeslagen; een extern beheerde DB wordt nooit gepauzeerd.
 
 De V4→V5-upgradetest vereist daarnaast een **andere lege database** via
 `TEST_MIGRATION_DATABASE_URL`, met dezelfde testcredentials. Deze database mag
 geen bestaande Flyway-history hebben; de test wist of downgradet geen schema.
-Zie de [meetgegevensopslagbasis](docs/measurement-store.md) voor schema, privileges,
-transacties en testinstructies. De opslagadapter is nog niet op de bestaande
-HTTP-/MQTT-meetgegevensverwerking aangesloten; dat volgt in #28/#29.
+Zie de [meetgegevensopslagreferentie](docs/measurement-store.md) voor schema,
+privileges, transacties, timeouts en testinstructies. Beide ingestiepaden gebruiken
+dezelfde opslag-use-case; de oude queue en hashcode-deduplicatie zijn verwijderd.
 
 ### Databaseconfiguratie en migraties
 
@@ -145,9 +178,10 @@ java -jar target/bme680-0.0.1-SNAPSHOT.jar
 
 Flyway voert bij het opstarten de SQL-migraties uit [db/migration](src/main/resources/db/migration) uit en valideert eerder toegepaste migraties. Bij een onbereikbare database, ongeldige inloggegevens of migratiefout start de MQTT-broker niet en wordt de applicatie niet beschikbaar. Schakel Flyway niet uit om een fout te omzeilen. Er is geen automatische tabelgeneratie, `clean` is uitgeschakeld en een bestaande database wordt niet automatisch gebaselined.
 
-Voor de eerste migratie heeft het migratieaccount binnen de eigen database `CREATE`, `SELECT`, `INSERT`, `UPDATE` en `DELETE` nodig, inclusief toegang tot `flyway_schema_history`. Latere migraties kunnen aanvullende DDL-rechten zoals `ALTER`, `INDEX` of `DROP` vereisen; beoordeel dat per migratie. Geef geen globale beheerdersrechten. Standaard gebruikt Flyway het applicatieaccount; voor een afzonderlijk migratieaccount kun je `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER` en `SPRING_FLYWAY_PASSWORD` instellen. Het runtime-account heeft dan alleen de benodigde `SELECT`, `INSERT`, `UPDATE` en `DELETE`-rechten op de identiteitstabellen nodig.
+Voor de eerste migratie heeft het migratieaccount binnen de eigen database `CREATE`, `SELECT`, `INSERT`, `UPDATE` en `DELETE` nodig, inclusief toegang tot `flyway_schema_history`. Latere migraties kunnen aanvullende DDL-rechten zoals `ALTER`, `INDEX` of `DROP` vereisen; beoordeel dat per migratie. Geef geen globale beheerdersrechten. Standaard gebruikt Flyway het applicatieaccount; voor een afzonderlijk migratieaccount kun je `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER` en `SPRING_FLYWAY_PASSWORD` instellen. Het runtime-account heeft de benodigde `SELECT/INSERT/UPDATE/DELETE`-rechten op identiteitstabellen, `SELECT/UPDATE` op administration-locktabellen, schemametadatatoegang en **alleen `SELECT/INSERT` op `measurement`** nodig. Historie heeft geen credential-foreign-key of verwijdercascade.
 
-De eerste migratie voegt alleen identiteitstabellen toe:
+V1–V4 beheren identiteit, grants en credentialgeneraties; V5 voegt `measurement`
+toe zonder bestaande identiteitgegevens te vervangen. De identiteitstabellen zijn:
 
 - `http_user` en `http_user_role`: unieke, hoofdlettergevoelige gebruikersnamen, wachtwoordhashes, actieve status en de rollen `USER`, `ADMIN` en `SENSOR`.
 - `mqtt_identity`: aparte MQTT-gebruikersnamen, hashes en actieve status voor `DEVICE`- en `SERVICE`-accounts. Elk apparaat heeft een unieke, stabiele apparaat-ID; serviceaccounts hebben geen apparaat-ID.
@@ -172,7 +206,7 @@ Er worden geen accounts, wachtwoorden of topicrechten door migraties aangemaakt.
 
 Wijzig nooit een toegepaste migratie. Voeg een nieuwe versie toe, maak vóór een migratie een databaseback-up en herstel bij een probleem een compatibele versie of pas een gecontroleerde forward-fix toe. MariaDB-DDL is niet als geheel transactioneel: een mislukte migratie kan gedeeltelijke tabellen achterlaten. Onderzoek en herstel die situatie voordat je Flyway opnieuw uitvoert; gebruik geen automatische `clean` of `repair` als herstelstrategie.
 
-HTTP-authenticatie gebruikt de opgeslagen gebruikers. Repositoryfouten worden doorgegeven, niet vertaald naar ontbrekende accounts of een permissieve fallback. MQTT-authenticatie gebruikt uitsluitend afzonderlijke MQTT-accounts; normale MQTT-publish- en subscribe-operaties controleren exacte opgeslagen grants. Zie hieronder de geaccepteerde brokerbeperkingen. Meetgegevens worden nog niet opgeslagen.
+HTTP-authenticatie gebruikt de opgeslagen gebruikers. Repositoryfouten worden doorgegeven, niet vertaald naar ontbrekende accounts of een permissieve fallback. MQTT-authenticatie gebruikt uitsluitend afzonderlijke MQTT-accounts; normale MQTT-publish- en subscribe-operaties controleren exacte opgeslagen grants. Zie hieronder de geaccepteerde brokerbeperkingen. Geldige metingen worden onafhankelijk van credentiallevenscycli opgeslagen en behouden.
 
 ### Eerste beheerder en gebruikersbeheer
 
@@ -283,6 +317,19 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
 
 1. **Beveiligingsbasis voor de POC leggen.** Richt Spring Security in voor gebruikersauthenticatie en toegangsbeheer. Sluit MariaDB aan voor gebruikersbeheer en leg per aangesloten apparaat een eigen MQTT-account vast. Sla wachtwoorden van gebruikers en apparaten als hashes op. Laat de MQTT-broker de inloggegevens van apparaten controleren en beperk per apparaat op welke topics het mag publiceren.
 2. **Metingen bewaren.** Sla sensorgegevens op in MariaDB en maak ze opvraagbaar per bron en periode.
-3. **Metingen zichtbaar maken.** Bouw een webdashboard met live waarden, historische grafieken en periodieke overzichten.
-4. **Meer bronnen aansluiten.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
-5. **Bronnen vergelijken.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.
+3. **Beheerinterface als eerste UI-stap.** Bouw met **Thymeleaf en HTMX** een
+   uitsluitend voor beheerders toegankelijke webinterface:
+   - MQTT- en HTTP-clients bekijken, toevoegen en verwijderen, credentials beheren
+     en rechten toekennen en intrekken.
+   - Gebruikers bekijken, toevoegen, verwijderen, vergrendelen en ontgrendelen,
+     plus rollenbeheer.
+   - Bestaande applicatieservices hergebruiken en ontbrekende beheeroperaties
+     expliciet aanvullen; dit is geplande functionaliteit, geen beschikbare UI.
+   - De scheiding tussen MQTT-identiteiten en HTTP-accounts, bescherming van de
+     laatste actieve beheerder en bestaande autorisatiegrenzen behouden.
+   - Formulieren en HTMX-mutaties met CSRF-bescherming beveiligen en nieuw
+     uitgegeven MQTT-secrets uitsluitend eenmalig tonen. Verwijderen of intrekken
+     van toegang mag opgeslagen meetgeschiedenis niet verwijderen.
+4. **Metingen zichtbaar maken.** Bouw daarna een webdashboard met live waarden, historische grafieken en periodieke overzichten.
+5. **Meer bronnen aansluiten.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
+6. **Bronnen vergelijken.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.

@@ -4,6 +4,7 @@ import java.util.Map;
 
 import javax.sql.DataSource;
 
+import org.apache.camel.spring.boot.CamelAutoConfiguration;
 import org.flywaydb.core.Flyway;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.boot.WebApplicationType;
@@ -29,14 +30,21 @@ public final class DatabaseFixture implements AutoCloseable {
 	private final String url;
 	private final String username;
 	private final String password;
+	private final boolean ownsContainer;
 
 	private DatabaseFixture(MariaDBContainer container, String url, String username, String password) {
+		this(container, url, username, password, container != null);
+	}
+
+	private DatabaseFixture(MariaDBContainer container, String url, String username, String password, boolean ownsContainer) {
 		this.container = container;
 		this.url = url;
 		this.username = username;
 		this.password = password;
+		this.ownsContainer = ownsContainer;
 	}
 
+	/** Dedicated server for tests that deliberately interrupt the database. */
 	public static DatabaseFixture open() {
 		String externalUrl = System.getenv("TEST_DATABASE_URL");
 		if (externalUrl != null && !externalUrl.isBlank()) {
@@ -54,6 +62,16 @@ public final class DatabaseFixture implements AutoCloseable {
 		}
 	}
 
+	/** Borrow a class-specific database; only the JUnit root resource owns the server. */
+	static DatabaseFixture shared(MariaDBContainer container, String database) {
+		if (!database.matches("[a-z][a-z0-9_]{0,63}")) {
+			throw new IllegalArgumentException("Invalid test database name");
+		}
+		String url = container.getJdbcUrl().replaceFirst(
+				"/" + container.getDatabaseName() + "(?=\\?|$)", "/" + database);
+		return new DatabaseFixture(container, url, container.getUsername(), container.getPassword(), false);
+	}
+
 	public DataSource dataSource() {
 		return new DriverManagerDataSource(url, username, password);
 	}
@@ -64,8 +82,8 @@ public final class DatabaseFixture implements AutoCloseable {
 
 	/** Freeze only this fixture's disposable DB to exercise real driver network timeouts. */
 	public void pause() {
-		if (container == null) {
-			throw new IllegalStateException("Outage tests require a disposable container");
+		if (!ownsContainer) {
+			throw new IllegalStateException("Outage tests require their own disposable container");
 		}
 		var client = org.testcontainers.DockerClientFactory.instance().client();
 		// Podman's idle API service may close a keep-alive connection between tests.
@@ -75,8 +93,8 @@ public final class DatabaseFixture implements AutoCloseable {
 	}
 
 	public void resume() {
-		if (container == null) {
-			throw new IllegalStateException("Outage tests require a disposable container");
+		if (!ownsContainer) {
+			throw new IllegalStateException("Outage tests require their own disposable container");
 		}
 		var client = org.testcontainers.DockerClientFactory.instance().client();
 		client.pingCmd().exec();
@@ -116,7 +134,7 @@ public final class DatabaseFixture implements AutoCloseable {
 
 	public void removeHttpTestUser(String username, String password) {
 		if (container != null) {
-			return; // The disposable database will be removed in close().
+			return; // The owning fixture/JUnit resource removes the disposable database.
 		}
 		// The packaged process cannot share a transaction with its parent test.
 		// Remove only its generated account, after verifying ownership by password.
@@ -144,7 +162,7 @@ public final class DatabaseFixture implements AutoCloseable {
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
-	@EnableAutoConfiguration
+	@EnableAutoConfiguration(exclude = CamelAutoConfiguration.class)
 	@EntityScan(basePackageClasses = HttpUserEntity.class)
 	@EnableJpaRepositories(basePackageClasses = SpringDataHttpUserRepository.class)
 	static class CleanupConfiguration {
@@ -160,7 +178,7 @@ public final class DatabaseFixture implements AutoCloseable {
 
 	@Override
 	public void close() {
-		if (container != null) {
+		if (ownsContainer) {
 			container.close();
 		}
 	}
