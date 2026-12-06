@@ -16,6 +16,7 @@ import nl.tufa.poc.bme680.identity.domain.port.MqttIdentityRepository;
 public class JpaMqttIdentityRepositoryAdapter implements MqttIdentityRepository {
 	private final SpringDataMqttIdentityRepository identities;
 	private final SpringDataMqttGrantRepository grants;
+	private final SpringDataMqttIdentityReservationRepository reservations;
 
 	@Override
 	@Transactional
@@ -58,5 +59,45 @@ public class JpaMqttIdentityRepositoryAdapter implements MqttIdentityRepository 
 	public List<MqttGrant> findGrants(long identityId) {
 		return grants.findByIdIdentityIdOrderByIdTopicAscIdPermissionAsc(identityId)
 				.stream().map(IdentityPersistenceMapper::toDomain).toList();
+	}
+
+	@Override
+	@Transactional
+	public void removeGrant(MqttGrant grant) {
+		// MqttGrantEntity.isNew() is always true to enforce insert-only saves.
+		// CrudRepository.delete would therefore silently skip an existing grant.
+		grants.deleteExactGrant(grant.identityId(), grant.topic(), grant.permission());
+	}
+
+	@Override
+	@Transactional
+	public void deleteIdentity(long identityId) {
+		grants.deleteOwnedGrants(identityId);
+		identities.deleteById(identityId);
+		identities.flush();
+	}
+
+	@Override
+	@Transactional
+	public void reserveDeletedIdentity(String username, String deviceId) {
+		reservations.reserve(username, deviceId);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public boolean isUsernameReserved(String username) {
+		return reservations.existsById(username);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public boolean isDeviceIdReserved(String deviceId) {
+		return reservations.existsByDeviceId(deviceId);
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public boolean hasDeviceHistory(String deviceId) {
+		return identities.hasDeviceHistory(deviceId) != 0;
 	}
 }

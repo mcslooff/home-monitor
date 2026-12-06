@@ -20,4 +20,16 @@ public interface MqttIdentityRepository {
 	void addGrant(MqttGrant grant);
 
 	List<MqttGrant> findGrants(long identityId);
+
+	void removeGrant(MqttGrant grant);
+
+	void deleteIdentity(long identityId);
+
+	void reserveDeletedIdentity(String username, String deviceId);
+
+	boolean isUsernameReserved(String username);
+
+	boolean isDeviceIdReserved(String deviceId);
+
+	boolean hasDeviceHistory(String deviceId);
 }

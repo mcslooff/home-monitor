@@ -18,7 +18,8 @@ public class MqttAdministrationErrors {
 	@ExceptionHandler(MqttBrokerUnavailableException.class)
 	ResponseEntity<Error> brokerUnavailable() {
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-				.body(new Error("MQTT broker is unavailable; recover it and rotate credentials again"));
+				.body(new Error("MQTT broker is unavailable; the change may already be committed. "
+						+ "Inspect identity metadata and recover the broker before retrying."));
 	}
 
 	public record Error(String message) {

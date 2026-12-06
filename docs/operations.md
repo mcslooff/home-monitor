@@ -331,7 +331,7 @@ Zie de [UI-basis-handoff](admin-ui-foundation.md) voor de uitgevoerde testuitrol
 - [ ] Stop de oude applicatie. Geen twee applicaties met dezelfde SERVICE-basis-ID.
 - [ ] Start de compatibele complete applicatie/configuratie/databasecombinatie.
       Pas geen gedeeltelijke oude securityversie toe.
-- [ ] Controleer adminlogins, V5-migratiestatus, bewaarde identities/generaties,
+- [ ] Controleer adminlogins, actuele Flyway-migratiestatus, bewaarde identities/generaties,
       effectieve listeners en geconfigureerde SERVICE-subscriptions.
 - [ ] Stel per apparaat eigen account, secret, actuele client-ID en concrete
       device-topic in. Herstart/herverbind één apparaat tegelijk.
@@ -353,7 +353,7 @@ beperking, niet als geslaagd.
 ### Coherente back-up en veilige restore
 
 - Bewaar **de hele applicatiedatabase** op één consistent InnoDB-snapshot:
-  `measurement`, HTTP-users/rollen, MQTT-identities/grants/generaties,
+  `measurement`, HTTP-users/rollen, MQTT-identities/grants/generaties/reserveringen,
   administration-locktabellen en `flyway_schema_history`. Een identity-only of
   pre-V5-back-up bevat geen latere meetgeschiedenis. Maak tijdens de dump geen
   DDL-/migratiewijzigingen. Bewaar serveraccountprivileges, configuratie,
@@ -418,8 +418,42 @@ goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie nie
 
 ## 6. Rotatie en uitschakelen
 
-Plan bij iedere MQTT-mutatie een korte brokerbrede onderbreking. Alle clients
+Plan bij MQTT-revoke, delete, rotatie en uitschakelen een korte brokerbrede onderbreking. Alle clients
 moeten reconnecten; berichten kunnen verloren gaan.
+
+### Exact grantbeheer en verwijderen (V7)
+
+De applicatieservices en Basic/JSON-beheer-API's ondersteunen nu ook exact grant/
+revoke en delete; de browserformulieren volgen in #45. Gebruik een gevalideerde
+`deviceId` en `permission`, geen vrije topictekst. Zie het
+[MQTT-lifecyclecontract](mqtt-lifecycle-grants.md) voor de toegestane matrix,
+JSON-routes, foutuitkomsten en rollbackgrenzen.
+
+- Grant-add is idempotent zonder brokerherstart. Het schakelt geen producer of
+  Camel-route in en past geen `MQTT_CONSUMER_TOPICS` aan.
+- Revoke en delete stoppen de volledige broker. Een werkelijke revoke verhoogt
+  de generatie van de identiteit; DEVICE-delete ruimt SERVICE-grants op zijn
+  topic op en verhoogt iedere getroffen SERVICE-generatie één keer. Lees de
+  nieuwe client-ID's uit metadata en werk externe clients/configuratie bij.
+  Secret en enabled-status blijven bij grantwijzigingen ongewijzigd.
+- Deletions reserveren MQTT-usernames en DEVICE-ID's permanent, ook zonder ooit
+  ontvangen metingen. Behoud/reserveer deze tabel in iedere backup/restore;
+  het runtime-account heeft `SELECT`/`INSERT` op `mqtt_identity_reservation` nodig.
+  Geen endpoint maakt deze namen vrij. Vervangende fysieke apparaten krijgen
+  nieuwe ID's; dezelfde identiteit onderhoud je via disable/rotate/enable.
+- Een SERVICE krijgt bij provisioning defaults voor bestaande DEVICE-topics.
+  Andere provisioning, enable, rotatie of restart herstellen geen ingetrokken
+  oude grants; nieuwe DEVICE-topics krijgen nog wel defaults, ook voor disabled
+  SERVICE-accounts. Een nieuwe SERVICE is een nieuwe expliciete uitgifte.
+- Een `503` na commit/herstartfout is geen bewijs van rollback. Delete kan al
+  uitgevoerd zijn; een retry met die ID geeft dan `404` en herstart de listener
+  niet. Inspecteer de lijst/DB-toestand en herstel de app expliciet volgens dit
+  runbook. Geen blinde retries, directe grantreparatie of automatische restore.
+- Oude runtimes negeren V7-reserveringen. Meng na deletes geen oude/nieuwe
+  schrijvers en downgrade niet blind naar code die naam-/ID-hergebruik toelaat.
+  Meetgeschiedenis blijft onafhankelijk en wordt niet gecascadeerd verwijderd.
+
+### Credentialrotatie en status
 
 - DEVICE-rotatie: `POST /admin/mqtt-identities/{id}/credentials` met `{}`.
   Bewaar nieuwe secret en metadata direct. Werk **zowel** secret als client-ID

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
@@ -15,11 +16,14 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -59,6 +63,9 @@ import nl.tufa.poc.bme680.identity.application.MqttAuthenticationService;
 import nl.tufa.poc.bme680.identity.application.MqttAuthorizationService;
 import nl.tufa.poc.bme680.identity.application.MqttBrokerUnavailableException;
 import nl.tufa.poc.bme680.identity.application.MqttAdministrationService;
+import nl.tufa.poc.bme680.identity.application.MqttDeletionResult;
+import nl.tufa.poc.bme680.identity.application.MqttIdentitySummary;
+import nl.tufa.poc.bme680.identity.application.MqttManagementException;
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
 import nl.tufa.poc.bme680.identity.application.port.MqttAdministrationTransaction;
 import nl.tufa.poc.bme680.identity.application.port.MqttSecretGenerator;
@@ -72,6 +79,9 @@ import nl.tufa.poc.bme680.identity.domain.model.MqttIdentity.Kind;
 import nl.tufa.poc.bme680.identity.domain.port.MqttIdentityRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.IdentityConstraintProbeRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataHttpUserRepository;
+import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
+import nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository;
+import nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementConstraintProbeRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -115,6 +125,8 @@ class MqttAccountSecurityIT {
 				var probes = context.getBean(IdentityConstraintProbeRepository.class);
 				probes.deleteGrants(prefix + "%");
 				probes.deleteMqttIdentities(prefix + "%");
+				probes.deleteMqttReservations(prefix + "%");
+				context.getBean(MeasurementConstraintProbeRepository.class).deleteOwnedMeasurements(prefix + "%");
 				var users = context.getBean(SpringDataHttpUserRepository.class);
 				users.findAll().stream().filter(user -> user.getUsername().startsWith(prefix))
 						.forEach(user -> users.deleteById(user.getId()));
@@ -149,6 +161,12 @@ class MqttAccountSecurityIT {
 							.contentType("application/json").content("{}")).andExpect(status().isForbidden());
 			mvc.perform(put("/admin/mqtt-identities/1/enabled").with(httpBasic(prefix + role, password))
 							.contentType("application/json").content("{\"enabled\":false}")).andExpect(status().isForbidden());
+			mvc.perform(put("/admin/mqtt-identities/1/grants").with(httpBasic(prefix + role, password))
+							.contentType("application/json").content("{}")).andExpect(status().isForbidden());
+			mvc.perform(delete("/admin/mqtt-identities/1/grants").with(httpBasic(prefix + role, password))
+							.contentType("application/json").content("{}")).andExpect(status().isForbidden());
+			mvc.perform(delete("/admin/mqtt-identities/1").with(httpBasic(prefix + role, password))
+							.contentType("application/json").content("{}")).andExpect(status().isForbidden());
 		}
 		mvc.perform(post("/admin/mqtt-identities/devices").contentType("application/json")
 						.content(deviceBody("unknown", "unknown"))).andExpect(status().isUnauthorized());
@@ -170,7 +188,7 @@ class MqttAccountSecurityIT {
 						.contentType("application/json").content(deviceBody(prefix + "other", prefix + "first")))
 				.andExpect(status().isConflict());
 		mvc.perform(put("/admin/mqtt-identities/" + first.identity().id() + "/grants").with(httpBasic(admin, adminPassword))
-						.contentType("application/json").content("{}")).andExpect(status().isForbidden());
+						.contentType("application/json").content("{}")).andExpect(status().isBadRequest());
 		mvc.perform(post("/admin/mqtt-identities/services").with(httpBasic(admin, adminPassword))
 						.contentType("text/plain").content("{}")).andExpect(status().isForbidden());
 		mvc.perform(post("/admin/mqtt-identities/services").with(httpBasic(admin, adminPassword)).with(csrf())
@@ -553,6 +571,209 @@ class MqttAccountSecurityIT {
 				administration.createDevice(prefix + "rollback", prefix + "rollback"));
 		assertTrue(identities.findByUsername(prefix + "rollback").isEmpty());
 		assertTrue(identities.findByDeviceId(prefix + "rollback").isEmpty());
+	}
+
+	@Test
+	void testGrantAndDeleteApisPreserveHistoryAndPermanentReservations() throws Exception {
+		var administration = context.getBean(MqttAdministrationService.class);
+		var device = device(prefix + "Retired", prefix + "Retired");
+		var backend = service(prefix + "managedBackend");
+		var measurements = context.getBean(MeasurementRepository.class);
+		var reading = reading(device.identity().deviceId());
+		measurements.store(reading);
+		var orphan = reading(prefix + "httpHistory");
+		measurements.store(orphan);
+		assertThrows(MqttManagementException.class,
+				() -> administration.createDevice(prefix + "unused", orphan.deviceId()));
+		assertTrue(identities.findByUsername(prefix + "unused").isEmpty());
+
+		administration.setEnabled(backend.identity().id(), false);
+		String path = "/admin/mqtt-identities/" + backend.identity().id() + "/grants";
+		String body = grantBody(reading.deviceId(), Permission.SUBSCRIBE);
+		var revoked = json.readValue(mvc.perform(delete(path).with(httpBasic(admin, adminPassword))
+						.contentType("application/json").content(body)).andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", "no-store"))
+				.andReturn().getResponse().getContentAsString(), MqttIdentitySummary.class);
+		assertFalse(revoked.enabled());
+		assertFalse(revoked.grants().stream().anyMatch(grant -> grant.topic().equals("sensors/" + reading.deviceId() + "/measur")));
+		long generation = revoked.credentialGeneration();
+		assertEquals(generation, administration.revoke(backend.identity().id(), reading.deviceId(),
+				Permission.SUBSCRIBE).credentialGeneration());
+		var rotated = administration.rotate(backend.identity().id());
+		assertFalse(rotated.identity().enabled());
+		var later = device(prefix + "noHistory", prefix + "noHistory");
+		assertFalse(identities.findGrants(backend.identity().id()).contains(
+				new MqttGrant(backend.identity().id(), "sensors/" + reading.deviceId() + "/measur", Permission.SUBSCRIBE)));
+		assertTrue(identities.findGrants(backend.identity().id()).contains(
+				new MqttGrant(backend.identity().id(), "sensors/" + later.identity().deviceId() + "/measur", Permission.SUBSCRIBE)));
+		mvc.perform(put(path).with(httpBasic(admin, adminPassword)).contentType("text/plain").content(body))
+				.andExpect(status().isForbidden());
+		for (int repeat = 0; repeat < 2; repeat++) {
+			mvc.perform(put(path).with(httpBasic(admin, adminPassword)).contentType("application/json").content(body))
+					.andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+		}
+		assertEquals(rotated.identity().credentialGeneration(),
+				identities.findById(backend.identity().id()).orElseThrow().credentialGeneration());
+		assertEquals(1, context.getBean(IdentityConstraintProbeRepository.class)
+				.countExactTopic(backend.identity().id(), "sensors/" + reading.deviceId() + "/measur"));
+
+		var deleted = json.readValue(mvc.perform(delete("/admin/mqtt-identities/" + device.identity().id())
+						.with(httpBasic(admin, adminPassword)).contentType("application/json").content("{}"))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), MqttDeletionResult.class);
+		var affected = deleted.affectedIdentities().stream().filter(identity -> identity.id() == backend.identity().id())
+				.findFirst().orElseThrow();
+		assertEquals(rotated.identity().credentialGeneration() + 1, affected.credentialGeneration());
+		assertFalse(affected.enabled());
+		assertTrue(identities.findById(device.identity().id()).isEmpty());
+		assertTrue(identities.findGrants(device.identity().id()).isEmpty());
+		assertTrue(identities.isUsernameReserved(device.identity().username()));
+		assertTrue(identities.isDeviceIdReserved(reading.deviceId()));
+		assertFalse(identities.isUsernameReserved(prefix + "retired"));
+		assertFalse(identities.isDeviceIdReserved(prefix + "retired"));
+		assertEquals(reading, measurements.find(reading.deviceId(), reading.measuredAt()).orElseThrow());
+		assertThrows(MqttManagementException.class, () -> administration.createService(device.identity().username()));
+		administration.delete(later.identity().id());
+		assertFalse(identities.hasDeviceHistory(later.identity().deviceId()));
+		assertThrows(MqttManagementException.class,
+				() -> administration.createDevice(prefix + "replacement", later.identity().deviceId()));
+		mvc.perform(delete("/admin/mqtt-identities/" + backend.identity().id()).with(httpBasic(admin, adminPassword))
+						.contentType("application/json").content("{}")).andExpect(status().isOk());
+		assertTrue(identities.isUsernameReserved(backend.identity().username()));
+		assertThrows(MqttManagementException.class, () -> administration.createService(backend.identity().username()));
+	}
+
+	@Test
+	void testPermittedReconnectAndDeliveryAfterRegrantAndDisconnectOnDeviceDeletion() throws Exception {
+		var device = device(prefix + "grantWire", prefix + "grantWire");
+		var backend = service(prefix + "grantConsumer");
+		var administration = context.getBean(MqttAdministrationService.class);
+		String topic = "sensors/" + device.identity().deviceId() + "/measur";
+		try (var old = connect(mqttPort, backend.identity().clientIds().getFirst(), backend.identity().username(), backend.secret())) {
+			old.subscribe(topic, 1);
+			administration.revoke(backend.identity().id(), device.identity().deviceId(), Permission.SUBSCRIBE);
+			awaitDisconnected(old);
+		}
+		var granted = administration.grant(backend.identity().id(), device.identity().deviceId(), Permission.SUBSCRIBE);
+		var received = new java.util.concurrent.LinkedBlockingQueue<String>();
+		try (var publisher = connect(mqttPort, device.identity().clientIds().getFirst(), device.identity().username(), device.secret());
+				var observer = connect(mqttPort, granted.clientIds().getFirst(), backend.identity().username(), backend.secret())) {
+			collectMessages(observer, received);
+			observer.subscribe(topic, 1);
+			publisher.publish(topic, "permitted".getBytes(java.nio.charset.StandardCharsets.UTF_8), 1, false);
+			assertEquals(topic + "=permitted", received.poll(5, TimeUnit.SECONDS));
+			var deleted = administration.delete(device.identity().id());
+			awaitDisconnected(observer);
+			awaitDisconnected(publisher);
+			var updated = deleted.affectedIdentities().stream()
+					.filter(identity -> identity.id() == backend.identity().id()).findFirst().orElseThrow();
+			assertTrue(updated.credentialGeneration() > granted.credentialGeneration());
+			try (var remaining = connect(mqttPort, updated.clientIds().getFirst(), backend.identity().username(), backend.secret())) {
+				assertTrue(remaining.isConnected());
+			}
+		}
+	}
+
+	@Test
+	void testDeletionRollbackRestoresReservationsGrantsAndAffectedGenerations() throws Exception {
+		var device = device(prefix + "deleteRollback", prefix + "deleteRollback");
+		var backend = service(prefix + "rollbackConsumer");
+		var before = identities.findById(backend.identity().id()).orElseThrow();
+		var grants = identities.findGrants(backend.identity().id());
+		var failing = mock(MqttIdentityRepository.class, delegatesTo(identities));
+		doAnswer(invocation -> {
+			identities.deleteIdentity(device.identity().id());
+			throw new IllegalStateException("Injected delete failure");
+		}).when(failing).deleteIdentity(device.identity().id());
+		var administration = new MqttAdministrationService(failing, context.getBean(PasswordHasher.class),
+				context.getBean(MqttSecretGenerator.class), context.getBean(MqttAdministrationTransaction.class),
+				Optional.empty(), context.getBean(MqttSessionBarrier.class));
+		try {
+			assertThrows(IllegalStateException.class, () -> administration.delete(device.identity().id()));
+			assertTrue(identities.findById(device.identity().id()).isPresent());
+			assertFalse(identities.isUsernameReserved(device.identity().username()));
+			assertFalse(identities.isDeviceIdReserved(device.identity().deviceId()));
+			assertEquals(before, identities.findById(backend.identity().id()).orElseThrow());
+			assertEquals(grants, identities.findGrants(backend.identity().id()));
+		} finally {
+			context.getBean(ManagedMqttBroker.class).start();
+		}
+	}
+
+	@Test
+	void testPostCommitDeleteRestartFailureRetainsDeletionAndReservations() throws Exception {
+		var device = device(prefix + "deleteRestart", prefix + "deleteRestart");
+		var backend = service(prefix + "restartConsumer");
+		long generation = identities.findById(backend.identity().id()).orElseThrow().credentialGeneration();
+		var broker = context.getBean(ManagedMqttBroker.class);
+		var blocker = new java.util.concurrent.atomic.AtomicReference<ServerSocket>();
+		var barrier = new MqttSessionBarrier() {
+			@Override
+			public <T> T withDisconnectedSessions(java.util.function.Supplier<T> change) {
+				return broker.withDisconnectedSessions(() -> {
+					T result = change.get();
+					try {
+						blocker.set(new ServerSocket());
+						blocker.get().setReuseAddress(true);
+						blocker.get().bind(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), mqttPort), 1);
+					} catch (java.io.IOException failure) {
+						throw new java.io.UncheckedIOException(failure);
+					}
+					return result;
+				});
+			}
+		};
+		var administration = new MqttAdministrationService(identities, context.getBean(PasswordHasher.class),
+				context.getBean(MqttSecretGenerator.class), context.getBean(MqttAdministrationTransaction.class),
+				Optional.empty(), barrier);
+		try {
+			assertThrows(MqttBrokerUnavailableException.class, () -> administration.delete(device.identity().id()));
+			assertTrue(identities.findById(device.identity().id()).isEmpty());
+			assertTrue(identities.isUsernameReserved(device.identity().username()));
+			assertTrue(identities.isDeviceIdReserved(device.identity().deviceId()));
+			assertEquals(generation + 1, identities.findById(backend.identity().id()).orElseThrow().credentialGeneration());
+			assertThrows(MqttManagementException.class, () -> administration.delete(device.identity().id()));
+		} finally {
+			if (blocker.get() != null) {
+				blocker.get().close();
+			}
+			broker.start();
+		}
+	}
+
+	@Test
+	void testConcurrentDeleteAndReprovisionCannotReuseAnIdentity() throws Exception {
+		var device = device(prefix + "deleteRace", prefix + "deleteRace");
+		var administration = context.getBean(MqttAdministrationService.class);
+		var start = new CountDownLatch(1);
+		try (var executor = Executors.newFixedThreadPool(2)) {
+			var deleting = executor.submit(() -> {
+				start.await();
+				return administration.delete(device.identity().id());
+			});
+			var provisioning = executor.submit(() -> {
+				start.await();
+				return assertThrows(MqttManagementException.class,
+						() -> administration.createDevice(device.identity().username(), device.identity().deviceId()));
+			});
+			start.countDown();
+			deleting.get(30, TimeUnit.SECONDS);
+			assertEquals(MqttManagementException.Reason.CONFLICT, provisioning.get(30, TimeUnit.SECONDS).reason());
+		}
+		assertTrue(identities.isUsernameReserved(device.identity().username()));
+		assertTrue(identities.isDeviceIdReserved(device.identity().deviceId()));
+	}
+
+	private static Measurement reading(String deviceId) {
+		return Measurement.builder().deviceId(deviceId).stationName("mqtt-lifecycle")
+				.measuredAt(Instant.parse("2026-11-22T14:40:59Z"))
+				.receivedAt(Instant.parse("2026-12-01T17:40:20.934Z"))
+				.temperature(new BigDecimal("18.293")).humidity(new BigDecimal("51.787"))
+				.airPressure(new BigDecimal("1013.890")).gasResistance(new BigDecimal("1146.9"))
+				.batteryVoltage(new BigDecimal("3.836")).build();
+	}
+
+	private static String grantBody(String deviceId, Permission permission) {
+		return "{\"deviceId\":\"" + deviceId + "\",\"permission\":\"" + permission + "\"}";
 	}
 
 	private IssuedMqttCredential device(String username, String deviceId) throws Exception {

@@ -90,10 +90,23 @@ class IdentityStoreIT {
 			new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
 				probes.deleteGrants(prefix + "%");
 				probes.deleteMqttIdentities(prefix + "%");
+				probes.deleteMqttReservations(prefix + "%");
 				probes.deleteRoles(prefix + "%");
 				probes.deleteUsers(prefix + "%");
 			});
 		}
+	}
+
+	@Test
+	void testPermanentReservationsAreCaseSensitiveAndCannotBeOverwritten() {
+		mqtt.reserveDeletedIdentity(prefix + "Retired", prefix + "OldDevice");
+		assertTrue(mqtt.isUsernameReserved(prefix + "Retired"));
+		assertTrue(mqtt.isDeviceIdReserved(prefix + "OldDevice"));
+		assertFalse(mqtt.isUsernameReserved(prefix + "retired"));
+		assertFalse(mqtt.isDeviceIdReserved(prefix + "oldDevice"));
+		assertThrows(DataAccessException.class, () -> mqtt.reserveDeletedIdentity(prefix + "Retired", null));
+		assertThrows(DataAccessException.class, () -> mqtt.reserveDeletedIdentity(prefix + "Other", prefix + "OldDevice"));
+		assertTrue(mqtt.isDeviceIdReserved(prefix + "OldDevice"));
 	}
 
 	@Test
