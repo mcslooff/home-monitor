@@ -91,10 +91,43 @@ class IdentityStoreIT {
 				probes.deleteGrants(prefix + "%");
 				probes.deleteMqttIdentities(prefix + "%");
 				probes.deleteMqttReservations(prefix + "%");
+				probes.deleteHttpReservations(prefix + "%");
 				probes.deleteRoles(prefix + "%");
 				probes.deleteUsers(prefix + "%");
 			});
 		}
+	}
+
+	@Test
+	void testHttpReservationsAreInsertOnlyCaseSensitiveAndSurviveRestart() {
+		users.reserveUsername(prefix + "Retired");
+		assertThrows(DataAccessException.class, () -> users.reserveUsername(prefix + "Retired"));
+		assertFalse(users.isUsernameReserved(prefix + "retired"));
+		assertFalse(mqtt.isUsernameReserved(prefix + "Retired"));
+		reopenContext();
+		assertTrue(users.isUsernameReserved(prefix + "Retired"));
+	}
+
+	@Test
+	void testHttpDeleteAndReservationRollbackTogetherIncludingRoles() {
+		var user = users.save(new HttpUser(null, prefix, hash, false, Set.of(Role.SENSOR, Role.USER)));
+		var transaction = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+		assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
+			users.reserveUsername(user.username());
+			users.delete(user.id());
+			assertEquals(0, probes.countRoles(user.id()));
+			throw new IllegalStateException("Simulated failure before commit");
+		}));
+		assertEquals(user, users.findById(user.id()).orElseThrow());
+		assertFalse(users.isUsernameReserved(user.username()));
+		assertEquals(2, probes.countRoles(user.id()));
+		transaction.executeWithoutResult(status -> {
+			users.reserveUsername(user.username());
+			users.delete(user.id());
+		});
+		assertTrue(users.findById(user.id()).isEmpty());
+		assertTrue(users.isUsernameReserved(user.username()));
+		assertEquals(0, probes.countRoles(user.id()));
 	}
 
 	@Test

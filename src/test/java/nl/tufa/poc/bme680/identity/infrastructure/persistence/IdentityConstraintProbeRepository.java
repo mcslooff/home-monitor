@@ -13,6 +13,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public interface IdentityConstraintProbeRepository extends Repository<HttpUserEntity, Long> {
 	@Modifying
+	@Query(value = "DELETE FROM http_user_reservation WHERE username LIKE :prefix", nativeQuery = true)
+	void deleteHttpReservations(@Param("prefix") String prefix);
+
+	@Query(value = "SELECT COUNT(*) FROM http_user_role WHERE user_id = :id", nativeQuery = true)
+	long countRoles(@Param("id") long id);
+
+	@Modifying
 	@Query(value = "DELETE FROM mqtt_identity_reservation WHERE username LIKE :prefix", nativeQuery = true)
 	void deleteMqttReservations(@Param("prefix") String prefix);
 

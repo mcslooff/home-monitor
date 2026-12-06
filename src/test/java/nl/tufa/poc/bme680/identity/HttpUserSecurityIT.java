@@ -9,6 +9,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -92,6 +93,8 @@ class HttpUserSecurityIT {
 				var users = context.getBean(SpringDataHttpUserRepository.class);
 				users.findAll().stream().filter(user -> user.getUsername().startsWith(prefix))
 						.forEach(user -> users.deleteById(user.getId()));
+				context.getBean(nl.tufa.poc.bme680.identity.infrastructure.persistence.IdentityConstraintProbeRepository.class)
+						.deleteHttpReservations(prefix + "%");
 			}
 		} finally {
 			if (context != null) {
@@ -192,6 +195,102 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testDeleteApiSelfProtectionPermanentNamesAndBasicRevocation() throws Exception {
+		var service = context.getBean(UserAdministrationService.class);
+		var target = service.create(prefix + "Retired", "test-retired-secret", true, Set.of(Role.ADMIN));
+		mvc.perform(delete("/admin/users/" + target.id()).contentType("application/json"))
+				.andExpect(status().isUnauthorized());
+		mvc.perform(delete("/admin/users/" + target.id()).with(httpBasic(admin, adminPassword)))
+				.andExpect(status().isForbidden());
+		mvc.perform(delete("/admin/users/" + administratorId()).with(httpBasic(admin, adminPassword))
+				.contentType("application/json")).andExpect(status().isConflict());
+		mvc.perform(put("/admin/users/" + administratorId() + "/enabled").with(httpBasic(admin, adminPassword))
+				.contentType("application/json").content("{\"enabled\":false}"))
+				.andExpect(status().isConflict());
+		mvc.perform(put("/admin/users/" + administratorId() + "/roles").with(httpBasic(admin, adminPassword))
+				.contentType("application/json").content("{\"roles\":[\"USER\"]}")).andExpect(status().isConflict());
+		mvc.perform(delete("/admin/users/" + target.id()).with(httpBasic(admin, adminPassword))
+				.contentType("application/json")).andExpect(status().isNoContent());
+		mvc.perform(get("/admin/users").with(httpBasic(target.username(), "test-retired-secret")))
+				.andExpect(status().isUnauthorized());
+		mvc.perform(delete("/admin/users/" + target.id()).with(httpBasic(admin, adminPassword))
+				.contentType("application/json")).andExpect(status().isNotFound());
+		mvc.perform(post("/admin/users").with(httpBasic(admin, adminPassword)).contentType("application/json")
+				.content("{\"username\":\"" + target.username()
+						+ "\",\"password\":\"test-replacement-secret\",\"enabled\":true,\"roles\":[\"USER\"]}"))
+				.andExpect(status().isConflict());
+		var differentCase = service.create(prefix + "retired", "test-original-secret", false, Set.of(Role.USER));
+		service.delete(administratorId(), differentCase.id());
+	}
+
+	@Test
+	void testDeleteRetainsHttpMeasurementHistoryAndRejectsNonAdmin() throws Exception {
+		var service = context.getBean(UserAdministrationService.class);
+		var sensor = service.create(prefix + "history", "test-history-secret", true, Set.of(Role.SENSOR));
+		mvc.perform(delete("/admin/users/" + administratorId()).with(httpBasic(sensor.username(), "test-history-secret"))
+				.contentType("application/json")).andExpect(status().isForbidden());
+		mvc.perform(post("/bme680").with(httpBasic(sensor.username(), "test-history-secret"))
+				.contentType("application/json").content(measurement().replace(prefix, sensor.username())))
+				.andExpect(status().isOk());
+		var measurements = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
+		var at = java.time.Instant.ofEpochSecond(1795478400);
+		var before = measurements.find(sensor.username(), at).orElseThrow();
+		var mqtt = context.getBean(MqttIdentityRepository.class);
+		var identity = mqtt.save(new MqttIdentity(null, sensor.username(),
+				context.getBean(HttpUserRepository.class).findById(sensor.id()).orElseThrow().passwordHash(),
+				false, Kind.SERVICE, null));
+		service.delete(administratorId(), sensor.id());
+		assertEquals(before, measurements.find(sensor.username(), at).orElseThrow());
+		assertEquals(identity, mqtt.findById(identity.id()).orElseThrow());
+	}
+
+	@Test
+	void testConcurrentDeleteAgainstLockAndDemotionKeepsOneEnabledAdministrator() throws Exception {
+		var service = context.getBean(UserAdministrationService.class);
+		long adminId = administratorId();
+		for (boolean demote : new boolean[]{false, true}) {
+			var second = service.create(prefix + "race" + demote, "test-second-admin-secret", true, Set.of(Role.ADMIN));
+			var start = new CountDownLatch(1);
+			try (var executor = Executors.newFixedThreadPool(2)) {
+				var deletion = executor.submit(() -> {
+					start.await();
+					try {
+						service.delete(adminId, second.id());
+						return true;
+					} catch (UserManagementException exception) {
+						assertEquals(UserManagementException.Reason.CONFLICT, exception.reason());
+						return false;
+					}
+				});
+				var mutation = executor.submit(() -> {
+					start.await();
+					try {
+						if (demote) {
+							service.changeRoles(second.id(), adminId, Set.of(Role.USER));
+						} else {
+							service.setEnabled(second.id(), adminId, false);
+						}
+						return true;
+					} catch (UserManagementException exception) {
+						assertEquals(UserManagementException.Reason.CONFLICT, exception.reason());
+						return false;
+					}
+				});
+				start.countDown();
+				assertEquals(1, (deletion.get(15, TimeUnit.SECONDS) ? 1 : 0)
+						+ (mutation.get(15, TimeUnit.SECONDS) ? 1 : 0));
+				assertEquals(1, context.getBean(HttpUserRepository.class).countEnabledAdministrators());
+			} finally {
+				service.changeRoles(second.id(), adminId, Set.of(Role.ADMIN));
+				service.setEnabled(second.id(), adminId, true);
+				if (context.getBean(HttpUserRepository.class).findById(second.id()).isPresent()) {
+					service.delete(adminId, second.id());
+				}
+			}
+		}
+	}
+
+	@Test
 	void testLastAdministratorCannotBeDisabledOrDemotedEvenByConcurrentMutations() throws Exception {
 		var service = context.getBean(UserAdministrationService.class);
 		long adminId = context.getBean(HttpUserRepository.class).findByUsername(admin).orElseThrow().id();
@@ -202,15 +301,15 @@ class HttpUserSecurityIT {
 		var second = service.create(prefix + "secondadmin", "test-second-admin-secret", true, Set.of(Role.ADMIN));
 		var start = new CountDownLatch(1);
 		try (var executor = Executors.newFixedThreadPool(2)) {
-			var first = executor.submit(() -> disableAtOnce(service, adminId, start));
-			var other = executor.submit(() -> disableAtOnce(service, second.id(), start));
+			var first = executor.submit(() -> disableAtOnce(service, second.id(), adminId, start));
+			var other = executor.submit(() -> disableAtOnce(service, adminId, second.id(), start));
 			start.countDown();
 			int successes = (first.get(15, TimeUnit.SECONDS) ? 1 : 0) + (other.get(15, TimeUnit.SECONDS) ? 1 : 0);
 			assertEquals(1, successes);
 			assertEquals(1, context.getBean(HttpUserRepository.class).countEnabledAdministrators());
 		} finally {
-			service.setEnabled(adminId, true);
-			service.setEnabled(second.id(), false);
+			service.setEnabled(second.id(), adminId, true);
+			service.setEnabled(adminId, second.id(), false);
 		}
 	}
 
@@ -282,26 +381,26 @@ class HttpUserSecurityIT {
 		var account = service.create(name, password, true, Set.of(Role.ADMIN));
 		try {
 			var locked = browserLogin(name, password, new MockHttpSession());
-			service.setEnabled(account.id(), false);
+			service.setEnabled(administratorId(), account.id(), false);
 			mvc.perform(get("/admin/ui").session(locked)).andExpect(redirectedUrl("/admin/ui/login"));
 			assertTrue(locked.isInvalid());
-			service.setEnabled(account.id(), true);
+			service.setEnabled(administratorId(), account.id(), true);
 
 			var lockUnlock = browserLogin(name, password, new MockHttpSession());
-			service.setEnabled(account.id(), false);
-			service.setEnabled(account.id(), true);
+			service.setEnabled(administratorId(), account.id(), false);
+			service.setEnabled(administratorId(), account.id(), true);
 			mvc.perform(get("/admin/ui").session(lockUnlock).header("HX-Request", "true"))
 					.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"));
 			assertTrue(lockUnlock.isInvalid());
 
 			var roles = browserLogin(name, password, new MockHttpSession());
-			service.changeRoles(account.id(), Set.of(Role.USER));
+			service.changeRoles(administratorId(), account.id(), Set.of(Role.USER));
 			mvc.perform(get("/admin/ui").session(roles)).andExpect(redirectedUrl("/admin/ui/login"));
 			var nonAdmin = browserLogin(name, password, new MockHttpSession());
 			mvc.perform(get("/admin/ui").session(nonAdmin)).andExpect(status().isForbidden());
 			mvc.perform(get("/admin/ui").session(nonAdmin).header("HX-Request", "true"))
 					.andExpect(status().isForbidden()).andExpect(content().string(not(containsString("<html"))));
-			service.changeRoles(account.id(), Set.of(Role.ADMIN));
+			service.changeRoles(administratorId(), account.id(), Set.of(Role.ADMIN));
 
 			var reset = browserLogin(name, password, new MockHttpSession());
 			service.resetPassword(account.id(), password);
@@ -309,12 +408,12 @@ class HttpUserSecurityIT {
 			assertTrue(reset.isInvalid());
 
 			var deleted = browserLogin(name, password, new MockHttpSession());
-			context.getBean(SpringDataHttpUserRepository.class).deleteById(account.id());
+			service.delete(administratorId(), account.id());
 			mvc.perform(get("/admin/ui").session(deleted)).andExpect(redirectedUrl("/admin/ui/login"));
 			assertTrue(deleted.isInvalid());
 		} finally {
 			if (context.getBean(HttpUserRepository.class).findById(account.id()).isPresent()) {
-				service.setEnabled(account.id(), false);
+				service.setEnabled(administratorId(), account.id(), false);
 			}
 		}
 	}
@@ -329,10 +428,15 @@ class HttpUserSecurityIT {
 				.andExpect(redirectedUrl("/admin/ui")).andReturn().getRequest().getSession(false);
 	}
 
-	private static boolean disableAtOnce(UserAdministrationService service, long id, CountDownLatch start) throws Exception {
+	private long administratorId() {
+		return context.getBean(HttpUserRepository.class).findByUsername(admin).orElseThrow().id();
+	}
+
+	private static boolean disableAtOnce(UserAdministrationService service, long actorId, long id,
+			CountDownLatch start) throws Exception {
 		start.await();
 		try {
-			service.setEnabled(id, false);
+			service.setEnabled(actorId, id, false);
 			return true;
 		} catch (UserManagementException exception) {
 			assertEquals(UserManagementException.Reason.CONFLICT, exception.reason());

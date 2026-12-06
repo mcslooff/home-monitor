@@ -21,4 +21,10 @@ public interface HttpUserRepository {
 	long count();
 
 	long countEnabledAdministrators();
+
+	boolean isUsernameReserved(String username);
+
+	void reserveUsername(String username);
+
+	void delete(long id);
 }
