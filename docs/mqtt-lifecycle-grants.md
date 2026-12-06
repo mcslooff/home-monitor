@@ -120,5 +120,39 @@ Volledige lokale verificatie op 6 december 2026:
   Packaged child-JVM's blijven niet geïnstrumenteerd.
 - Markdownlinks en `git diff --check` geslaagd.
 - Log buiten Git: `/tmp/opencode/home-monitor-44-full-verify.log`.
-- Geen V7-migratie, account-/grantmutatie of deployment op de lokale devomgeving
-  uitgevoerd. De tests gebruikten uitsluitend de bestaande disposable fixtures.
+- De automatische tests gebruikten uitsluitend de bestaande disposable fixtures.
+  De onderstaande lokale uitrol is daarna afzonderlijk door de eigenaar opgedragen.
+
+## Afzonderlijk goedgekeurde lokale uitrol
+
+Op 6 december 2026 is runtimecommit `5abf56a` uitgerold in `home-monitor-dev` als
+`localhost/home-monitor:mqtt44-5abf56a`. De gebruikte image-JAR kwam qua checksum
+overeen met het artifact uit de geslaagde clean verify; de minimale buildcontext
+bevatte alleen die JAR en een runtime-Dockerfile, geen secrets.
+
+- Na graceful stop is een volledige, actuele pre-V7-backup versleuteld gemaakt.
+  Decryptie en restore op afzonderlijke MariaDB 11.8 met `--network=none` zijn
+  geslaagd: **1740 meetrijen**, identiteiten/rollen/grants, sessierevisies,
+  administration-locks en eerdere migratiehistorie kwamen overeen.
+- V6→V7 geslaagd; alle bestaande meetwaarden/tijden en identitygegevens behouden.
+  De nieuwe reserveringstabel was leeg, zoals verwacht zonder live delete-acties.
+  Schema-level `SELECT`/`INSERT` voor de nieuwe tabel gecontroleerd; geen
+  databaseprivileges of accounts gewijzigd.
+- Beide ADMIN-lijst-API's gaven 200. Chromium-login, ADMIN-startpagina, lokale
+  HTMX en logout werkten met het bestaande account. Geen bestaande MQTT-identiteit
+  of grant aangemaakt, geroteerd, ingetrokken of verwijderd als live rooktest;
+  het bewijs voor die mutaties blijft de disposable integratiesuite.
+- Normale fysieke-sensoringestie hervatte; aantal meetrijen van **1740 naar 1748**
+  tijdens verificatie. Geen synthetische live metingen toegevoegd.
+- Bestaande LAN-binding `192.168.1.92:8180`, trusted-network MQTT 1883,
+  hostnetwerk, `--userns=keep-id`, UID/GID 1000, read-only secrets en Camel-
+  configuratie behouden. Geen credentialwaarden in gecontroleerde app-logs gevonden.
+- Oude container/image bewaard; geen live restore, downgrade of rollback
+  uitgevoerd. Geen extra live herstart na cutover getest. De lokale backup/key
+  vormt geen off-host disaster-recoverygarantie en bevat geen latere meetrijen.
+
+Het beschermde record staat buiten Git onder
+`~/.local/state/home-monitor/backups/deployment-mqtt44-20261206T160749Z.json`,
+met verwijzingen naar archief, beschermde sleutel, checksums en verificatie.
+Backups, keys en credentials zijn niet opgenomen in deze repository.
+Latere handoffwijzigingen betreffen alleen documentatie, niet de uitgerolde code.
