@@ -67,7 +67,7 @@ public class MqttRoutes extends RouteBuilder {
                 var measurement = MqttMeasurementSource.bind(topic,
                         exchange.getProperty("measurementTopic", String.class),
                         exchange.getMessage().getBody(Bme680MeasurementDto.class));
-                bme680Service.registerMeasurement(measurement);
+                bme680Service.registerMqttMeasurement(measurement);
             })
             .doCatch(InvalidMeasurementTimeException.class, InvalidMeasurementException.class,
                     tools.jackson.core.JacksonException.class, IllegalArgumentException.class)

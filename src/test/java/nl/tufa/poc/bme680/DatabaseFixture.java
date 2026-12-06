@@ -58,6 +58,31 @@ public final class DatabaseFixture implements AutoCloseable {
 		return new DriverManagerDataSource(url, username, password);
 	}
 
+	public boolean isDisposable() {
+		return container != null;
+	}
+
+	/** Freeze only this fixture's disposable DB to exercise real driver network timeouts. */
+	public void pause() {
+		if (container == null) {
+			throw new IllegalStateException("Outage tests require a disposable container");
+		}
+		var client = org.testcontainers.DockerClientFactory.instance().client();
+		// Podman's idle API service may close a keep-alive connection between tests.
+		// Reconnect with an idempotent request before the non-idempotent pause POST.
+		client.pingCmd().exec();
+		client.pauseContainerCmd(container.getContainerId()).exec();
+	}
+
+	public void resume() {
+		if (container == null) {
+			throw new IllegalStateException("Outage tests require a disposable container");
+		}
+		var client = org.testcontainers.DockerClientFactory.instance().client();
+		client.pingCmd().exec();
+		client.unpauseContainerCmd(container.getContainerId()).exec();
+	}
+
 	/** Upgrade tests need an empty database, independent of the shared test store. */
 	public static DatabaseFixture openMigrationDatabase() {
 		String migrationUrl = System.getenv("TEST_MIGRATION_DATABASE_URL");

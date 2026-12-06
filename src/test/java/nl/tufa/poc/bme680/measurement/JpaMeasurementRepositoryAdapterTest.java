@@ -8,6 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.argThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,6 +33,8 @@ class JpaMeasurementRepositoryAdapterTest {
 		var adapter = new JpaMeasurementRepositoryAdapter(rows, transactions, timePolicy());
 		assertEquals(StoreResult.STORED, adapter.store(MeasurementSamples.reading("living-room")));
 		verify(transactions).commit(status);
+		verify(transactions).getTransaction(argThat(definition -> definition.getTimeout() == 2
+				&& definition.getPropagationBehavior() == org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW));
 
 		var failure = new TransactionSystemException("test commit failure");
 		doThrow(failure).when(transactions).commit(status);

@@ -52,6 +52,15 @@ public interface MeasurementConstraintProbeRepository extends Repository<Measure
 	String sessionTimeZone();
 
 	@Query(value = """
+			SELECT CONCAT(@@session.innodb_lock_wait_timeout, '|', @@session.lock_wait_timeout,
+			 '|', @@session.max_statement_time)
+			""", nativeQuery = true)
+	String sessionTimeouts();
+
+	@Query(value = "SELECT SLEEP(5)", nativeQuery = true)
+	Integer slowStatement();
+
+	@Query(value = """
 			SELECT COUNT(*) FROM information_schema.COLUMNS
 			WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'measurement'
 			AND DATA_TYPE = 'decimal' AND NUMERIC_PRECISION = 20 AND NUMERIC_SCALE = 6

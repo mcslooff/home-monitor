@@ -149,6 +149,33 @@ is inclusief; negatieve tolerantie is een configuratiefout. HTTP geeft bij een
 ongeldig meettijdstip 400, MQTT verwerpt de meting met een veilige waarschuwing.
 Deze broncodewijziging is pas actief na een afzonderlijk goedgekeurde deployment.
 
+### Opslagfouten en begrensd herstel (#29)
+
+Na een goedgekeurde uitrol betekent HTTP `200 success` een bevestigde commit of
+identieke opgeslagen meting; `409` is een inhoudsconflict en `503` betekent dat
+geen duurzame bevestiging beschikbaar is. Herhaal na herstel dezelfde
+device/tijd/waarden: een onzekere maar uitgevoerde commit wordt dan duplicate,
+niet een overschrijving. MQTT heeft maximaal drie pogingen en geen gegarandeerde
+replay; `outcome=storage_failed` kan dus geaccepteerd verlies vóór commit betekenen.
+Een PUBACK of herverbinding bewijst geen databaseopslag.
+
+Controleer bij `storage_failed` de veilige `reason`-categorie:
+`CAPACITY` (acht oproepen bezet), `STOPPING`, `INTERRUPTED` of `STORAGE`.
+Controleer DB-beschikbaarheid/pooldruk en effectieve timeoutinstellingen; verruim
+geen topicgrants en voeg geen onbegrensde retryworker toe. De nieuwe gedeelde
+pool-/sessielimieten gelden ook voor identityqueries. MariaDB-fout 1969 kan
+een locktimeout vóór zijn en wordt niet automatisch opnieuw geprobeerd.
+Zie [timeouts en herstelgrenzen](measurement-store.md) voor de precieze defaults,
+driverwaarneming en verificatiegaten.
+
+Normaal stoppen sluit eerst opslagadmission en wacht maximaal 30 seconden op
+lopende opslagoproepen, vóór afbraak van databaseresources. Controleer
+`Measurement shutdown drained=true pending=0`. Bij een timeout/interrupt wordt
+onbevestigd werk expliciet gelogd; geforceerd stoppen bewaart geen onvoltooide
+MQTT-backlog. Deze drainlimiet is geen totale wall-clockgarantie voor alle
+framework-shutdownfasen. #30 en afzonderlijke uitrolgoedkeuring blijven vereist;
+hiermee is geen draaiende container aangepast.
+
 ## 4. Eerste inrichting zonder verbonden apparaten
 
 1. Start met consumer en producer uitgeschakeld. Stel databasecredentials,

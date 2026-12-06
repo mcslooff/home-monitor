@@ -14,9 +14,10 @@ measurement retention, database-failure recovery, or complete topic isolation.
 
 ## Implementation issues
 
-#26 and #27 are complete (PR #33 merged). #28's source changes wire normal
-ingestion; #29's bounded failure handling and #30's operational verification
-remain required before deployment. No live container has been upgraded here.
+#26–#28 are merged (storage PRs #33/#36). #29's source changes add bounded
+admission/retries, finite DB waits, and shutdown handling. #30's operational
+verification and explicit rollout approval remain required before deployment.
+No live container has been upgraded here.
 
 | Order | Issue | Deliverable | Dependencies |
 | --- | --- | --- | --- |

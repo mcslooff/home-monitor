@@ -137,6 +137,29 @@ class MeasurementIngestionTest {
 				Clock.fixed(NOW, ZoneOffset.UTC), new StoreMeasurement(repository));
 	}
 
+	@Test
+	void testMqttEntryUsesBoundedRetriesWithoutRecapturingReceiptTime() {
+		var rows = mock(MeasurementRepository.class);
+		var clock = mock(Clock.class);
+		when(clock.instant()).thenReturn(NOW);
+		when(rows.store(any())).thenThrow(new IllegalStateException("transient"))
+				.thenThrow(new IllegalStateException("transient")).thenReturn(StoreResult.STORED);
+		var waits = new java.util.ArrayList<Duration>();
+		var storage = new StoreMeasurement(rows, failure -> true, waits::add);
+		var service = new Bme680Service(mapper,
+				new MeasurementTimePolicy(Instant.parse("2020-01-01T00:00:00Z"), Duration.ofMinutes(1)), clock, storage);
+		assertEquals(StoreResult.STORED, service.registerMqttMeasurement(payload()));
+		verify(clock).instant();
+		var attempts = org.mockito.ArgumentCaptor.forClass(nl.tufa.poc.bme680.measurement.domain.model.Measurement.class);
+		verify(rows, org.mockito.Mockito.times(3)).store(attempts.capture());
+		var original = attempts.getAllValues().getFirst();
+		for (var attempt : attempts.getAllValues()) {
+			org.junit.jupiter.api.Assertions.assertSame(original, attempt);
+			assertEquals(NOW, attempt.receivedAt());
+		}
+		assertEquals(java.util.List.of(Duration.ofMillis(100), Duration.ofMillis(500)), waits);
+	}
+
 	private static BeanPropertyBindingResult binding(Bme680MeasurementDto dto) {
 		return new BeanPropertyBindingResult(dto, "measurement");
 	}

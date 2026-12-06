@@ -56,6 +56,7 @@ public class JpaMeasurementRepositoryAdapter implements MeasurementRepository {
 		var transaction = new TransactionTemplate(transactions);
 		transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 		transaction.setReadOnly(readOnly);
+		transaction.setTimeout(2);
 		return transaction;
 	}
 
