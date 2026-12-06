@@ -57,14 +57,29 @@ testdekking, uitgevoerde devuitrol en resterende grenzen.
 Controleer opgeslagen geschiedenis via de interne repository of bevoegde
 read-only database-inspectie, niet via een nog niet bestaande historie-API.
 
-## Admin UI — contractvoorbereiding
+## Admin UI — beveiligde basis
 
 Roadmapitem 3 gebruikt Thymeleaf en HTMX voor gebruikers-/HTTP-accountbeheer en
 MQTT-client-/rechtenbeheer. Het [beheercontract en de schermflows](docs/admin-ui-contract.md)
 voor [#41](https://github.com/mcslooff/home-monitor/issues/41) inventariseren de
 bestaande API's en leggen de door de eigenaar goedgekeurde lifecycle-/
 securityuitgangspunten vast.
-Dit is voorbereiding, geen geïmplementeerde UI; het meetdashboard volgt apart.
+De basis uit #42 biedt `/admin/ui`: aanmelden met een bestaande actieve ADMIN,
+een server-rendered startpagina, HTMX-fragmenten en POST-afmelden. Thymeleaf en
+HTMX 2.0.8 worden lokaal uit de applicatie geleverd, zonder CDN/frontend-build.
+Gebruikers-/HTTP- en MQTT-beheerschermen volgen in #46 en #45; er zijn in deze
+basis nog geen account- of grantmutatieformulieren. Het meetdashboard volgt apart.
+
+Browserlogin gebruikt een in-memory sessie (30 minuten idle) met CSRF,
+sessiefixatiebescherming en een HttpOnly/SameSite=Lax-cookie onder `/admin/ui`.
+Status, rollen, account-ID en persistente sessierevisie worden bij ieder verzoek
+opnieuw gecontroleerd. Lock/unlock, rolwijzigingen en passwordreset maken oude
+logins ongeldig; opnieuw aanmelden is nodig. De bestaande JSON-API's blijven
+stateless Basic en accepteren de browsercookie niet als authenticatie.
+Zie het [runbook](docs/operations.md#browserbeheer-en-sessies) voor cookies/TLS,
+V6, veilige diagnostiek en operationele grenzen, en de
+[lokale verificatie van de UI-basis](docs/admin-ui-foundation.md) voor testbewijs
+en resterende verificatiegaten.
 
 ## Werken met de POC
 
@@ -180,7 +195,7 @@ de JaCoCo-percentages. Een gefaalde build publiceert geen nieuw dekkingsrapport.
 
 Zonder containeromgeving kun je een **aparte, lege testdatabase** op MariaDB 11.8 beschikbaar stellen via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en `TEST_DATABASE_PASSWORD`. De tests passen echte Flyway-migraties toe; gebruik nooit een productie- of ontwikkeldatabase met waardevolle gegevens. Er is geen H2-vervanging en een ontbrekende database/containeromgeving leidt tot een testfout. Alleen de netwerkuitvaltest die zijn eigen disposable DB pauzeert, wordt bij een externe testdatabase expliciet overgeslagen; een extern beheerde DB wordt nooit gepauzeerd.
 
-De V4→V5-upgradetest vereist daarnaast een **andere lege database** via
+De V4→actueel-upgradetest (inclusief V5/V6) vereist daarnaast een **andere lege database** via
 `TEST_MIGRATION_DATABASE_URL`, met dezelfde testcredentials. Deze database mag
 geen bestaande Flyway-history hebben; de test wist of downgradet geen schema.
 Zie de [meetgegevensopslagreferentie](docs/measurement-store.md) voor schema,
@@ -210,7 +225,8 @@ Flyway voert bij het opstarten de SQL-migraties uit [db/migration](src/main/reso
 Voor de eerste migratie heeft het migratieaccount binnen de eigen database `CREATE`, `SELECT`, `INSERT`, `UPDATE` en `DELETE` nodig, inclusief toegang tot `flyway_schema_history`. Latere migraties kunnen aanvullende DDL-rechten zoals `ALTER`, `INDEX` of `DROP` vereisen; beoordeel dat per migratie. Geef geen globale beheerdersrechten. Standaard gebruikt Flyway het applicatieaccount; voor een afzonderlijk migratieaccount kun je `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER` en `SPRING_FLYWAY_PASSWORD` instellen. Het runtime-account heeft de benodigde `SELECT/INSERT/UPDATE/DELETE`-rechten op identiteitstabellen, `SELECT/UPDATE` op administration-locktabellen, schemametadatatoegang en **alleen `SELECT/INSERT` op `measurement`** nodig. Historie heeft geen credential-foreign-key of verwijdercascade.
 
 V1–V4 beheren identiteit, grants en credentialgeneraties; V5 voegt `measurement`
-toe zonder bestaande identiteitgegevens te vervangen. De identiteitstabellen zijn:
+toe zonder bestaande identiteitgegevens te vervangen. V6 voegt de persistente
+HTTP-sessierevisie toe (bestaande accounts beginnen op 0). De identiteitstabellen zijn:
 
 - `http_user` en `http_user_role`: unieke, hoofdlettergevoelige gebruikersnamen, wachtwoordhashes, actieve status en de rollen `USER`, `ADMIN` en `SENSOR`.
 - `mqtt_identity`: aparte MQTT-gebruikersnamen, hashes en actieve status voor `DEVICE`- en `SERVICE`-accounts. Elk apparaat heeft een unieke, stabiele apparaat-ID; serviceaccounts hebben geen apparaat-ID.
@@ -243,7 +259,10 @@ Bij de eerste start met een lege gebruikerstabel moet de operator `BOOTSTRAP_ADM
 
 De initialisatie maakt precies één actieve `ADMIN` aan en wordt vóór beschikbaarheid van HTTP en MQTT uitgevoerd. Zodra er gebruikers bestaan, worden bootstrapcredentials genegeerd: opnieuw starten wijzigt geen accounts of wachtwoorden. Verwijder de bootstrapsecret na de eerste start uit de configuratie. Een niet-lege database zonder actieve beheerder wordt niet automatisch hersteld met een nieuw account; opstarten faalt en vereist een beperkte operatorherstelactie of een bekende, compatibele back-up. Een beheerder kan wachtwoorden van bestaande accounts via de beheer-API herstellen.
 
-Alle HTTP-aanvragen gebruiken Basic-authenticatie. Er worden geen authenticatiesessies of tokens opgeslagen. Ontbrekende, onjuiste en uitgeschakelde credentials leveren bij geldige JSON-API-aanvragen `401` op; onvoldoende rechten leveren `403` op.
+De HTTP-JSON-API's gebruiken stateless Basic-authenticatie, geen browsersessies
+of tokens. Alleen `/admin/ui` gebruikt formulierlogin en sessies. Ontbrekende,
+onjuiste en uitgeschakelde credentials leveren bij geldige JSON-API-aanvragen
+`401` op; onvoldoende rechten leveren `403` op.
 
 | Aanvraag | Vereiste rol | JSON-inhoud |
 | --- | --- | --- |
@@ -353,7 +372,8 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    - Gebruikers bekijken, toevoegen, verwijderen, vergrendelen en ontgrendelen,
      plus rollenbeheer.
    - Bestaande applicatieservices hergebruiken en ontbrekende beheeroperaties
-     expliciet aanvullen; dit is geplande functionaliteit, geen beschikbare UI.
+     expliciet aanvullen. De beveiligde login-/startpaginabasis is beschikbaar;
+     de beheeroperaties en bijbehorende schermen volgen in de resterende deelissues.
    - De scheiding tussen MQTT-identiteiten en HTTP-accounts, bescherming van de
      laatste actieve beheerder en bestaande autorisatiegrenzen behouden.
    - Formulieren en HTMX-mutaties met CSRF-bescherming beveiligen en nieuw

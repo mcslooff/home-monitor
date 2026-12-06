@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0}'>
+  <meta name="_csrf" th:content="${_csrf.token}">
+  <meta name="_csrf_header" th:content="${_csrf.headerName}">
+  <title th:text="${title} + ' — Home Monitor'">Home Monitor</title>
+  <link rel="stylesheet" th:href="@{/admin/ui/assets/admin.css}">
+  <script defer th:src="@{/admin/ui/assets/htmx.min.js}"></script>
+  <script defer th:src="@{/admin/ui/assets/admin.js}"></script>
+</head>
+<body>
+<header th:fragment="navigation">
+  <a class="skip-link" href="#content">Naar inhoud</a>
+  <nav aria-label="Beheer">
+    <a th:href="@{/admin/ui}" th:attr="hx-get=@{/admin/ui}" hx-target="#content"
+       hx-swap="innerHTML">Home Monitor — Beheer</a>
+    <form method="post" th:action="@{/admin/ui/logout}">
+      <button type="submit">Afmelden</button>
+    </form>
+  </nav>
+</header>
+</body>
+</html>

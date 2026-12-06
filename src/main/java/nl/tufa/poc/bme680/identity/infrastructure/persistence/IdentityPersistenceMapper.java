@@ -13,12 +13,12 @@ final class IdentityPersistenceMapper {
 
 	static HttpUserEntity toEntity(HttpUser user) {
 		return new HttpUserEntity(user.id(), user.username(), user.passwordHash().encoded(),
-				user.enabled(), new HashSet<>(user.roles()));
+				user.enabled(), user.sessionRevision(), new HashSet<>(user.roles()));
 	}
 
 	static HttpUser toDomain(HttpUserEntity user) {
 		return new HttpUser(user.getId(), user.getUsername(), new PasswordHash(user.getPasswordHash()),
-				user.isEnabled(), user.getRoles());
+				user.isEnabled(), user.getRoles(), user.getSessionRevision());
 	}
 
 	static MqttIdentityEntity toEntity(MqttIdentity identity) {

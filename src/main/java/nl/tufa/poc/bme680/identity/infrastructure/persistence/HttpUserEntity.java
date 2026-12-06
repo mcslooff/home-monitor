@@ -42,6 +42,9 @@ public class HttpUserEntity {
 	@JdbcTypeCode(SqlTypes.BOOLEAN)
 	private boolean enabled;
 
+	@Column(name = "session_revision", nullable = false)
+	private long sessionRevision;
+
 	@ElementCollection
 	@CollectionTable(name = "http_user_role", joinColumns = @JoinColumn(name = "user_id"))
 	@Column(name = "role", nullable = false, length = 16)

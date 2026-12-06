@@ -131,6 +131,53 @@ waarden zijn een configuratiefout, geen reden om defaults toe te voegen.
 Verwijder bootstrapsecret en bootstrapgebruikersnaam na de eerste inrichting.
 Een bestaande gebruikerstabel wordt niet door nieuwe bootstrapcredentials gewijzigd.
 
+### Browserbeheer en sessies
+
+De basisinterface is `/admin/ui` (login `/admin/ui/login`); alleen bestaande,
+actieve ADMIN-accounts krijgen toegang. De startpagina en afmelden zijn aanwezig,
+maar gebruikers-/MQTT-mutatieformulieren volgen in afzonderlijke tickets. De
+bestaande JSON-API's blijven stateless Basic met hun bestaande 401/403-contract;
+een browsercookie verleent geen API-toegang.
+
+- Formulierlogin gebruikt CSRF, een nieuw sessie-ID na login en 30 minuten
+  idle-timeout. POST-afmelden invalideert de sessie en verwijdert de cookie.
+  Een restart verwijdert alle in-memory logins. Geen remember-me of sessieopslag
+  in MariaDB; dit is één applicatie-instantie, geen gedeelde sessiecluster.
+- De cookie is HttpOnly, SameSite=Lax en beperkt tot `/admin/ui`. Bij directe
+  HTTPS-requests markeert de servletcontainer hem Secure. Bij TLS-terminatie
+  vóór de app configureer expliciet `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`
+  en beoordeel de vertrouwde proxyconfiguratie; vertrouw niet willekeurig
+  aangeleverde forwarded headers. Lokale HTTP-tests vereisen geen Secure-cookie.
+  LAN-HTTP versleutelt wachtwoorden/sessie-ID's niet; publieke exposure/TLS-uitrol
+  valt buiten #42. Gebruik geen live credentials voor browserdiagnostiek.
+- Flyway V6 voegt `http_user.session_revision` toe met default 0 en een niet-
+  negatieve constraint. Werkelijke enabled-/rolwijzigingen en elke passwordreset
+  verhogen de revisie transactioneel onder de bestaande administration-lock.
+  Lock→unlock of rolintrekking→herstel maakt een oude sessie dus niet opnieuw
+  geldig. Reset behoudt status/rollen. Verwijderde accounts hebben geen toegang.
+- Iedere browserrequest controleert het stabiele account-ID, enabled-status,
+  rollen en revisie opnieuw. Dit breekt al lopende requests niet met terugwerkende
+  kracht af. Bij DB-uitval wordt geen gecachte ADMIN-toegang gebruikt (`503`);
+  na herstel volgt een nieuwe controle. API-rechten blijven per Basic-request
+  gecontroleerd. Gebruik services/API's voor mutaties, geen handmatige DB-updates
+  die revisieverhoging omzeilen.
+- Alle beheerresponses zijn no-store, HTMX-historysnapshots zijn uitgeschakeld
+  en een uit browser-back/forward-cache herstelde pagina wordt opnieuw geladen.
+  Sessieverval geeft HTMX een expliciete loginredirect, geen ingesloten login.
+  Wachtwoorden/hashes staan niet in viewmodellen, meldingen, URLs of logging;
+  maak geen screenshots/traces/netwerkcaptures van echte loginformulieren.
+- HTMX 2.0.8 is een vastgezette WebJar, bereikbaar via de eigen app onder
+  `/admin/ui/assets/`. CSP staat geen inline scripts/eval of externe CDN's toe.
+  JavaScript mag uit: gewone login-, logout- en navigatieformulieren blijven werken.
+
+Maak vóór een geautoriseerde schema-upgrade een coherente backup volgens dit
+runbook. V6 wist geen identiteit- of meetgegevens; wijzig V1–V5 niet. Bij herstel
+geen automatische downgrade of Flyway-repair. Een oude versie verhoogt de revisie
+niet bij accountmutaties: meng oude en nieuwe schrijvers niet. Een eventuele
+rollback vereist stoppen van de nieuwe app (waardoor logins vervallen) en een
+expliciete beoordeling van schema-/schrijvercompatibiliteit; V6 niet blind droppen.
+Deze codewijziging autoriseert geen uitrol of live migratie.
+
 ### Kloksynchronisatie en meettijdstippen
 
 Linux-containers delen de realtimeklok van de host. Laat NTP op de host draaien;

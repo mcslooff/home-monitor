@@ -1,0 +1,11 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
+body { max-width: 64rem; margin: auto; padding: 1rem; }
+nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+main { margin-top: 2rem; }
+form { display: grid; gap: .75rem; max-width: 28rem; }
+nav form { margin: 0; }
+input, button { font: inherit; padding: .6rem; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #438ce8; outline-offset: 3px; }
+[role="alert"] { border-inline-start: .25rem solid #b54708; padding-inline-start: 1rem; }
+.skip-link:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; }

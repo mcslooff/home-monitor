@@ -87,17 +87,24 @@ class MeasurementStoreIT {
 		database = fixture;
 		assertNull(database.flyway().info().current(), "Migration fixture must be a separate empty test database");
 		seedPrefix = "seed27" + UUID.randomUUID().toString().replace("-", "");
-		try (var legacy = context(LegacyConfiguration.class, "spring.flyway.target=4")) {
+		// Current HTTP entity has a V6 column; seed V4 with explicit legacy queries.
+		// The upgraded context below still validates the complete current schema.
+		try (var legacy = context(LegacyConfiguration.class, "spring.flyway.target=4",
+				"spring.jpa.hibernate.ddl-auto=none")) {
 			assertEquals("4", database.flyway().info().current().getVersion().getVersion());
 			var hash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-only-storage-seed"));
-			seedUser = legacy.getBean(HttpUserRepository.class).save(
-					new HttpUser(null, seedPrefix, hash, true, Set.of(Role.ADMIN, Role.USER)));
+			var legacyUsers = legacy.getBean(IdentityConstraintProbeRepository.class);
+			legacyUsers.insertLegacyUser(seedPrefix, hash.encoded());
+			long userId = legacyUsers.legacyUserId(seedPrefix);
+			legacyUsers.insertRole(userId, "ADMIN");
+			legacyUsers.insertRole(userId, "USER");
+			seedUser = new HttpUser(userId, seedPrefix, hash, true, Set.of(Role.ADMIN, Role.USER));
 			var identities = legacy.getBean(MqttIdentityRepository.class);
 			seedDevice = identities.save(new MqttIdentity(null, seedPrefix, hash, true, Kind.DEVICE, seedPrefix, 7));
 			seedGrant = new MqttGrant(seedDevice.id(), "sensors/" + seedPrefix + "/measur", Permission.PUBLISH);
 			identities.addGrant(seedGrant);
 		}
-		assertEquals(1, database.flyway().migrate().migrationsExecuted);
+		assertEquals(2, database.flyway().migrate().migrationsExecuted);
 		reopenContext();
 	}
 
@@ -150,7 +157,7 @@ class MeasurementStoreIT {
 		var identities = context.getBean(MqttIdentityRepository.class);
 		assertEquals(seedDevice, identities.findByUsername(seedPrefix).orElseThrow());
 		assertEquals(List.of(seedGrant), identities.findGrants(seedDevice.id()));
-		assertEquals("5", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("6", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		database.flyway().validate();
 		assertEquals(5, probes.exactDecimalColumnCount());
