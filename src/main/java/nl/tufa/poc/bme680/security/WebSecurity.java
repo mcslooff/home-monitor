@@ -45,6 +45,9 @@ public class WebSecurity {
 								"/admin/mqtt-identities/services",
 								"/admin/mqtt-identities/*/credentials").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.PUT, "/admin/mqtt-identities/*/enabled").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.PUT, "/admin/mqtt-identities/*/grants").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.DELETE, "/admin/mqtt-identities/*",
+								"/admin/mqtt-identities/*/grants").hasRole("ADMIN")
 						.anyRequest().denyAll())
 				.httpBasic(Customizer.withDefaults())
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
@@ -77,7 +80,9 @@ public class WebSecurity {
 						|| path.matches("/admin/mqtt-identities/[^/]+/credentials")))
 				|| ("PUT".equals(request.getMethod())
 						&& (path.matches("/admin/users/[^/]+/(roles|password|enabled)")
-								|| path.matches("/admin/mqtt-identities/[^/]+/enabled")));
+								|| path.matches("/admin/mqtt-identities/[^/]+/(enabled|grants)")))
+				|| ("DELETE".equals(request.getMethod())
+						&& path.matches("/admin/mqtt-identities/[^/]+(?:/grants)?"));
 		if (!endpoint || request.getContentType() == null) {
 			return false;
 		}

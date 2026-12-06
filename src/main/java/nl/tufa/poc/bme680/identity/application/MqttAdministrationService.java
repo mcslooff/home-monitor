@@ -5,6 +5,7 @@ import static nl.tufa.poc.bme680.identity.application.MqttManagementException.Re
 import static nl.tufa.poc.bme680.identity.application.MqttManagementException.Reason.NOT_FOUND;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -40,13 +41,12 @@ public class MqttAdministrationService {
 
 	public IssuedMqttCredential createDevice(String username, String deviceId) {
 		validateUsername(username);
-		if (deviceId == null || !deviceId.matches("[A-Za-z0-9_-]{1,64}")) {
-			throw new MqttManagementException(INVALID_REQUEST, "Invalid device ID");
-		}
+		validateDeviceId(deviceId);
 		return transaction.execute(() -> {
 			requireUniqueUsername(username);
-			if (identities.findByDeviceId(deviceId).isPresent()) {
-				throw new MqttManagementException(CONFLICT, "Device ID already exists");
+			if (identities.findByDeviceId(deviceId).isPresent() || identities.isDeviceIdReserved(deviceId)
+					|| identities.hasDeviceHistory(deviceId)) {
+				throw new MqttManagementException(CONFLICT, "Device ID is already in use, reserved or has measurement history");
 			}
 			String secret = newSecret();
 			var device = identities.save(new MqttIdentity(null, username, passwords.hash(secret), true, Kind.DEVICE, deviceId));
@@ -112,6 +112,96 @@ public class MqttAdministrationService {
 		return enabled ? change.get() : sessions.withDisconnectedSessions(change);
 	}
 
+	public MqttIdentitySummary grant(long id, String deviceId, Permission permission) {
+		validateGrantRequest(deviceId, permission);
+		return transaction.execute(() -> {
+			var identity = requireIdentity(id);
+			var grant = requireAllowedGrant(identity, deviceId, permission, true);
+			if (!identities.findGrants(id).contains(grant)) {
+				identities.addGrant(grant);
+			}
+			return summary(identity);
+		});
+	}
+
+	public MqttIdentitySummary revoke(long id, String deviceId, Permission permission) {
+		validateGrantRequest(deviceId, permission);
+		// Reject invalid requests without stopping the broker; recheck after acquiring
+		// the transaction lock inside the barrier to handle concurrent administration.
+		requireAllowedGrant(requireIdentity(id), deviceId, permission, false);
+		return sessions.withDisconnectedSessions(() -> transaction.execute(() -> {
+			var identity = requireIdentity(id);
+			var grant = requireAllowedGrant(identity, deviceId, permission, false);
+			if (identities.findGrants(id).contains(grant)) {
+				identities.removeGrant(grant);
+				identity = fence(identity);
+			}
+			return summary(identity);
+		}));
+	}
+
+	public MqttDeletionResult delete(long id) {
+		requireIdentity(id);
+		return sessions.withDisconnectedSessions(() -> transaction.execute(() -> {
+			var identity = requireIdentity(id);
+			var affected = new ArrayList<MqttIdentitySummary>();
+			if (identity.kind() == Kind.DEVICE) {
+				String topic = measurementTopic(identity.deviceId());
+				for (var service : identities.findAll()) {
+					if (service.kind() != Kind.SERVICE) {
+						continue;
+					}
+					var removed = identities.findGrants(service.id()).stream()
+							.filter(grant -> grant.topic().equals(topic)).toList();
+					if (!removed.isEmpty()) {
+						removed.forEach(identities::removeGrant);
+						affected.add(summary(fence(service)));
+					}
+				}
+			}
+			identities.reserveDeletedIdentity(identity.username(), identity.deviceId());
+			identities.deleteIdentity(id);
+			return new MqttDeletionResult(id, affected);
+		}));
+	}
+
+	private MqttIdentity fence(MqttIdentity identity) {
+		return identities.save(new MqttIdentity(identity.id(), identity.username(), identity.passwordHash(),
+				identity.enabled(), identity.kind(), identity.deviceId(), Math.incrementExact(identity.credentialGeneration())));
+	}
+
+	private MqttGrant requireAllowedGrant(MqttIdentity identity, String deviceId, Permission permission, boolean adding) {
+		var grant = new MqttGrant(identity.id(), measurementTopic(deviceId), permission);
+		if (identity.kind() == Kind.DEVICE
+				&& (permission != Permission.PUBLISH || !deviceId.equals(identity.deviceId()))) {
+			throw new MqttManagementException(INVALID_REQUEST, "DEVICE grants are limited to publishing its own measurement topic");
+		}
+		if (identities.findByDeviceId(deviceId).isEmpty()) {
+			throw new MqttManagementException(NOT_FOUND, "Grant target device is not provisioned");
+		}
+		if (identity.kind() == Kind.SERVICE && permission == Permission.PUBLISH
+				&& !producerTopic.filter(grant.topic()::equals).isPresent()
+				&& (adding || !identities.findGrants(identity.id()).contains(grant))) {
+			throw new MqttManagementException(INVALID_REQUEST, "SERVICE publish grants require the configured producer topic");
+		}
+		// An existing producer grant may still be revoked after producer opt-out;
+		// this removes permission, never restores or broadens it.
+		return grant;
+	}
+
+	private static void validateGrantRequest(String deviceId, Permission permission) {
+		validateDeviceId(deviceId);
+		if (permission == null) {
+			throw new MqttManagementException(INVALID_REQUEST, "Permission is required");
+		}
+	}
+
+	private static void validateDeviceId(String deviceId) {
+		if (deviceId == null || !deviceId.matches("[A-Za-z0-9_-]{1,64}")) {
+			throw new MqttManagementException(INVALID_REQUEST, "Invalid device ID");
+		}
+	}
+
 	private MqttIdentity requireIdentity(long id) {
 		return identities.findById(id).orElseThrow(() -> new MqttManagementException(NOT_FOUND, "MQTT identity not found"));
 	}
@@ -121,8 +211,8 @@ public class MqttAdministrationService {
 	}
 
 	private void requireUniqueUsername(String username) {
-		if (identities.findByUsername(username).isPresent()) {
-			throw new MqttManagementException(CONFLICT, "MQTT username already exists");
+		if (identities.findByUsername(username).isPresent() || identities.isUsernameReserved(username)) {
+			throw new MqttManagementException(CONFLICT, "MQTT username already exists or is reserved");
 		}
 	}
 

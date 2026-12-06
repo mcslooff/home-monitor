@@ -79,8 +79,10 @@ alleen documentatie, niet de uitgerolde code.
   30 minuten zijn niet end-to-end geverifieerd; sessieverval is gesimuleerd door
   de browsercookie te verwijderen. Zie het [runbook](operations.md#browserbeheer-en-sessies).
 - De databasefoutcontrole is een filter-unit-test; geen live DB-uitval geïnjecteerd.
-- V6 en sessierevisies zijn wel geïmplementeerd; actorbewuste eigen-account-
-  bescherming, accountdelete/reserveringen en handmatig grantbeheer nog niet.
+- De #42-basis bevat V6 en sessierevisies. Het latere MQTT-backendwerk voor
+  delete/reserveringen en exact grantbeheer staat in de
+  [#44-handoff](mqtt-lifecycle-grants.md); HTTP-lifecycle en de beheerformulieren
+  blijven afzonderlijke vervolgtaken.
 - Geen wijziging aan Moquette of claim van volledige topicisolatie/publieke
   geschiktheid. Geen uitgesloten MQTT-tests toegevoegd.
 - Alleen de hierboven goedgekeurde lokale testuitrol en V6-migratie zijn uitgevoerd;

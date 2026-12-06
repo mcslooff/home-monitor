@@ -195,7 +195,7 @@ de JaCoCo-percentages. Een gefaalde build publiceert geen nieuw dekkingsrapport.
 
 Zonder containeromgeving kun je een **aparte, lege testdatabase** op MariaDB 11.8 beschikbaar stellen via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en `TEST_DATABASE_PASSWORD`. De tests passen echte Flyway-migraties toe; gebruik nooit een productie- of ontwikkeldatabase met waardevolle gegevens. Er is geen H2-vervanging en een ontbrekende database/containeromgeving leidt tot een testfout. Alleen de netwerkuitvaltest die zijn eigen disposable DB pauzeert, wordt bij een externe testdatabase expliciet overgeslagen; een extern beheerde DB wordt nooit gepauzeerd.
 
-De V4→actueel-upgradetest (inclusief V5/V6) vereist daarnaast een **andere lege database** via
+De V4→actueel-upgradetest (inclusief V5–V7) vereist daarnaast een **andere lege database** via
 `TEST_MIGRATION_DATABASE_URL`, met dezelfde testcredentials. Deze database mag
 geen bestaande Flyway-history hebben; de test wist of downgradet geen schema.
 Zie de [meetgegevensopslagreferentie](docs/measurement-store.md) voor schema,
@@ -231,6 +231,9 @@ HTTP-sessierevisie toe (bestaande accounts beginnen op 0). De identiteitstabelle
 - `http_user` en `http_user_role`: unieke, hoofdlettergevoelige gebruikersnamen, wachtwoordhashes, actieve status en de rollen `USER`, `ADMIN` en `SENSOR`.
 - `mqtt_identity`: aparte MQTT-gebruikersnamen, hashes en actieve status voor `DEVICE`- en `SERVICE`-accounts. Elk apparaat heeft een unieke, stabiele apparaat-ID; serviceaccounts hebben geen apparaat-ID.
 - `mqtt_grant`: exacte topics per MQTT-account, met aparte `PUBLISH`- en `SUBSCRIBE`-rechten. Wildcards en systeemtopics zijn in deze opslagbasis niet toegestaan.
+- `mqtt_identity_reservation` (V7): permanente, hoofdlettergevoelige reserveringen
+  van verwijderde MQTT-usernames en DEVICE-ID's, zonder wachtwoordhash of secret.
+  Het runtime-account heeft hiervoor alleen `SELECT`/`INSERT` nodig.
 
 De opslag volgt een naar binnen gerichte afhankelijkheidsstructuur:
 
@@ -306,12 +309,33 @@ Alle onderstaande aanvragen vereisen HTTP Basic met de rol `ADMIN`. Mutaties ver
 | `POST /admin/mqtt-identities/services` | `username` | `201`: apart backendaccount en eenmalige `secret` |
 | `POST /admin/mqtt-identities/{id}/credentials` | `{}` | `200`: metadata en eenmalige vervangende `secret` |
 | `PUT /admin/mqtt-identities/{id}/enabled` | `{"enabled":false}` of `{"enabled":true}` | Alleen metadata, nooit een secret |
+| `PUT /admin/mqtt-identities/{id}/grants` | `deviceId`, `permission` (`PUBLISH`/`SUBSCRIBE`) | `200`: idempotent toekennen; alleen begrensde combinaties |
+| `DELETE /admin/mqtt-identities/{id}/grants` | `deviceId`, `permission` | `200`: intrekken via brokerbarrière; actuele metadata/client-ID's |
+| `DELETE /admin/mqtt-identities/{id}` | `{}` | `200`: verwijderde ID en metadata van getroffen SERVICE-identiteiten |
 
-Een apparaat-ID bevat 1–64 ASCII-tekens uit `A-Z`, `a-z`, `0-9`, `_` en `-`; slash, punten, wildcards en `$`-systeemnamen zijn verboden. MQTT-gebruikersnamen volgen hetzelfde naamformaat als HTTP-gebruikersnamen, maar worden in een afzonderlijk accountdomein opgeslagen. Dubbele MQTT-namen of apparaat-ID's geven `409`; ongeldige invoer geeft `400`; een onbekende account-ID geeft `404`.
+Een apparaat-ID bevat 1–64 ASCII-tekens uit `A-Z`, `a-z`, `0-9`, `_` en `-`; slash, punten, wildcards en `$`-systeemnamen zijn verboden. MQTT-gebruikersnamen volgen hetzelfde naamformaat als HTTP-gebruikersnamen, maar worden in een afzonderlijk accountdomein opgeslagen. Dubbele/gereserveerde MQTT-namen of apparaat-ID's en al aanwezige meethistorie voor een nieuw DEVICE geven `409`; ongeldige invoer geeft `400`; een onbekende account- of grantdoel-device-ID geeft `404`.
 
-Nieuwe accounts worden ingeschakeld aangemaakt. Elk apparaat krijgt uitsluitend `PUBLISH` op `sensors/<deviceId>/measur` en geen subscribe-recht. Er bestaat geen endpoint om willekeurige grants, wildcards of een ander accounttype aan een apparaat toe te voegen. Gebruikersnaam, apparaat-ID en accounttype zijn niet wijzigbaar; schakel een oud account uit en provision een nieuw account bij een identiteitswijziging.
+Nieuwe accounts worden ingeschakeld aangemaakt. Elk apparaat krijgt uitsluitend
+`PUBLISH` op `sensors/<deviceId>/measur` en geen subscribe-recht. Dat eigen
+publishrecht kan worden ingetrokken en expliciet hersteld; geen ander device-topic
+of subscription is toegestaan. Grantbeheer accepteert een gevalideerde device-ID,
+geen vrije topictekst. SERVICE mag subscriben op concrete topics van bestaande
+DEVICE-identiteiten, ook disabled; nieuwe SERVICE-PUBLISH-grants vereisen exact
+het expliciet ingeschakelde producer-topic van een bestaand DEVICE. Een bestaande
+producergrant kan na producer-opt-out nog worden ingetrokken, niet opnieuw toegekend.
 
-SERVICE-accounts staan los van apparaten en van HTTP-gebruikers. Elk backendaccount krijgt afzonderlijke `SUBSCRIBE`-grants op de exacte meettopics van alle geregistreerde apparaten, niet op `#`, `sensors/+` of systeemtopics. Nieuwe apparaten voegen ook de benodigde exacte subscriptions toe aan bestaande serviceaccounts. De aanmaakvolgorde verandert deze rechten niet. Dit gebeurt samen met accountaanmaak in één eigen, exclusieve transactie; Flyway V3 voegt daarvoor `mqtt_administration_lock` toe. Geef het runtime-databaseaccount ook `SELECT`/`UPDATE` op die tabel.
+Gebruikersnaam, apparaat-ID en accounttype zijn niet wijzigbaar. Bij verwijderen
+blijven naam en DEVICE-ID permanent gereserveerd, ook zonder meetrijen; er is geen
+restore-/vrijgave-endpoint. Gebruik disable/rotate/enable voor dezelfde identiteit;
+een vervangend apparaat krijgt een nieuwe device-ID. Historie blijft behouden.
+
+SERVICE-accounts staan los van apparaten en van HTTP-gebruikers. Elk nieuw
+backendaccount krijgt afzonderlijke `SUBSCRIBE`-grants op de exacte meettopics van
+alle geregistreerde apparaten. Een nieuw DEVICE voegt alleen zijn **nieuwe**
+topic toe aan bestaande SERVICE-accounts, ook disabled accounts. Andere provisioning,
+enable, rotatie of restart herstellen geen handmatig ingetrokken oude grants.
+Dit is geen opt-out voor toekomstige DEVICE-topics. De defaults en latere mutaties
+worden onder dezelfde exclusieve `mqtt_administration_lock` toegepast.
 
 Secrets worden server-side gemaakt met 32 cryptografisch willekeurige bytes (256 bits), weergegeven als 43 Base64URL-tekens. De API accepteert geen zelf opgegeven wachtwoorden. Alleen een BCrypt-hash wordt opgeslagen. Alleen de succesvolle aanmaak- of rotatierespons bevat de plaintext `secret`, met `Cache-Control: no-store`; kopieer deze direct naar de beveiligde apparaat- of backendconfiguratie. List- en enabled-responses bevatten geen secrets of hashes. Bij verlies van een secret moet deze worden geroteerd, niet teruggelezen. Gebruik HTTPS en voorkom het loggen van secret-responsen door clients of proxies.
 
@@ -320,6 +344,16 @@ Rotatie vervangt de hash atomair en bewaart apparaat-ID, grants en enabled-statu
 **Client-ID en credentialgeneratie:** metadata bevat `credentialGeneration` en aanbevolen `clientIds`. Een DEVICE gebruikt exact `<username>:v<generation>`; een SERVICE mag bovendien een suffix `:<connection>` gebruiken (1–32 tekens uit letters, cijfers, `_` en `-`), zoals `backend:v1:consumer` en `backend:v1:producer`. De broker controleert gebruikersnaam, generatie, accounttype én wachtwoord vóór sessieovername. Een client-ID is geen authenticatiemiddel. Flyway V4 voegt de persistente generatie toe; bestaande accounts beginnen bij 1.
 
 **Revocatie met brokerbrede herstart:** rotatie en uitschakelen sluiten eerst brokeradmissie en stoppen de ingebouwde broker, inclusief alle verbindingen, subscriptions en in-memory wachtrijen. Daarna commit de databasewijziging en start een nieuwe broker. Ook niet-betrokken clients moeten opnieuw verbinden en subscriben; verwacht kortstondig verlies van beschikbaarheid en mogelijk berichtenverlies (geen duurzame sessies/opslag). Zowel rotatie als uitschakelen verhogen de generatie; opnieuw inschakelen maakt een oude client-ID niet geldig. Rotatie vereist de nieuwe secret én client-ID.
+
+Grantrevoke en delete gebruiken dezelfde barrière. Een werkelijke revoke verhoogt
+de accountgeneratie; een toegestane ontbrekende grant intrekken is een no-op maar
+gebruikt de barrière wel. DEVICE-delete verwijdert ook SERVICE-grants op zijn topic
+en verhoogt de generatie van iedere getroffen SERVICE één keer. De response bevat
+hun nieuwe client-ID's; secrets/status blijven ongewijzigd. Add van een grant
+vereist geen disconnect en verhoogt de generatie niet. Pas externe client-ID's
+en zo nodig Camel-configuratie handmatig aan; de API verandert die niet.
+Zie [MQTT-lifecycle en grants](docs/mqtt-lifecycle-grants.md) voor de uitkomsten,
+verificatie en schema-/rollbackgrenzen.
 
 Een database-/commitfout tijdens deze operatie laat de listener uitgeschakeld. Een mislukte brokerherstart geeft `503`; de credentialwijziging kan dan al gecommit zijn en de eenmalige secret is niet uitleesbaar. Herstel database/poort/configuratie en herhaal een rotatie of herstart de applicatie; roteer opnieuw als een secret niet ontvangen is. Er is nooit een anonieme fallback. Onbekende account-ID's worden vóór de herstart afgewezen. Meerdere applicatiereplica's en directe databasewijzigingen zijn niet ondersteund: beheer loopt via deze API op de ene ingebouwde broker.
 
@@ -331,7 +365,7 @@ Bij normale publish- en subscribe-aanvragen wordt de ingelogde MQTT-gebruikersna
 
 Lookupfouten weigeren de normale operatie. Een succesvolle client-API-call of MQTT PUBACK is op zichzelf geen bewijs van toegestane aflevering; afhandeling en time-outs verschillen per QoS en clientbibliotheek. Retained replay via een nieuwe subscription vereist dat die exacte subscription wordt toegestaan.
 
-**Expliciet door de eigenaar geaccepteerd voor het private netwerk:** Moquette 0.17 roept deze policy niet aan voor last wills en controleert bestaande subscriptions niet opnieuw bij iedere aflevering. Een last will valt daardoor buiten deze topiccontrole. Het intrekken van alleen een read-grant (of een databasefout na het subscriben) stopt een bestaande subscription niet gegarandeerd; bestaande queues en retained delivery vormen evenmin een nieuwe autorisatiecheck. Gebruik de beheer-API om het account uit te schakelen/credentials te roteren als alle bestaande sessies moeten worden beëindigd: die operatie herstart de broker en wist de in-memory sessies. Dat maakt de will-beperking niet ongedaan.
+**Expliciet door de eigenaar geaccepteerd voor het private netwerk:** Moquette 0.17 roept deze policy niet aan voor last wills en controleert bestaande subscriptions niet opnieuw bij iedere aflevering. Een last will valt daardoor buiten deze topiccontrole. Alleen een DB-grantwijziging (of een databasefout na het subscriben) stopt een bestaande subscription niet gegarandeerd; bestaande queues en retained delivery vormen evenmin een nieuwe autorisatiecheck. Gebruik de beheer-API: revoke/delete, uitschakelen en rotatie gebruiken de brokerbrede herstartbarrière. Dat maakt de will-beperking niet ongedaan.
 
 Er wordt geen Moquette-fork, dependencywijziging of aanvullende featureblokkade ingevoerd. De oorspronkelijke volledige-isolatiecriteria van #6 zijn daarmee niet allemaal afgedekt. Verificatie blijft op verzoek beperkt tot policy-only unittests en toegestane netwerkoperaties; er zijn geen nieuwe netwerktests voor de uitgesloten operaties.
 
