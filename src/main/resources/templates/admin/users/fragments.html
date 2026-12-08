@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<nav class="breadcrumbs" aria-label="Kruimelpad" th:fragment="breadcrumbs(label)">
+  <ol><li><a th:href="@{/admin/ui}">Beheer</a></li>
+    <li><a th:href="@{/admin/ui/users}">Gebruikers en HTTP-clients</a></li>
+    <li aria-current="page" th:text="${label}"></li></ol>
+</nav>
+<section class="panel" th:fragment="metadata(account)">
+  <h2>Accountgegevens</h2>
+  <dl>
+    <dt>Gebruikersnaam</dt><dd th:text="${account.username}"></dd>
+    <dt>Accountstatus</dt><dd><span class="badge" th:classappend="${account.enabled ? 'enabled' : ''}"
+      th:text="${account.enabled ? 'Ingeschakeld' : 'Vergrendeld'}"></span></dd>
+    <dt>Rollen</dt><dd><ul class="role-list">
+      <li th:each="role : ${availableRoles}" th:if="${account.roles.contains(role)}"
+        th:text="${role.name() == 'ADMIN' ? 'Beheerder (ADMIN)' : (role.name() == 'SENSOR' ? 'Metingen aanleveren (SENSOR)' : 'Gebruiker (USER)')}"></li>
+    </ul></dd>
+  </dl>
+  <p class="help">Dit is één HTTP-account met combineerbare rollen. Gebruikersnaam is niet wijzigbaar. MQTT-accounts worden afzonderlijk beheerd.</p>
+</section>
+<fieldset th:fragment="roles" aria-describedby="roles-help roles-error">
+  <legend>Rollen en rechten</legend>
+  <p class="help" id="roles-help">Kies alle benodigde rollen. Beheerder geeft niet automatisch het recht om metingen aan te leveren.</p>
+  <label class="check" th:each="role : ${availableRoles}" th:for="${'role-' + role.name()}">
+    <input type="checkbox" name="roles" th:id="${'role-' + role.name()}" th:value="${role.name()}"
+      th:checked="${selectedRoles.contains(role)}">
+    <span>
+      <strong th:text="${role.name() == 'ADMIN' ? 'Beheerder (ADMIN)' : (role.name() == 'SENSOR' ? 'Metingen aanleveren (SENSOR)' : 'Gebruiker (USER)')}"></strong>
+      <span class="help role-description" th:text="${role.name() == 'ADMIN' ? 'Accounts en rechten beheren.' :
+        (role.name() == 'SENSOR' ? 'Meetgegevens versturen via de HTTP-API. Geen MQTT-toegang.' : 'Gebruikersrol zonder beheer- of ingestierrechten. Het meetdashboard is nog niet beschikbaar.')}"></span>
+    </span>
+  </label>
+  <p id="roles-error" class="field-error" th:text="${errors.get('roles')}"></p>
+</fieldset>
+<div th:fragment="password">
+  <label for="password">Nieuw wachtwoord</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="72"
+    aria-describedby="password-help password-error" th:attr="aria-invalid=${errors.containsKey('password') ? 'true' : null}">
+  <p class="help" id="password-help">Minimaal 12 tekens, maximaal 72 UTF-8-bytes. Sommige tekens gebruiken meerdere bytes. Wachtwoorden worden nooit teruggevuld of opnieuw getoond.</p>
+  <p id="password-error" class="field-error" th:text="${errors.get('password')}"></p>
+  <label for="passwordConfirmation">Herhaal het nieuwe wachtwoord</label>
+  <input id="passwordConfirmation" name="passwordConfirmation" type="password" autocomplete="new-password" required maxlength="72"
+    aria-describedby="password-confirmation-error" th:attr="aria-invalid=${errors.containsKey('passwordConfirmation') ? 'true' : null}">
+  <p id="password-confirmation-error" class="field-error" th:text="${errors.get('passwordConfirmation')}"></p>
+</div>
+<div th:fragment="confirmation">
+  <label class="check"><input type="checkbox" name="confirmed" value="true" required aria-describedby="confirmed-error">
+    Ik bevestig de accountgegevens, gekozen rechten en getoonde gevolgen.</label>
+  <p id="confirmed-error" class="field-error" th:text="${errors.get('confirmed')}"></p>
+</div>
+<aside class="notice" th:fragment="effects">
+  <strong>Gevolgen voor toegang en metingen</strong>
+  <p>Werkelijke rol- en statuswijzigingen en iedere wachtwoordreset maken bestaande browsersessies ongeldig.
+    Volgende HTTP-API-aanvragen gebruiken direct de actuele status, rollen en het actuele wachtwoord.</p>
+  <p>Bij vergrendelen, verwijderen of het intrekken van SENSOR kan HTTP-meetaanlevering stoppen.
+    Werk bij een wachtwoordreset de configuratie van betrokken HTTP-clients handmatig bij.
+    Inschakelen of resetten herstelt geen ontbrekende rollen.</p>
+  <p>Je kunt je eigen account niet vergrendelen of verwijderen en je eigen ADMIN-rol niet intrekken.
+    Er moet altijd minstens één ingeschakelde beheerder overblijven. Deze regels worden door de backend gecontroleerd.</p>
+  <p>Meetgeschiedenis en MQTT-accounts blijven ongewijzigd. Een HTTP-account is niet aan één meetbron gebonden.</p>
+</aside>
+<aside id="request-feedback" hidden role="alert" th:fragment="requestFeedback">
+  De verbinding is onderbroken; de uitkomst kan onzeker zijn. Probeer niet automatisch opnieuw.
+  Open het accountoverzicht om de actuele toestand te controleren. Vul een wachtwoord alleen opnieuw in bij een bewuste nieuwe actie.
+  <a th:href="@{/admin/ui/users}">Naar accountoverzicht</a>
+</aside>
+</body>
+</html>

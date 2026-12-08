@@ -27,6 +27,7 @@
     </div>
     <nav class="main-nav" aria-label="Beheer">
       <a th:href="@{/admin/ui}" th:attr="aria-current=${active == 'home' ? 'page' : null}">Beheeroverzicht</a>
+      <a th:href="@{/admin/ui/users}" th:attr="aria-current=${active == 'users' ? 'page' : null}">Gebruikers en HTTP-clients</a>
       <a th:href="@{/admin/ui/mqtt-identities}" th:attr="aria-current=${active == 'mqtt' ? 'page' : null}">MQTT-accounts</a>
     </nav>
   </div>

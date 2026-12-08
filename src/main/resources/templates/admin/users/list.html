@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('Gebruikers en HTTP-clients')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation('users')}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content">
+    <div class="page-heading">
+      <div><h1>Gebruikers en HTTP-clients</h1><p>Eén account kan meerdere rollen hebben, voor menselijk gebruik en HTTP-meetaanlevering.</p></div>
+      <a class="button primary" th:href="@{/admin/ui/users/new}">HTTP-account toevoegen</a>
+    </div>
+    <p class="notice success" role="status" th:if="${notice}" th:text="${notice}"></p>
+    <section class="panel" aria-label="HTTP-accounts zoeken en filteren">
+      <form class="filters" method="get" th:action="@{/admin/ui/users}">
+        <div><label for="q">Zoeken op gebruikersnaam</label><input id="q" name="q" type="search" maxlength="64" th:value="${q}"></div>
+        <div><label for="role">Met rol</label><select id="role" name="role">
+          <option value="">Alle rollen</option>
+          <option th:each="option : ${availableRoles}" th:value="${option.name()}" th:selected="${role == option.name()}" th:text="${option.name()}"></option>
+        </select></div>
+        <div><label for="status">Accountstatus</label><select id="status" name="status">
+          <option value="">Alle statussen</option>
+          <option value="enabled" th:selected="${status == 'enabled'}">Ingeschakeld</option>
+          <option value="disabled" th:selected="${status == 'disabled'}">Vergrendeld</option>
+        </select></div>
+        <button type="submit">Toepassen</button>
+      </form>
+      <p class="help"><a th:href="@{/admin/ui/users}">Filters wissen</a></p>
+    </section>
+    <section class="panel">
+      <p th:if="${#lists.isEmpty(accounts)}">Geen HTTP-accounts gevonden. Wis de filters of voeg een nieuw account toe.</p>
+      <div class="table-wrap" th:unless="${#lists.isEmpty(accounts)}">
+        <table>
+          <caption th:text="'HTTP-accounts (' + ${#lists.size(accounts)} + ')'">HTTP-accounts</caption>
+          <thead><tr><th scope="col">Gebruikersnaam</th><th scope="col">Rollen</th><th scope="col">Accountstatus</th></tr></thead>
+          <tbody><tr th:each="account : ${accounts}">
+            <td><a th:href="@{/admin/ui/users/{id}(id=${account.id})}" th:text="${account.username}"></a></td>
+            <td><ul class="role-list"><li th:each="role : ${availableRoles}" th:if="${account.roles.contains(role)}" th:text="${role.name()}"></li></ul></td>
+            <td><span class="badge" th:classappend="${account.enabled ? 'enabled' : ''}" th:text="${account.enabled ? 'Ingeschakeld' : 'Vergrendeld'}"></span></td>
+          </tr></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="muted">USER, ADMIN en SENSOR zijn combineerbare rollen, geen afzonderlijke accounttypen.
+      Een ingeschakeld HTTP-account is niet noodzakelijk aangemeld of verbonden. MQTT heeft afzonderlijke accounts.</p>
+  </section>
+</main>
+</body>
+</html>

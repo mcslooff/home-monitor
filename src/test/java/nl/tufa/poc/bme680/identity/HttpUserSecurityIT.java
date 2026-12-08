@@ -112,6 +112,170 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testHttpBrowserAccountLifecycleUsesSharedServicesAndNeverReturnsPasswords() throws Exception {
+		String root = "/admin/ui/users";
+		String name = prefix + "httpui";
+		String password = "test-httpui-password";
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		mvc.perform(get(root).session(session)).andExpect(status().isOk());
+		var form = mvc.perform(get(root + "/new").session(session)).andExpect(status().isOk())
+				.andReturn().getModelAndView().getModel();
+		var created = mvc.perform(post(root).session(session).with(csrf())
+				.param("nonce", (String) form.get("nonce")).param("username", name)
+				.param("password", password).param("passwordConfirmation", password)
+				.param("roles", "USER", "SENSOR").param("enabled", "true").param("confirmed", "true"))
+				.andExpect(status().isSeeOther()).andReturn().getResponse();
+		assertFalse(created.getContentAsString().contains(password));
+		var service = context.getBean(UserAdministrationService.class);
+		var account = service.list().stream().filter(user -> user.username().equals(name)).findFirst().orElseThrow();
+		long id = account.id();
+		assertEquals(root + "/" + id + "?result=created", created.getHeader("Location"));
+		assertEquals(Set.of(Role.USER, Role.SENSOR), account.roles());
+		mvc.perform(get(root).session(session).param("q", name.toUpperCase(java.util.Locale.ROOT)).param("role", "SENSOR"))
+				.andExpect(status().isOk()).andExpect(content().string(containsString(name)))
+				.andExpect(content().string(containsString("USER")))
+				.andExpect(content().string(containsString("SENSOR")));
+		mvc.perform(get(root + "/" + id).session(session).header("HX-Request", "true"))
+				.andExpect(status().isOk()).andExpect(content().string(not(containsString("<html"))))
+				.andExpect(content().string(not(containsString(password))))
+				.andExpect(content().string(not(containsString("{bcrypt}"))));
+		form = userForm(session, id, "roles");
+		String rolesNonce = (String) form.get("nonce");
+		mvc.perform(post(root + "/" + id + "/roles").session(session).with(csrf())
+				.param("nonce", rolesNonce).param("roles", "USER", "ADMIN").param("confirmed", "true"))
+				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root + "/" + id + "?result=roles"));
+		mvc.perform(post(root + "/" + id + "/roles").session(session).with(csrf())
+				.param("nonce", rolesNonce).param("roles", "USER", "ADMIN").param("confirmed", "true"))
+				.andExpect(status().isConflict());
+		var targetSession = browserLogin(name, password, new MockHttpSession());
+		form = userForm(session, id, "password");
+		String replacement = "test-httpui-replacement";
+		mvc.perform(post(root + "/" + id + "/password").session(session).with(csrf()).header("HX-Request", "true")
+				.param("nonce", (String) form.get("nonce")).param("password", replacement)
+				.param("passwordConfirmation", replacement).param("confirmed", "true"))
+				.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", root + "/" + id + "?result=password"))
+				.andExpect(content().string(not(containsString(replacement))));
+		mvc.perform(get(root).session(targetSession)).andExpect(redirectedUrl("/admin/ui/login"));
+		assertTrue(targetSession.isInvalid());
+		assertEquals(Set.of(Role.USER, Role.ADMIN), service.get(id).roles());
+		for (boolean enabled : new boolean[]{false, true}) {
+			form = userForm(session, id, "enabled");
+			mvc.perform(post(root + "/" + id + "/enabled").session(session).with(csrf())
+					.param("nonce", (String) form.get("nonce")).param("enabled", Boolean.toString(enabled)).param("confirmed", "true"))
+					.andExpect(status().isSeeOther());
+			assertEquals(enabled, service.get(id).enabled());
+		}
+		form = userForm(session, id, "delete");
+		var invalid = mvc.perform(post(root + "/" + id + "/delete").session(session).with(csrf())
+				.param("nonce", (String) form.get("nonce")).param("username", "different-name").param("confirmed", "true"))
+				.andExpect(status().isBadRequest()).andReturn().getModelAndView().getModel();
+		mvc.perform(post(root + "/" + id + "/delete").session(session).with(csrf())
+				.param("nonce", (String) invalid.get("nonce")).param("username", name).param("confirmed", "true"))
+				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root + "?result=deleted"));
+		mvc.perform(get(root + "/" + id).session(session)).andExpect(status().isNotFound());
+		form = mvc.perform(get(root + "/new").session(session)).andReturn().getModelAndView().getModel();
+		mvc.perform(post(root).session(session).with(csrf()).param("nonce", (String) form.get("nonce"))
+				.param("username", name).param("password", password).param("passwordConfirmation", password)
+				.param("roles", "USER").param("enabled", "true").param("confirmed", "true"))
+				.andExpect(status().isConflict()).andExpect(content().string(containsString("permanent gereserveerd")))
+				.andExpect(content().string(not(containsString(password))));
+	}
+
+	@Test
+	void testHttpBrowserValidationHasSafeFieldsInFragmentsAndRequiresFreshConfirmation() throws Exception {
+		String root = "/admin/ui/users";
+		String name = prefix + "draft";
+		String password = "é".repeat(40);
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		var form = mvc.perform(get(root + "/new").session(session)).andReturn().getModelAndView().getModel();
+		mvc.perform(post(root).session(session).with(csrf()).header("HX-Request", "true")
+				.param("nonce", (String) form.get("nonce")).param("username", name).param("password", password)
+				.param("passwordConfirmation", password).param("roles", "USER", "SENSOR").param("enabled", "false"))
+				.andExpect(status().isBadRequest()).andExpect(content().string(not(containsString("<html"))))
+				.andExpect(content().string(containsString("value=\"" + name + "\"")))
+				.andExpect(content().string(containsString("aria-invalid=\"true\"")))
+				.andExpect(content().string(containsString("Bevestig de getoonde gegevens")))
+				.andExpect(content().string(not(containsString(password))))
+				.andExpect(content().string(not(containsString("value=\"test-"))));
+		assertTrue(context.getBean(HttpUserRepository.class).findByUsername(name).isEmpty());
+		var target = context.getBean(UserAdministrationService.class).create(prefix + "validation", "test-validation-secret", false, Set.of(Role.SENSOR));
+		form = userForm(session, target.id(), "roles");
+		mvc.perform(post(root + "/" + target.id() + "/roles").session(session).with(csrf()).header("HX-Request", "true")
+				.param("nonce", (String) form.get("nonce")).param("confirmed", "true"))
+				.andExpect(status().isBadRequest()).andExpect(content().string(containsString("Kies ten minste één rol.")));
+		form = userForm(session, target.id(), "password");
+		mvc.perform(post(root + "/" + target.id() + "/password").session(session).with(csrf())
+				.param("nonce", (String) form.get("nonce")).param("password", "test-new-http-secret")
+				.param("passwordConfirmation", "test-other-http-secret").param("confirmed", "true"))
+				.andExpect(status().isBadRequest()).andExpect(content().string(containsString("komen niet overeen")))
+				.andExpect(content().string(not(containsString("test-new-http-secret"))));
+		assertFalse(context.getBean(UserAdministrationService.class).get(target.id()).enabled());
+	}
+
+	@Test
+	void testHttpBrowserAuthorizationCsrfAndSelfProtectionUseCurrentActor() throws Exception {
+		String root = "/admin/ui/users";
+		var service = context.getBean(UserAdministrationService.class);
+		var user = service.create(prefix + "nonadminui", "test-nonadmin-secret", true, Set.of(Role.USER));
+		var nonAdmin = browserLogin(user.username(), "test-nonadmin-secret", new MockHttpSession());
+		mvc.perform(get(root).session(nonAdmin)).andExpect(status().isForbidden());
+		mvc.perform(post(root + "/" + administratorId() + "/roles").session(nonAdmin).with(csrf()).param("roles", "USER"))
+				.andExpect(status().isForbidden());
+		mvc.perform(get(root)).andExpect(status().is3xxRedirection());
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		mvc.perform(post(root).session(session)).andExpect(status().isForbidden());
+		mvc.perform(post(root).session(session).contentType("application/json").content("{}")).andExpect(status().isForbidden());
+		long id = administratorId();
+		for (String operation : new String[]{"enabled", "roles", "delete"}) {
+			var form = userForm(session, id, operation);
+			mvc.perform(post(root + "/" + id + "/" + operation).session(session).with(csrf())
+					.param("nonce", (String) form.get("nonce")).param("roles", "USER").param("enabled", "false")
+					.param("username", admin).param("actorId", Long.toString(user.id())).param("confirmed", "true"))
+					.andExpect(status().isConflict()).andExpect(content().string(containsString("Je kunt je eigen")));
+		}
+		assertTrue(service.get(id).enabled());
+		assertTrue(service.get(id).roles().contains(Role.ADMIN));
+	}
+
+	@Test
+	void testHttpBrowserOwnPasswordAndRoleChangesEndOwnSessionWithoutShowingPasswords() throws Exception {
+		String root = "/admin/ui/users";
+		var service = context.getBean(UserAdministrationService.class);
+		String password = "test-own-ui-secret";
+		var account = service.create(prefix + "ownui", password, true, Set.of(Role.ADMIN));
+		try {
+			var session = browserLogin(account.username(), password, new MockHttpSession());
+			var otherSession = browserLogin(account.username(), password, new MockHttpSession());
+			var form = userForm(session, account.id(), "roles");
+			mvc.perform(post(root + "/" + account.id() + "/roles").session(session).with(csrf()).header("HX-Request", "true")
+					.param("nonce", (String) form.get("nonce")).param("roles", "ADMIN", "USER").param("confirmed", "true"))
+					.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", "/admin/ui/login?accountChanged"));
+			assertTrue(session.isInvalid());
+			mvc.perform(get(root).session(otherSession)).andExpect(redirectedUrl("/admin/ui/login"));
+			session = browserLogin(account.username(), password, new MockHttpSession());
+			form = userForm(session, account.id(), "password");
+			String replacement = "test-own-ui-replacement";
+			mvc.perform(post(root + "/" + account.id() + "/password").session(session).with(csrf())
+					.param("nonce", (String) form.get("nonce")).param("password", replacement)
+					.param("passwordConfirmation", replacement).param("confirmed", "true"))
+					.andExpect(status().isSeeOther()).andExpect(redirectedUrl("/admin/ui/login?accountChanged"))
+					.andExpect(content().string(not(containsString(replacement))));
+			assertTrue(session.isInvalid());
+			var updatedSession = browserLogin(account.username(), replacement, new MockHttpSession());
+			mvc.perform(get(root).session(updatedSession)).andExpect(status().isOk());
+			assertEquals(Set.of(Role.ADMIN, Role.USER), service.get(account.id()).roles());
+			assertTrue(service.get(account.id()).enabled());
+		} finally {
+			service.delete(administratorId(), account.id());
+		}
+	}
+
+	private java.util.Map<String, Object> userForm(MockHttpSession session, long id, String operation) throws Exception {
+		return mvc.perform(get("/admin/ui/users/" + id + "/" + operation).session(session))
+				.andExpect(status().isOk()).andReturn().getModelAndView().getModel();
+	}
+
+	@Test
 	void testAuthorizationMatrixAndJsonOnlyCsrfBoundary() throws Exception {
 		String sensor = prefix + "sensor";
 		String user = prefix + "user";
@@ -301,7 +465,7 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/admin/ui").session(session)).andExpect(status().isOk())
 				.andExpect(content().string(containsString("aria-current=\"page\"")))
 				.andExpect(content().string(containsString(admin)))
-				.andExpect(content().string(containsString("Nog niet beschikbaar in de webinterface")));
+				.andExpect(content().string(containsString("Gebruikers en HTTP-clients beheren")));
 	}
 
 	@Test

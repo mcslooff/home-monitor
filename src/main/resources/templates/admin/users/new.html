@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('HTTP-account toevoegen')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation('users')}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content">
+    <nav th:replace="~{admin/users/fragments :: breadcrumbs('HTTP-account toevoegen')}"></nav>
+    <div class="page-heading"><div><h1>HTTP-account toevoegen</h1><p>Kies expliciet de rollen en status. Het wachtwoord wordt na opslaan niet getoond.</p></div></div>
+    <aside th:replace="~{admin/users/fragments :: requestFeedback}"></aside>
+    <p role="alert" th:unless="${errors.isEmpty()}">Controleer de gemarkeerde velden. Vul wachtwoordvelden opnieuw in; deze zijn niet bewaard.</p>
+    <section class="panel">
+      <form class="form-stack" method="post" th:action="@{/admin/ui/users}" th:attr="hx-post=@{/admin/ui/users}" hx-target="#content" data-once="true">
+        <input type="hidden" name="nonce" th:value="${nonce}">
+        <div><label for="username">Gebruikersnaam</label>
+          <input id="username" name="username" required maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" autocomplete="off" th:value="${username}"
+            aria-describedby="username-help username-error" th:attr="aria-invalid=${errors.containsKey('username') ? 'true' : null}">
+          <p class="help" id="username-help">1–64 letters, cijfers of _ . @ -. Hoofdlettergevoelig, niet wijzigbaar en na verwijderen permanent gereserveerd.</p>
+          <p class="field-error" id="username-error" th:text="${errors.get('username')}"></p>
+        </div>
+        <fieldset th:replace="~{admin/users/fragments :: roles}"></fieldset>
+        <div><label for="enabled">Accountstatus</label><select id="enabled" name="enabled" required aria-describedby="enabled-error">
+          <option value="true" th:selected="${enabled}">Ingeschakeld</option>
+          <option value="false" th:selected="${!enabled}">Vergrendeld</option>
+        </select><p class="field-error" id="enabled-error" th:text="${errors.get('enabled')}"></p></div>
+        <div th:replace="~{admin/users/fragments :: password}"></div>
+        <div th:replace="~{admin/users/fragments :: confirmation}"></div>
+        <div class="actions"><button class="primary" type="submit">HTTP-account aanmaken</button><a th:href="@{/admin/ui/users}">Annuleren</a></div>
+      </form>
+    </section>
+    <p class="muted">Bij SENSOR-toegang moeten HTTP-clients dit wachtwoord en de gebruikersnaam in hun beveiligde configuratie gebruiken.
+      Dit maakt geen MQTT-account en geeft geen per-apparaat HTTP-autorisatie.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('HTTP-account wijzigen')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation('users')}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content">
+    <nav th:replace="~{admin/users/fragments :: breadcrumbs(${account.username})}"></nav>
+    <div class="page-heading"><div>
+      <h1 th:text="${operation == 'roles' ? 'Rollen wijzigen' : (operation == 'password' ? 'Wachtwoord vervangen' : (operation == 'delete' ? 'HTTP-account permanent verwijderen' : 'Accountstatus wijzigen'))}"></h1>
+      <p>Voor <strong th:text="${account.username}"></strong><span th:if="${ownAccount}"> · Je eigen account</span></p>
+    </div></div>
+    <aside th:replace="~{admin/users/fragments :: requestFeedback}"></aside>
+    <p role="alert" th:unless="${errors.isEmpty()}">Controleer de gemarkeerde velden. Wachtwoorden worden niet bewaard; vul ze zo nodig opnieuw in.</p>
+    <section th:replace="~{admin/users/fragments :: metadata(${account})}"></section>
+    <aside th:replace="~{admin/users/fragments :: effects}"></aside>
+    <p class="notice" th:if="${ownAccount and (operation == 'password' or operation == 'roles')}">
+      Na een geslaagde wijziging van je eigen wachtwoord of rollen word je in deze browser afgemeld. Meld daarna opnieuw aan.
+    </p>
+    <p class="notice" th:if="${ownAccount and (operation == 'delete' or operation == 'enabled')}">
+      Vraag een andere beheerder om deze actie uit te voeren. Je eigen account kun je niet verwijderen of vergrendelen.
+    </p>
+    <form class="form-stack panel" th:unless="${ownAccount and (operation == 'delete' or operation == 'enabled')}"
+      method="post" th:action="@{/admin/ui/users/{id}/{operation}(id=${account.id},operation=${operation})}"
+      th:attr="hx-post=@{/admin/ui/users/{id}/{operation}(id=${account.id},operation=${operation})}" hx-target="#content" data-once="true">
+      <input type="hidden" name="nonce" th:value="${nonce}">
+      <div th:if="${operation == 'roles'}" th:insert="~{admin/users/fragments :: roles}"></div>
+      <div th:if="${operation == 'password'}" th:insert="~{admin/users/fragments :: password}"></div>
+      <div th:if="${operation == 'enabled'}">
+        <label for="enabled">Gewenste accountstatus</label><select id="enabled" name="enabled" required aria-describedby="enabled-error">
+          <option value="true" th:selected="${enabled}">Ingeschakeld</option>
+          <option value="false" th:selected="${!enabled}">Vergrendeld</option>
+        </select><p class="field-error" id="enabled-error" th:text="${errors.get('enabled')}"></p>
+        <p class="help">Vergrendelen blokkeert volgende logins en HTTP-aanvragen. Inschakelen herstelt geen rollen of oude browsersessies.</p>
+      </div>
+      <div th:if="${operation == 'delete'}">
+        <p class="notice">Het HTTP-account en de rollen worden definitief verwijderd. De naam blijft gereserveerd; herstellen of hergebruik is niet mogelijk.</p>
+        <label for="confirmationName">Typ de exacte gebruikersnaam opnieuw</label>
+        <input id="confirmationName" name="username" required maxlength="64" autocomplete="off" th:value="${confirmationName}"
+          aria-describedby="username-error" th:attr="aria-invalid=${errors.containsKey('username') ? 'true' : null}">
+        <p class="field-error" id="username-error" th:text="${errors.get('username')}"></p>
+      </div>
+      <div th:replace="~{admin/users/fragments :: confirmation}"></div>
+      <button type="submit" th:class="${operation == 'delete' ? 'danger' : 'primary'}"
+        th:text="${operation == 'roles' ? 'Rollen opslaan' : (operation == 'password' ? 'Wachtwoord vervangen' : (operation == 'delete' ? 'Permanent verwijderen' : 'Accountstatus opslaan'))}"></button>
+    </form>
+    <a th:href="@{/admin/ui/users/{id}(id=${account.id})}">Terug naar account</a>
+  </section>
+</main>
+</body>
+</html>

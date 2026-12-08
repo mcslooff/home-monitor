@@ -52,6 +52,12 @@ main { padding-top: 2rem; padding-bottom: 4rem; }
 .danger-zone h2 { color: #9c2525; }
 form { margin: 0; }
 .form-stack { display: grid; gap: 1.25rem; max-width: 36rem; }
+fieldset { border: 1px solid var(--border); border-radius: .4rem; min-width: 0; padding: 1rem; margin: 0; }
+legend { font-weight: 650; padding-inline: .35rem; }
+.role-list { list-style: none; padding: 0; margin: 0; }
+.role-list li { margin-bottom: .3rem; }
+.role-description { display: block; font-weight: 400; }
+.field-error:empty { display: none; }
 label { display: block; font-weight: 600; margin-bottom: .35rem; }
 input:not([type="checkbox"]), select { display: block; width: 100%; max-width: 36rem; border: 1px solid #8494a8; border-radius: .4rem; padding: .7rem .8rem; background: white; color: inherit; }
 input, select, button { font: inherit; }

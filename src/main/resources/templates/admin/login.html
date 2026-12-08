@@ -8,6 +8,7 @@
   <h1>Aanmelden</h1>
   <p>Gebruik je beheerdersaccount om de toegang van gebruikers en apparaten te beheren.</p>
   <p th:if="${param.error}" role="alert">Aanmelden mislukt. Controleer je inloggegevens.</p>
+  <p class="notice success" th:if="${param.accountChanged}" role="status">De wijziging aan je eigen account is verwerkt. Meld opnieuw aan met je actuele inloggegevens.</p>
   <form class="form-stack" method="post" th:action="@{/admin/ui/login}">
     <div><label for="username">Gebruikersnaam</label>
     <input id="username" name="username" autocomplete="username" required autofocus maxlength="64"></div>

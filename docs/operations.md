@@ -135,7 +135,8 @@ Een bestaande gebruikerstabel wordt niet door nieuwe bootstrapcredentials gewijz
 
 De basisinterface is `/admin/ui` (login `/admin/ui/login`); alleen bestaande,
 actieve ADMIN-accounts krijgen toegang. De startpagina en afmelden zijn aanwezig,
-maar gebruikers-/MQTT-mutatieformulieren volgen in afzonderlijke tickets. De
+evenals [MQTT-beheer](mqtt-admin-ui.md) en
+[gebruikers-/HTTP-accountbeheer](http-user-admin-ui.md). De
 bestaande JSON-API's blijven stateless Basic met hun bestaande 401/403-contract;
 een browsercookie verleent geen API-toegang.
 
