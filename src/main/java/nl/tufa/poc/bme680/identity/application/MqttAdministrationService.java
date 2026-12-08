@@ -89,6 +89,54 @@ public class MqttAdministrationService {
 		return identities.findAll().stream().map(this::summary).toList();
 	}
 
+	public MqttIdentitySummary get(long id) {
+		return summary(requireIdentity(id));
+	}
+
+	/** Advisory choices only; mutations always recheck the current transaction state. */
+	public List<MqttGrantOption> grantOptions(long id) {
+		var identity = requireIdentity(id);
+		var options = new ArrayList<MqttGrantOption>();
+		for (var device : identities.findAll()) {
+			if (device.kind() != Kind.DEVICE) {
+				continue;
+			}
+			for (var permission : Permission.values()) {
+				try {
+					var grant = requireAllowedGrant(identity, device.deviceId(), permission, true);
+					options.add(new MqttGrantOption(device.deviceId(), permission, grant.topic()));
+				} catch (MqttManagementException exception) {
+					if (exception.reason() != INVALID_REQUEST) {
+						throw exception;
+					}
+				}
+			}
+		}
+		return List.copyOf(options);
+	}
+
+	public MqttGrantOption previewDeviceGrant(String deviceId) {
+		validateDeviceId(deviceId);
+		return new MqttGrantOption(deviceId, Permission.PUBLISH, measurementTopic(deviceId));
+	}
+
+	public List<MqttGrantOption> previewServiceGrants() {
+		var grants = new ArrayList<MqttGrantOption>();
+		for (var device : identities.findAll()) {
+			if (device.kind() == Kind.DEVICE) {
+				grants.add(new MqttGrantOption(device.deviceId(), Permission.SUBSCRIBE, measurementTopic(device.deviceId())));
+			}
+		}
+		producerTopic.ifPresent(topic -> {
+			var match = PRODUCER_TOPIC.matcher(topic);
+			if (!match.matches() || identities.findByDeviceId(match.group(1)).isEmpty()) {
+				throw new MqttManagementException(CONFLICT, "Producer topic must identify a provisioned device measurement topic");
+			}
+			grants.add(new MqttGrantOption(match.group(1), Permission.PUBLISH, topic));
+		});
+		return List.copyOf(grants);
+	}
+
 	public IssuedMqttCredential rotate(long id) {
 		requireIdentity(id);
 		return sessions.withDisconnectedSessions(() -> transaction.execute(() -> {

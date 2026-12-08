@@ -56,6 +56,25 @@ class MqttAdministrationServiceTest {
 	}
 
 	@Test
+	void testAdvisoryUiChoicesFollowExactGrantPolicyAndProvisioningDefaultsWithoutWriting() {
+		var device = new MqttIdentity(1L, "device", hash, false, Kind.DEVICE, "room");
+		var service = new MqttIdentity(2L, "service", hash, true, Kind.SERVICE, null);
+		when(identities.findAll()).thenReturn(List.of(device, service));
+		when(identities.findById(1L)).thenReturn(Optional.of(device));
+		when(identities.findById(2L)).thenReturn(Optional.of(service));
+		when(identities.findByDeviceId("room")).thenReturn(Optional.of(device));
+		var disabledProducer = service(Optional.empty());
+		assertEquals(List.of(Permission.PUBLISH), disabledProducer.grantOptions(1).stream().map(option -> option.permission()).toList());
+		assertEquals(List.of(Permission.SUBSCRIBE), disabledProducer.grantOptions(2).stream().map(option -> option.permission()).toList());
+		assertEquals("sensors/room/measur", disabledProducer.previewDeviceGrant("room").topic());
+		assertEquals(List.of(Permission.SUBSCRIBE), disabledProducer.previewServiceGrants().stream().map(option -> option.permission()).toList());
+		assertEquals(2, service(Optional.of("sensors/room/measur")).grantOptions(2).size());
+		assertEquals(2, service(Optional.of("sensors/room/measur")).previewServiceGrants().size());
+		verify(identities, never()).save(any());
+		verify(identities, never()).addGrant(any());
+	}
+
+	@Test
 	void testSecretGeneratorUses256BitsAndIssuedCredentialDiagnosticsAreRedacted() {
 		var generator = new SecureMqttSecretGenerator();
 		String first = generator.generate();

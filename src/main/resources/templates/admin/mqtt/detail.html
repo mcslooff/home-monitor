@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('MQTT-detail')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content">
+    <h1 th:text="${identity.username}"></h1>
+    <section th:replace="~{admin/mqtt/fragments :: metadata(${identity})}"></section>
+    <p>Bestaande secrets en hashes zijn niet opvraagbaar. Gebruik bij verlies een bewuste rotatie.</p>
+    <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
+    <aside th:replace="~{admin/mqtt/fragments :: interruption}"></aside>
+    <h2 th:text="${identity.enabled ? 'Disable' : 'Enable'}"></h2>
+    <form method="post" th:action="@{/admin/ui/mqtt-identities/{id}/enabled(id=${identity.id})}"
+          th:attr="hx-post=@{/admin/ui/mqtt-identities/{id}/enabled(id=${identity.id})}" hx-target="#content">
+      <input type="hidden" name="nonce" th:value="${statusNonce}">
+      <input type="hidden" name="enabled" th:value="${!identity.enabled}">
+      <p th:if="${identity.enabled}">Disable verhoogt de generatie en wijzigt de aanbevolen client-ID's; alle clients worden onderbroken.</p>
+      <p th:unless="${identity.enabled}">Enable herstelt geen grants of oude client-ID's en verandert de secret niet.</p>
+      <p><label><input type="checkbox" name="confirmed" value="true" required> Ik bevestig de statuswijziging en gevolgen.</label></p>
+      <button type="submit" th:text="${identity.enabled ? 'Disable bevestigen' : 'Enable bevestigen'}"></button>
+    </form>
+    <h2>Exacte grant toevoegen</h2>
+    <p>Alleen de onderstaande backendkeuzes zijn beschikbaar; geen vrije topictekst.
+      Een bestaande grant toevoegen is idempotent en herstelt geen andere grants.</p>
+    <form th:unless="${#lists.isEmpty(options)}" method="post"
+          th:action="@{/admin/ui/mqtt-identities/{id}/grants/add(id=${identity.id})}"
+          th:attr="hx-post=@{/admin/ui/mqtt-identities/{id}/grants/add(id=${identity.id})}" hx-target="#content">
+      <input type="hidden" name="nonce" th:value="${grantNonce}">
+      <p><label>Exact recht en topic <select name="grant" required>
+        <option th:each="option : ${options}" th:value="${option.value()}" th:text="${option.permission + ' — ' + option.topic}"></option>
+      </select></label></p>
+      <p><label><input type="checkbox" name="confirmed" value="true" required> Ik bevestig dit exacte recht; Camel-configuratie verandert niet.</label></p>
+      <button type="submit">Grant toevoegen</button>
+    </form>
+    <p th:if="${#lists.isEmpty(options)}">Geen toegestane toevoegingen beschikbaar.</p>
+    <h2>Grant intrekken</h2>
+    <div th:each="grant : ${identity.grants}">
+      <form method="post" th:action="@{/admin/ui/mqtt-identities/{id}/grants/revoke(id=${identity.id})}"
+            th:attr="hx-post=@{/admin/ui/mqtt-identities/{id}/grants/revoke(id=${identity.id})}" hx-target="#content">
+        <input type="hidden" name="nonce" th:value="${revokeNonce}">
+        <input type="hidden" name="grant" th:value="${#strings.substring(grant.topic, 8, #strings.length(grant.topic) - 7) + ':' + grant.permission}">
+        <p><strong th:text="${grant.permission}"></strong> <code th:text="${grant.topic}"></code></p>
+        <p><label><input type="checkbox" name="confirmed" value="true" required> Ik bevestig intrekken, brokerbrede reconnect,
+          mogelijk verlies en handmatig bijwerken van client-ID's.</label></p>
+        <button type="submit">Dit recht intrekken</button>
+      </form>
+    </div>
+    <p><a th:href="@{/admin/ui/mqtt-identities/{id}/rotate(id=${identity.id})}">Secret roteren…</a> ·
+      <a th:href="@{/admin/ui/mqtt-identities/{id}/delete(id=${identity.id})}">Account verwijderen…</a> ·
+      <a th:href="@{/admin/ui/mqtt-identities}">Naar overzicht</a></p>
+  </section>
+</main>
+</body>
+</html>

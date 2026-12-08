@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('Eenmalige MQTT-secret')}"></head>
+<body hx-history="false" hx-disable>
+<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1" data-secret-response="true">
+  <h1>Eenmalige MQTT-secret</h1>
+  <p>Sla deze secret nu veilig extern op; hij kan niet opnieuw worden opgevraagd.
+    Vernieuwen of terugnavigeren geeft geen nieuwe uitgifte. Bij verlies: bekijk het account en kies bewust rotatie.</p>
+  <p><label for="issued-secret">Nieuwe secret</label>
+    <input id="issued-secret" type="text" readonly autocomplete="off" spellcheck="false" th:value="${issued.secret}"></p>
+  <section th:replace="~{admin/mqtt/fragments :: metadata(${issued.identity})}"></section>
+  <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
+  <p>Deze gegevens betreffen de bevestigde uitgifte. Werk externe credentialbestanden en client-ID's handmatig bij.</p>
+  <p><a id="secret-exit" th:href="@{/admin/ui/mqtt-identities/{id}(id=${issued.identity.id})}">Secretweergave verlaten en account bekijken</a></p>
+  <noscript><p>JavaScript staat uit. Bij een browservoorstel om het formulier opnieuw te verzenden: annuleer dat voorstel.
+    De eenmalige formuliernonce voorkomt een tweede uitvoering; gebruik de accountlink hierboven.</p></noscript>
+</main>
+</body>
+</html>
