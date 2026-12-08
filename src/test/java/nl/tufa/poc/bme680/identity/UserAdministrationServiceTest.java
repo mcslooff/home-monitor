@@ -44,6 +44,19 @@ class UserAdministrationServiceTest {
 	}
 
 	@Test
+	void testDetailReturnsOnlySafeSummaryAndUnknownAccountIsNotFound() {
+		var hash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-original-secret"));
+		when(repository.findById(7L)).thenReturn(Optional.of(
+				new HttpUser(7L, "sensor", hash, true, Set.of(Role.USER, Role.SENSOR))));
+		var summary = service().get(7L);
+		assertEquals(Set.of(Role.USER, Role.SENSOR), summary.roles());
+		assertEquals("sensor", summary.username());
+		assertFalse(summary.toString().contains(hash.encoded()));
+		assertEquals(UserManagementException.Reason.NOT_FOUND,
+				assertThrows(UserManagementException.class, () -> service().get(8L)).reason());
+	}
+
+	@Test
 	void testBootstrapRequiresExplicitCredentialsAndNeverResetsAnInitializedStore() {
 		var service = service();
 		assertThrows(UserManagementException.class, () -> service.bootstrap("", ""));

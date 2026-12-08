@@ -61,6 +61,10 @@ public class UserAdministrationService {
 		return users.findAll().stream().map(UserSummary::from).toList();
 	}
 
+	public UserSummary get(long id) {
+		return UserSummary.from(requireUser(id));
+	}
+
 	public UserSummary changeRoles(long actorId, long id, Set<Role> roles) {
 		validateRoles(roles);
 		return transaction.execute(() -> {

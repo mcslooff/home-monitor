@@ -17,6 +17,32 @@ document.addEventListener("htmx:afterSwap", function () {
     document.getElementById("content")?.focus();
 });
 
+function clearPasswords(root) {
+    root.querySelectorAll('input[type="password"]').forEach(input => {
+        input.value = "";
+        input.removeAttribute("value");
+    });
+}
+
+document.addEventListener("htmx:afterRequest", function (event) {
+    clearPasswords(event.target);
+});
+
+["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(name => {
+    document.addEventListener(name, function () {
+        const feedback = document.getElementById("request-feedback");
+        if (feedback) {
+            feedback.hidden = false;
+            feedback.tabIndex = -1;
+            feedback.focus();
+        }
+    });
+});
+
+window.addEventListener("pagehide", function () {
+    clearPasswords(document);
+});
+
 // A cached document must not bring a logged-out administration page back to life.
 window.addEventListener("pageshow", function (event) {
     if (event.persisted) window.location.reload();

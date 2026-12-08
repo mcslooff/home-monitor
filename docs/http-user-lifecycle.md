@@ -3,7 +3,8 @@
 De frameworkvrije `UserAdministrationService` levert create/list/rollen/reset/
 lock/unlock/delete voor HTTP-gebruikers en machineaccounts. De JSON-adapter
 vereist ADMIN en gebruikt het stabiele actor-ID uit `StoredUserDetails`, nooit
-uit requestdata. Toekomstige browserscreens (#46) gebruiken dezelfde use-cases.
+uit requestdata. De [browserschermen uit #46](http-user-admin-ui.md) gebruiken
+dezelfde use-cases en een veilige detail-summary, zonder aparte accountstore.
 
 ## Regels en transacties
 

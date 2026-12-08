@@ -73,8 +73,13 @@ disable, rotatie, delete en exact grant/revoke. Secrets verschijnen uitsluitend
 in de eenmalige succesvolle POST-response, zonder opslag in sessie of history-
 snapshots; aparte formuliernonces blokkeren herhaalde uitvoering. Bevestigingen
 waarschuwen voor brokerbrede reconnect, mogelijk verlies en handmatige
-SERVICE-configuratie. Gebruikers-/HTTP-schermen volgen in #46; het meetdashboard
-volgt apart.
+SERVICE-configuratie.
+De [gebruikers-/HTTP-schermen uit #46](docs/http-user-admin-ui.md) onder
+`/admin/ui/users` bieden overzicht, detail, aanmaken, gecombineerde rollen,
+wachtwoordreset, vergrendelen/inschakelen en verwijderen. Bevestigingen tonen
+sessie- en HTTP-clientgevolgen; wachtwoorden worden nooit teruggevuld of opnieuw
+getoond. Eigen lock/delete/demote en het verwijderen van de laatste actieve
+beheerder blijven door de backend geblokkeerd. Het meetdashboard volgt apart.
 
 Browserlogin gebruikt een in-memory sessie (30 minuten idle) met CSRF,
 sessiefixatiebescherming en een HttpOnly/SameSite=Lax-cookie onder `/admin/ui`.

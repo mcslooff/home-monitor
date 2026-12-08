@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('HTTP-account')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation('users')}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content">
+    <nav th:replace="~{admin/users/fragments :: breadcrumbs(${account.username})}"></nav>
+    <div class="page-heading"><h1 th:text="${account.username}"></h1><span class="badge" th:if="${ownAccount}">Je eigen account</span></div>
+    <p class="notice success" role="status" th:if="${notice}" th:text="${notice}"></p>
+    <section th:replace="~{admin/users/fragments :: metadata(${account})}"></section>
+    <section class="panel">
+      <h2>Beheeracties</h2>
+      <div class="actions">
+        <a class="button" th:href="@{/admin/ui/users/{id}/roles(id=${account.id})}">Rollen wijzigen…</a>
+        <a class="button" th:href="@{/admin/ui/users/{id}/password(id=${account.id})}">Wachtwoord vervangen…</a>
+        <a class="button" th:unless="${ownAccount}" th:href="@{/admin/ui/users/{id}/enabled(id=${account.id})}" th:text="${account.enabled ? 'Account vergrendelen…' : 'Account inschakelen…'}"></a>
+      </div>
+      <p class="help" th:if="${ownAccount}">Je eigen account vergrendelen of verwijderen en je eigen beheerdersrol intrekken zijn niet toegestaan.
+        Je eigen wachtwoord vervangen mag wel; daarna moet je opnieuw aanmelden.</p>
+    </section>
+    <section class="panel danger-zone" th:unless="${ownAccount}">
+      <h2>Gevarenzone</h2>
+      <p>Verwijderen is definitief. De gebruikersnaam blijft permanent gereserveerd. Meetgeschiedenis en MQTT-accounts blijven behouden.</p>
+      <a class="button danger" th:href="@{/admin/ui/users/{id}/delete(id=${account.id})}">HTTP-account permanent verwijderen…</a>
+    </section>
+    <a th:href="@{/admin/ui/users}">Terug naar gebruikers en HTTP-clients</a>
+  </section>
+</main>
+</body>
+</html>
