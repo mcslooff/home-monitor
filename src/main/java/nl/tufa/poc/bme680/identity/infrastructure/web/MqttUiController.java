@@ -1,7 +1,9 @@
 package nl.tufa.poc.bme680.identity.infrastructure.web;
 
 import java.net.URI;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,13 +34,33 @@ public class MqttUiController {
 	private final MqttFormNonces nonces;
 
 	@GetMapping
-	public String list(Model model, HttpServletRequest request) {
-		model.addAttribute("identities", mqtt.list());
+	public String list(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "") String kind,
+			@RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String result,
+			Model model, HttpServletRequest request) {
+		String search = q.strip().toLowerCase(Locale.ROOT);
+		model.addAttribute("identities", mqtt.list().stream()
+				.filter(identity -> identity.username().toLowerCase(Locale.ROOT).contains(search)
+						|| identity.deviceId() != null && identity.deviceId().toLowerCase(Locale.ROOT).contains(search))
+				.filter(identity -> kind.isEmpty() || identity.kind().name().equals(kind))
+				.filter(identity -> status.isEmpty() || (identity.enabled() ? "enabled" : "disabled").equals(status))
+				.toList());
+		model.addAttribute("q", q);
+		model.addAttribute("kind", kind);
+		model.addAttribute("status", status);
+		model.addAttribute("notice", "deleted".equals(result)
+				? "Het account is verwijderd. Controleer de verbindingsgegevens van getroffen serviceaccounts." : null);
 		return view("list", request);
 	}
 
 	@GetMapping("/{id}")
-	public String detail(@PathVariable long id, Model model, HttpServletRequest request) {
+	public String detail(@PathVariable long id, @RequestParam(defaultValue = "") String result,
+			Model model, HttpServletRequest request) {
+		model.addAttribute("notice", switch (result) {
+			case "enabled" -> "De accountstatus is bijgewerkt. Controleer de actuele client-ID's hieronder.";
+			case "granted" -> "Het toegangsrecht is toegevoegd. Werk indien nodig de externe clientconfiguratie bij.";
+			case "revoked" -> "Het toegangsrecht is ingetrokken. Controleer ook de client-ID's van getroffen serviceaccounts.";
+			default -> null;
+		});
 		model.addAttribute("identity", mqtt.get(id));
 		model.addAttribute("options", mqtt.grantOptions(id));
 		model.addAttribute("statusNonce", nonces.issue(request.getSession(), "enabled:" + id));
@@ -58,7 +80,9 @@ public class MqttUiController {
 	@PostMapping("/prepare-device")
 	public String prepareDevice(@RequestParam String username, @RequestParam String deviceId,
 			Model model, HttpServletRequest request) {
-		validateUsername(username);
+		if (!validateNewIdentity(username, deviceId, true, model)) {
+			return "admin/mqtt/new";
+		}
 		var grant = mqtt.previewDeviceGrant(deviceId);
 		model.addAttribute("previewGrants", List.of(grant));
 		model.addAttribute("services", mqtt.list().stream().filter(identity -> identity.kind() == Kind.SERVICE).toList());
@@ -67,7 +91,9 @@ public class MqttUiController {
 
 	@PostMapping("/prepare-service")
 	public String prepareService(@RequestParam String username, Model model, HttpServletRequest request) {
-		validateUsername(username);
+		if (!validateNewIdentity(username, "", false, model)) {
+			return "admin/mqtt/new";
+		}
 		model.addAttribute("previewGrants", mqtt.previewServiceGrants());
 		model.addAttribute("services", List.of());
 		return provisionConfirmation("services", username, "", model, request);
@@ -143,7 +169,7 @@ public class MqttUiController {
 		nonces.consume(request.getSession(), nonce, "enabled:" + id);
 		requireConfirmation(confirmed);
 		mqtt.setEnabled(id, enabled);
-		return redirect(request, ROOT + "/" + id);
+		return redirect(request, ROOT + "/" + id + "?result=enabled");
 	}
 
 	@PostMapping("/{id}/grants/add")
@@ -153,7 +179,7 @@ public class MqttUiController {
 		requireConfirmation(confirmed);
 		var choice = parseGrant(grant);
 		mqtt.grant(id, choice.deviceId(), choice.permission());
-		return redirect(request, ROOT + "/" + id);
+		return redirect(request, ROOT + "/" + id + "?result=granted");
 	}
 
 	@PostMapping("/{id}/grants/revoke")
@@ -163,7 +189,7 @@ public class MqttUiController {
 		requireConfirmation(confirmed);
 		var choice = parseGrant(grant);
 		mqtt.revoke(id, choice.deviceId(), choice.permission());
-		return redirect(request, ROOT + "/" + id);
+		return redirect(request, ROOT + "/" + id + "?result=revoked");
 	}
 
 	@PostMapping("/{id}/delete")
@@ -175,7 +201,7 @@ public class MqttUiController {
 			throw new MqttManagementException(Reason.INVALID_REQUEST, "De ingevoerde accountnaam komt niet overeen.");
 		}
 		mqtt.delete(id);
-		return redirect(request, ROOT);
+		return redirect(request, ROOT + "?result=deleted");
 	}
 
 	private static MqttGrantOption parseGrant(String value) {
@@ -190,10 +216,19 @@ public class MqttUiController {
 		throw new MqttManagementException(Reason.INVALID_REQUEST, "Kies een exact toegestaan meettopic en recht.");
 	}
 
-	private static void validateUsername(String username) {
+	private static boolean validateNewIdentity(String username, String deviceId, boolean device, Model model) {
+		var errors = new LinkedHashMap<String, String>();
 		if (!username.matches("[A-Za-z0-9_.@-]{1,64}")) {
-			throw new MqttManagementException(Reason.INVALID_REQUEST, "Ongeldige MQTT-gebruikersnaam.");
+			errors.put("username", "Gebruik 1–64 letters, cijfers of de tekens _ . @ -.");
 		}
+		if (device && !deviceId.matches("[A-Za-z0-9_-]{1,64}")) {
+			errors.put("deviceId", "Gebruik 1–64 letters, cijfers, een onderstrepingsteken of koppelteken.");
+		}
+		model.addAttribute("device", device);
+		model.addAttribute("username", username);
+		model.addAttribute("deviceId", deviceId);
+		model.addAttribute("errors", errors);
+		return errors.isEmpty();
 	}
 
 	private static void requireConfirmation(boolean confirmed) {

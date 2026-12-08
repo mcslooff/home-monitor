@@ -1,12 +1,18 @@
 package nl.tufa.poc.bme680.identity;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -16,13 +22,46 @@ import org.springframework.ui.ExtendedModelMap;
 
 import nl.tufa.poc.bme680.identity.application.MqttAdministrationService;
 import nl.tufa.poc.bme680.identity.application.MqttBrokerUnavailableException;
+import nl.tufa.poc.bme680.identity.application.MqttIdentitySummary;
 import nl.tufa.poc.bme680.identity.application.MqttManagementException;
+import nl.tufa.poc.bme680.identity.domain.model.MqttIdentity.Kind;
 import nl.tufa.poc.bme680.identity.infrastructure.web.MqttFormNonces;
 import nl.tufa.poc.bme680.identity.infrastructure.web.MqttUiController;
 import nl.tufa.poc.bme680.identity.infrastructure.web.MqttUiErrors;
 import nl.tufa.poc.bme680.security.BrowserResponses;
 
 class MqttUiControllerTest {
+	@Test
+	void testAccountFiltersCombineSearchTypeAndStatusWithoutMutatingAccounts() {
+		var mqtt = mock(MqttAdministrationService.class);
+		var device = new MqttIdentitySummary(1, "Sensor", true, Kind.DEVICE, "Woonkamer", List.of(), 1, List.of("Sensor:v1"));
+		var service = new MqttIdentitySummary(2, "Backend", false, Kind.SERVICE, null, List.of(), 1, List.of("Backend:v1"));
+		when(mqtt.list()).thenReturn(List.of(device, service));
+		var controller = new MqttUiController(mqtt, new MqttFormNonces());
+		var model = new ExtendedModelMap();
+		controller.list(" WOON ", "DEVICE", "enabled", "", model, new MockHttpServletRequest());
+		assertEquals(List.of(device), model.get("identities"));
+		controller.list("", "SERVICE", "disabled", "", model, new MockHttpServletRequest());
+		assertEquals(List.of(service), model.get("identities"));
+		controller.list("unknown", "", "", "", model, new MockHttpServletRequest());
+		assertEquals(List.of(), model.get("identities"));
+	}
+
+	@Test
+	void testInvalidAccountFieldsPreserveInputWithoutProvisioningOrIssuingNonce() {
+		var mqtt = mock(MqttAdministrationService.class);
+		var nonces = mock(MqttFormNonces.class);
+		var controller = new MqttUiController(mqtt, nonces);
+		var model = new ExtendedModelMap();
+		assertEquals("admin/mqtt/new", controller.prepareDevice("sensor", "", model, new MockHttpServletRequest()));
+		assertEquals("sensor", model.get("username"));
+		assertEquals("", model.get("deviceId"));
+		assertTrue(((Map<?, ?>) model.get("errors")).containsKey("deviceId"));
+		assertEquals("admin/mqtt/new", controller.prepareService("", model, new MockHttpServletRequest()));
+		assertTrue(((Map<?, ?>) model.get("errors")).containsKey("username"));
+		verifyNoInteractions(mqtt, nonces);
+	}
+
 	@Test
 	void testUncertainMutationConsumesNonceWithoutCachingCredentialOrRetrying() {
 		var mqtt = mock(MqttAdministrationService.class);

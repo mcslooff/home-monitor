@@ -205,7 +205,7 @@ class HttpUserSecurityIT {
 		String name = prefix + "uidevice";
 		var session = browserLogin(admin, adminPassword, new MockHttpSession());
 		mvc.perform(get(root).session(session)).andExpect(status().isOk())
-				.andExpect(content().string(containsString("DEVICE toevoegen")));
+				.andExpect(content().string(containsString("Apparaataccount toevoegen")));
 		mvc.perform(get(root + "/new-device").session(session)).andExpect(status().isOk());
 		mvc.perform(get(root + "/new-service").session(session)).andExpect(status().isOk());
 		var preview = mvc.perform(post(root + "/prepare-device").session(session).with(csrf())
@@ -227,6 +227,10 @@ class HttpUserSecurityIT {
 				.andExpect(status().isConflict()).andExpect(content().string(not(containsString(issued.secret()))));
 		mvc.perform(get(root + "/" + id).session(session)).andExpect(status().isOk())
 				.andExpect(content().string(not(containsString(issued.secret()))));
+		mvc.perform(get(root).session(session).param("q", name.toUpperCase(java.util.Locale.ROOT))
+				.param("kind", "DEVICE").param("status", "enabled")).andExpect(status().isOk())
+				.andExpect(content().string(containsString(name)))
+				.andExpect(content().string(not(containsString(issued.identity().clientIds().getFirst()))));
 		mvc.perform(get(root).session(session).header("HX-Request", "true")).andExpect(status().isOk())
 				.andExpect(content().string(not(containsString("<html"))))
 				.andExpect(content().string(not(containsString(issued.secret()))));
@@ -245,13 +249,15 @@ class HttpUserSecurityIT {
 				.andExpect(status().isOk()).andReturn().getModelAndView().getModel();
 		mvc.perform(post(root + "/" + id + "/enabled").session(session).with(csrf())
 				.param("nonce", (String) detail.get("statusNonce")).param("enabled", "false").param("confirmed", "true"))
-				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root + "/" + id));
+				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root + "/" + id + "?result=enabled"));
+		mvc.perform(get(root + "/" + id).session(session).param("result", "enabled"))
+				.andExpect(content().string(containsString("De accountstatus is bijgewerkt.")));
 		var mqtt = context.getBean(MqttAdministrationService.class);
 		assertFalse(mqtt.get(id).enabled());
 		detail = mvc.perform(get(root + "/" + id).session(session)).andReturn().getModelAndView().getModel();
 		mvc.perform(post(root + "/" + id + "/enabled").session(session).with(csrf()).header("HX-Request", "true")
 				.param("nonce", (String) detail.get("statusNonce")).param("enabled", "true").param("confirmed", "true"))
-				.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", root + "/" + id));
+				.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", root + "/" + id + "?result=enabled"));
 		detail = mvc.perform(get(root + "/" + id).session(session)).andReturn().getModelAndView().getModel();
 		mvc.perform(post(root + "/" + id + "/grants/revoke").session(session).with(csrf())
 				.param("nonce", (String) detail.get("revokeNonce")).param("grant", name + ":PUBLISH").param("confirmed", "true"))
@@ -274,12 +280,28 @@ class HttpUserSecurityIT {
 				.andReturn().getModelAndView().getModel();
 		mvc.perform(post(root + "/" + id + "/delete").session(session).with(csrf()).param("username", name)
 				.param("nonce", (String) deletion.get("nonce")).param("confirmed", "true"))
-				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root));
+				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root + "?result=deleted"));
 		mvc.perform(get(root + "/" + id).session(session)).andExpect(status().isNotFound());
 		assertEquals(service.identity().credentialGeneration() + 1, mqtt.get(service.identity().id()).credentialGeneration());
-		mvc.perform(get(root).session(session)).andExpect(content().string(not(containsString(service.secret()))))
+		mvc.perform(get(root + "/" + service.identity().id()).session(session))
+				.andExpect(content().string(not(containsString(service.secret()))))
 				.andExpect(content().string(containsString(mqtt.get(service.identity().id()).clientIds().getFirst())));
 		mqtt.delete(service.identity().id());
+	}
+
+	@Test
+	void testBrowserAccountFormRetainsNonSecretInputAndShowsFieldErrors() throws Exception {
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		mvc.perform(post("/admin/ui/mqtt-identities/prepare-device").session(session).with(csrf())
+				.param("username", prefix + "draft").param("deviceId", ""))
+				.andExpect(status().isOk())
+				.andExpect(content().string(containsString("value=\"" + prefix + "draft\"")))
+				.andExpect(content().string(containsString("aria-invalid=\"true\"")))
+				.andExpect(content().string(containsString("Er is nog geen account aangemaakt.")));
+		mvc.perform(get("/admin/ui").session(session)).andExpect(status().isOk())
+				.andExpect(content().string(containsString("aria-current=\"page\"")))
+				.andExpect(content().string(containsString(admin)))
+				.andExpect(content().string(containsString("Nog niet beschikbaar in de webinterface")));
 	}
 
 	@Test

@@ -12,15 +12,24 @@
   <script defer th:src="@{/admin/ui/assets/admin.js}"></script>
 </head>
 <body>
-<header th:fragment="navigation">
+<header class="site-header" th:fragment="navigation(active)">
   <a class="skip-link" href="#content">Naar inhoud</a>
-  <nav aria-label="Beheer">
-    <a th:href="@{/admin/ui}" th:attr="hx-get=@{/admin/ui}" hx-target="#content"
-       hx-swap="innerHTML">Home Monitor — Beheer</a>
-    <form method="post" th:action="@{/admin/ui/logout}">
-      <button type="submit">Afmelden</button>
-    </form>
-  </nav>
+  <div class="header-inner">
+    <div class="header-top">
+      <a class="brand" th:href="@{/admin/ui}">Home Monitor</a>
+      <div class="account">
+        <span th:if="${adminUsername}" th:text="${adminUsername}"></span>
+        <span class="badge">Beheerder</span>
+        <form method="post" th:action="@{/admin/ui/logout}">
+          <button type="submit">Afmelden</button>
+        </form>
+      </div>
+    </div>
+    <nav class="main-nav" aria-label="Beheer">
+      <a th:href="@{/admin/ui}" th:attr="aria-current=${active == 'home' ? 'page' : null}">Beheeroverzicht</a>
+      <a th:href="@{/admin/ui/mqtt-identities}" th:attr="aria-current=${active == 'mqtt' ? 'page' : null}">MQTT-accounts</a>
+    </nav>
+  </div>
 </header>
 </body>
 </html>
