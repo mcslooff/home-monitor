@@ -2,17 +2,21 @@
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/fragments/layout :: head('Aanmelden')}"></head>
 <body hx-history="false">
-<main id="content" tabindex="-1">
-  <h1>Aanmelden bij Home Monitor</h1>
-  <p>Alleen actieve beheerders kunnen de beheerinterface gebruiken.</p>
+<main class="login-shell" id="content" tabindex="-1">
+  <span class="brand">Home Monitor</span>
+  <section class="panel">
+  <h1>Aanmelden</h1>
+  <p>Gebruik je beheerdersaccount om de toegang van gebruikers en apparaten te beheren.</p>
   <p th:if="${param.error}" role="alert">Aanmelden mislukt. Controleer je inloggegevens.</p>
-  <form method="post" th:action="@{/admin/ui/login}">
-    <label for="username">Gebruikersnaam</label>
-    <input id="username" name="username" autocomplete="username" required autofocus maxlength="64">
-    <label for="password">Wachtwoord</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
-    <button type="submit">Aanmelden</button>
+  <form class="form-stack" method="post" th:action="@{/admin/ui/login}">
+    <div><label for="username">Gebruikersnaam</label>
+    <input id="username" name="username" autocomplete="username" required autofocus maxlength="64"></div>
+    <div><label for="password">Wachtwoord</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="primary" type="submit">Aanmelden</button>
   </form>
+  </section>
+  <p class="help">Alleen actieve beheerders hebben toegang tot deze beheeromgeving.</p>
 </main>
 </body>
 </html>

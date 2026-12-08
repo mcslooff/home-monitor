@@ -1,19 +1,41 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{admin/fragments/layout :: head('MQTT-identiteit toevoegen')}"></head>
+<head th:replace="~{admin/fragments/layout :: head('MQTT-account toevoegen')}"></head>
 <body hx-history="false">
-<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<header th:replace="~{admin/fragments/layout :: navigation('mqtt')}"></header>
 <main id="content" tabindex="-1">
   <section th:fragment="content">
-    <h1 th:text="${device ? 'DEVICE toevoegen' : 'SERVICE toevoegen'}"></h1>
-    <p>De volgende stap toont de exacte provisioningdefaults vóór uitgifte. Namen en device-ID's zijn
-      hoofdlettergevoelig, onveranderbaar en na verwijdering permanent gereserveerd.</p>
-    <form method="post" th:action="${device} ? @{/admin/ui/mqtt-identities/prepare-device} : @{/admin/ui/mqtt-identities/prepare-service}">
-      <p><label>Gebruikersnaam <input name="username" required maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" autocomplete="off"></label></p>
-      <p th:if="${device}"><label>Stabiele device-ID <input name="deviceId" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" autocomplete="off"></label></p>
-      <button type="submit">Bekijk en bevestig provisioning</button>
-    </form>
-    <p><a th:href="@{/admin/ui/mqtt-identities}">Annuleren</a></p>
+    <nav th:replace="~{admin/mqtt/fragments :: breadcrumbs('Account toevoegen')}"></nav>
+    <div class="page-heading"><div>
+      <h1 th:text="${device ? 'Apparaataccount toevoegen' : 'Serviceaccount toevoegen'}"></h1>
+      <p>Stap 1 van 3 · Gegevens invullen → Controleren → Verbindingsgeheim opslaan</p>
+    </div></div>
+    <section class="panel">
+      <p th:if="${device}">Een apparaataccount is bedoeld voor een sensor die metingen verstuurt.</p>
+      <p th:unless="${device}">Een serviceaccount is bedoeld voor backendsoftware die metingen ontvangt en eventueel publiceert.</p>
+      <p class="notice">Namen en apparaat-ID's zijn hoofdlettergevoelig en niet wijzigbaar. Na verwijdering blijven ze permanent gereserveerd.</p>
+      <p th:if="${errors != null and !errors.isEmpty()}" role="alert">Controleer de gemarkeerde velden. Er is nog geen account aangemaakt.</p>
+      <form class="form-stack" method="post" th:action="${device} ? @{/admin/ui/mqtt-identities/prepare-device} : @{/admin/ui/mqtt-identities/prepare-service}">
+        <div>
+          <label for="username">Gebruikersnaam</label>
+          <input id="username" name="username" required maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" autocomplete="off"
+                 th:value="${username}" th:attr="aria-invalid=${errors != null and errors.containsKey('username') ? 'true' : null},aria-describedby=${errors != null and errors.containsKey('username') ? 'username-help username-error' : 'username-help'}">
+          <p class="help" id="username-help">Bijvoorbeeld woonkamer-sensor. Gebruik 1–64 letters, cijfers of _ . @ -.</p>
+          <p class="field-error" id="username-error" th:if="${errors != null and errors.containsKey('username')}" th:text="${errors.get('username')}"></p>
+        </div>
+        <div th:if="${device}">
+          <label for="deviceId">Apparaat-ID</label>
+          <input id="deviceId" name="deviceId" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" autocomplete="off"
+                 th:value="${deviceId}" th:attr="aria-invalid=${errors != null and errors.containsKey('deviceId') ? 'true' : null},aria-describedby=${errors != null and errors.containsKey('deviceId') ? 'device-help device-error' : 'device-help'}">
+          <p class="help" id="device-help">Bijvoorbeeld woonkamer. Gebruik alleen letters, cijfers, _ en -. Dit ID bepaalt het meettopic.</p>
+          <p class="field-error" id="device-error" th:if="${errors != null and errors.containsKey('deviceId')}" th:text="${errors.get('deviceId')}"></p>
+        </div>
+        <div class="actions">
+          <button class="primary" type="submit">Verder naar controleren</button>
+          <a th:href="@{/admin/ui/mqtt-identities}">Annuleren</a>
+        </div>
+      </form>
+    </section>
   </section>
 </main>
 </body>

@@ -27,6 +27,21 @@ window.addEventListener("pageshow", function (event) {
 const secret = document.getElementById("issued-secret");
 const exit = document.getElementById("secret-exit");
 if (secret && exit) {
+    const copy = document.getElementById("copy-secret");
+    const status = document.getElementById("copy-status");
+    if (copy && status && navigator.clipboard && window.isSecureContext) {
+        copy.hidden = false;
+        copy.addEventListener("click", async function () {
+            try {
+                await navigator.clipboard.writeText(secret.value);
+                status.textContent = "Gekopieerd. Sla het geheim veilig op en wis daarna je klembord.";
+            } catch {
+                status.textContent = "Kopiëren is niet gelukt. Selecteer het geheim en kopieer het handmatig.";
+                secret.focus();
+                secret.select();
+            }
+        });
+    }
     history.replaceState(null, "", exit.href);
     window.addEventListener("pagehide", function () {
         secret.value = "";

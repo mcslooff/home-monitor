@@ -2,33 +2,38 @@
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{admin/fragments/layout :: head('MQTT-actie bevestigen')}"></head>
 <body hx-history="false">
-<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<header th:replace="~{admin/fragments/layout :: navigation('mqtt')}"></header>
 <main id="content" tabindex="-1">
   <section th:fragment="content">
-    <h1 th:text="${operation == 'delete' ? 'Account verwijderen' : 'Secret roteren'}"></h1>
+    <nav th:replace="~{admin/mqtt/fragments :: breadcrumbs('Actie bevestigen')}"></nav>
+    <div class="page-heading"><h1 th:text="${operation == 'delete' ? 'Account permanent verwijderen' : 'Verbindingsgeheim vervangen'}"></h1></div>
     <section th:replace="~{admin/mqtt/fragments :: metadata(${identity})}"></section>
     <aside th:replace="~{admin/mqtt/fragments :: interruption}"></aside>
-    <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
+    <section class="panel">
+    <h2>Wat verandert er?</h2>
     <div th:if="${operation == 'delete'}">
-      <p>Account, secret en eigen grants worden verwijderd. Gebruikersnaam en DEVICE-ID blijven permanent gereserveerd;
-        geen restore of hergebruik. Meetgeschiedenis blijft behouden.</p>
-      <p>Bij DEVICE-delete verdwijnen ook grants op dit topic bij SERVICE-accounts; hun generatie/client-ID's wijzigen.
-        Controleer na afloop het overzicht en werk externe clients handmatig bij. Huidige getroffen SERVICES:</p>
+      <p>Het account, verbindingsgeheim en de eigen rechten worden verwijderd. Gebruikersnaam en apparaat-ID blijven permanent gereserveerd.
+        Herstellen of hergebruik is niet mogelijk. Meetgeschiedenis blijft behouden.</p>
+      <p>Bij het verwijderen van een apparaataccount verdwijnen ook de rechten op dit topic bij serviceaccounts.
+        Hun verbindingsversie en client-ID's wijzigen. Controleer na afloop hun verbindingsgegevens en werk externe clients handmatig bij.
+        Momenteel getroffen serviceaccounts:</p>
       <ul><li th:each="service : ${affectedServices}" th:text="${service.username}"></li></ul>
-      <p>De backend beoordeelt opnieuw de actuele toestand; gelijktijdig gewijzigde SERVICE-grants kunnen de impact wijzigen.</p>
+      <p>De backend beoordeelt opnieuw de actuele toestand; gelijktijdige rechtenwijzigingen kunnen de impact veranderen.</p>
     </div>
-    <p th:unless="${operation == 'delete'}">De oude secret vervalt. Status en grants blijven gelijk; ook een disabled
-      account blijft disabled. De nieuwe secret wordt slechts eenmaal getoond. Werk externe credentials/client-ID's
-      handmatig bij. Een verloren response kan een bewuste nieuwe rotatie vereisen.</p>
-    <form method="post" th:action="@{/admin/ui/mqtt-identities/{id}/{operation}(id=${identity.id},operation=${operation})}"
+    <p th:unless="${operation == 'delete'}">Het oude verbindingsgeheim vervalt. Status en rechten blijven gelijk; een uitgeschakeld account blijft uitgeschakeld.
+      Het nieuwe geheim wordt slechts eenmaal getoond. Werk het geheim en de client-ID's handmatig bij in de externe configuratie.
+      Bij verlies van het resultaat kan opnieuw vervangen nodig zijn.</p>
+    </section>
+    <form class="form-stack panel" method="post" th:action="@{/admin/ui/mqtt-identities/{id}/{operation}(id=${identity.id},operation=${operation})}"
           data-once="true">
       <input type="hidden" name="nonce" th:value="${nonce}">
-      <p th:if="${operation == 'delete'}"><label>Typ de exacte accountnaam opnieuw
-        <input name="username" required autocomplete="off" maxlength="64"></label></p>
-      <p><label><input type="checkbox" name="confirmed" value="true" required> Ik bevestig het doel en alle getoonde gevolgen.</label></p>
-      <button type="submit" th:text="${operation == 'delete' ? 'Permanent verwijderen' : 'Roteren en nieuwe secret eenmalig tonen'}"></button>
+      <div th:if="${operation == 'delete'}"><label for="confirm-username">Typ de exacte accountnaam opnieuw</label>
+        <input id="confirm-username" name="username" required autocomplete="off" maxlength="64"></div>
+      <label class="check"><input type="checkbox" name="confirmed" value="true" required>Ik bevestig de actie voor dit account en alle getoonde gevolgen.</label>
+      <button th:class="${operation == 'delete' ? 'danger' : 'primary'}" type="submit" th:text="${operation == 'delete' ? 'Permanent verwijderen' : 'Vervangen en nieuw geheim tonen'}"></button>
     </form>
     <p><a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}">Annuleren</a></p>
+    <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
   </section>
 </main>
 </body>

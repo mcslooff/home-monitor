@@ -1,32 +1,53 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{admin/fragments/layout :: head('MQTT-identiteiten')}"></head>
+<head th:replace="~{admin/fragments/layout :: head('MQTT-accounts')}"></head>
 <body hx-history="false">
-<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<header th:replace="~{admin/fragments/layout :: navigation('mqtt')}"></header>
 <main id="content" tabindex="-1">
   <section th:fragment="content">
-    <h1>MQTT-identiteiten</h1>
-    <p><a th:href="@{/admin/ui/mqtt-identities/new-device}">DEVICE toevoegen</a> ·
-      <a th:href="@{/admin/ui/mqtt-identities/new-service}">SERVICE toevoegen</a></p>
-    <p>Na een wijziging: controleer hieronder de actuele generatie en client-ID's van alle getroffen SERVICE-accounts.
-      Een overzicht bewijst alleen databasegegevens, niet brokerbeschikbaarheid. Secrets zijn niet opnieuw opvraagbaar.</p>
+    <div class="page-heading">
+      <div><h1>MQTT-accounts</h1><p>Beheer de toegang van apparaten en backendservices.</p></div>
+      <div class="actions">
+        <a class="button primary" th:href="@{/admin/ui/mqtt-identities/new-device}">Apparaataccount toevoegen</a>
+        <a class="button" th:href="@{/admin/ui/mqtt-identities/new-service}">Serviceaccount toevoegen</a>
+      </div>
+    </div>
+    <p class="notice success" role="status" th:if="${notice}" th:text="${notice}"></p>
+    <section class="panel" aria-label="Accounts zoeken en filteren">
+      <form class="filters" method="get" th:action="@{/admin/ui/mqtt-identities}">
+        <div><label for="q">Zoeken op naam of apparaat-ID</label><input id="q" name="q" type="search" maxlength="64" th:value="${q}"></div>
+        <div><label for="kind">Accounttype</label><select id="kind" name="kind">
+          <option value="">Alle typen</option>
+          <option value="DEVICE" th:selected="${kind == 'DEVICE'}">Apparaat</option>
+          <option value="SERVICE" th:selected="${kind == 'SERVICE'}">Service</option>
+        </select></div>
+        <div><label for="status">Accountstatus</label><select id="status" name="status">
+          <option value="">Alle statussen</option>
+          <option value="enabled" th:selected="${status == 'enabled'}">Ingeschakeld</option>
+          <option value="disabled" th:selected="${status == 'disabled'}">Uitgeschakeld</option>
+        </select></div>
+        <button type="submit">Toepassen</button>
+      </form>
+      <p class="help"><a th:href="@{/admin/ui/mqtt-identities}">Filters wissen</a></p>
+    </section>
+    <section class="panel">
+      <p th:if="${#lists.isEmpty(identities)}">Geen accounts gevonden. Wis de filters of voeg een nieuw account toe.</p>
+      <div class="table-wrap" th:unless="${#lists.isEmpty(identities)}">
+        <table>
+          <caption th:text="'Accounts (' + ${#lists.size(identities)} + ')'">Accounts</caption>
+          <thead><tr><th scope="col">Naam</th><th scope="col">Accounttype</th><th scope="col">Apparaat-ID</th><th scope="col">Accountstatus</th></tr></thead>
+          <tbody><tr th:each="identity : ${identities}">
+            <td><a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}" th:text="${identity.username}"></a></td>
+            <td th:text="${identity.kind.name() == 'DEVICE' ? 'Apparaat' : 'Service'}"></td>
+            <td><code th:text="${identity.deviceId ?: 'Niet van toepassing'}"></code></td>
+            <td><span class="badge" th:classappend="${identity.enabled ? 'enabled' : ''}" th:text="${identity.enabled ? 'Ingeschakeld' : 'Uitgeschakeld'}"></span></td>
+          </tr></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="muted">De accountstatus geeft aan of toegang is toegestaan, niet of een apparaat verbonden is.
+      Het overzicht toont databasegegevens en bewijst geen brokerbeschikbaarheid.</p>
     <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
-    <p th:if="${#lists.isEmpty(identities)}">Geen MQTT-identiteiten.</p>
-    <table th:unless="${#lists.isEmpty(identities)}">
-      <caption>Accounts en huidige overdrachtsgegevens</caption>
-      <thead><tr><th>Naam</th><th>Type / device-ID</th><th>Status</th><th>Generatie / client-ID's</th></tr></thead>
-      <tbody>
-      <tr th:each="identity : ${identities}">
-        <td><a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}"
-               th:attr="hx-get=@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}"
-               hx-target="#content" hx-swap="innerHTML" th:text="${identity.username}"></a></td>
-        <td><span th:text="${identity.kind}"></span> <code th:text="${identity.deviceId}"></code></td>
-        <td th:text="${identity.enabled ? 'Enabled' : 'Disabled'}"></td>
-        <td><span th:text="${identity.credentialGeneration}"></span>
-          <ul><li th:each="clientId : ${identity.clientIds}"><code th:text="${clientId}"></code></li></ul></td>
-      </tr>
-      </tbody>
-    </table>
   </section>
 </main>
 </body>

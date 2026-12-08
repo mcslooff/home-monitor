@@ -1,33 +1,43 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
 <body>
-<aside th:fragment="boundaries">
-  <p>MQTT is best-effort op een privé, vertrouwd netwerk; geen volledige topicisolatie of verliesvrije levering.</p>
-  <p>Grantbeheer verandert Camel's topiclijst, producer-activering en externe credentialbestanden niet.
-    Werk SERVICE-client-ID's en, bij rotatie, secrets handmatig bij.</p>
+<details class="panel" th:fragment="boundaries">
+  <summary>Technische uitleg en netwerkbeperkingen</summary>
+  <p>MQTT werkt best-effort op een privé, vertrouwd netwerk. Er is geen volledige topicisolatie of garantie op verliesvrije levering.</p>
+  <p>Rechten wijzigen past de topiclijst van Camel, de producer-activering en externe configuratiebestanden niet aan.
+    Werk client-ID's van serviceaccounts en, bij vervanging, verbindingsgeheimen handmatig bij.</p>
+</details>
+<aside class="notice" th:fragment="interruption" role="note">
+  <strong>Alle MQTT-verbindingen worden tijdelijk onderbroken</strong>
+  <p>Een verbindingsgeheim vervangen, een account uitschakelen of verwijderen en een recht intrekken stoppen de broker.
+    Alle clients moeten opnieuw verbinden; nog niet opgeslagen metingen kunnen verloren gaan.</p>
+  <p>De verbindingsversie en client-ID's kunnen wijzigen. Werk getroffen clients handmatig bij.
+    Een fout betekent niet dat de wijziging is teruggedraaid.</p>
 </aside>
-<aside th:fragment="interruption" role="note">
-  <strong>Brokerbrede onderbreking:</strong> rotatie, disable, revoke en delete stoppen de broker.
-  Alle clients moeten opnieuw verbinden; nog niet gecommitte metingen kunnen verloren gaan.
-  De generatie en aanbevolen client-ID's kunnen wijzigen. Een fout betekent niet dat de wijziging is teruggedraaid.
-</aside>
-<section th:fragment="metadata(identity)">
+<nav class="breadcrumbs" aria-label="Kruimelpad" th:fragment="breadcrumbs(label)">
+  <ol>
+    <li><a th:href="@{/admin/ui}">Beheer</a></li>
+    <li><a th:href="@{/admin/ui/mqtt-identities}">MQTT-accounts</a></li>
+    <li aria-current="page" th:text="${label}"></li>
+  </ol>
+</nav>
+<section class="panel" id="account" th:fragment="metadata(identity)">
+  <h2>Accountgegevens</h2>
   <dl>
     <dt>Gebruikersnaam</dt><dd th:text="${identity.username}"></dd>
-    <dt>Type</dt><dd th:text="${identity.kind}"></dd>
-    <dt>Stabiele device-ID</dt><dd th:text="${identity.deviceId ?: 'Niet van toepassing'}"></dd>
-    <dt>Status</dt><dd th:text="${identity.enabled ? 'Enabled' : 'Disabled'}"></dd>
-    <dt>Credentialgeneratie</dt><dd th:text="${identity.credentialGeneration}"></dd>
+    <dt>Accounttype</dt><dd th:text="${identity.kind.name() == 'DEVICE' ? 'Apparaat (DEVICE)' : 'Service (SERVICE)'}"></dd>
+    <dt>Apparaat-ID</dt><dd><code th:text="${identity.deviceId ?: 'Niet van toepassing'}"></code></dd>
+    <dt>Accountstatus</dt><dd><span class="badge" th:classappend="${identity.enabled ? 'enabled' : ''}" th:text="${identity.enabled ? 'Ingeschakeld' : 'Uitgeschakeld'}"></span></dd>
   </dl>
-  <h2>Aanbevolen client-ID's</h2>
-  <ul><li th:each="clientId : ${identity.clientIds}"><code th:text="${clientId}"></code></li></ul>
-  <h2>Exacte grants</h2>
-  <p th:if="${#lists.isEmpty(identity.grants)}">Geen grants.</p>
-  <ul>
-    <li th:each="grant : ${identity.grants}">
-      <strong th:text="${grant.permission}"></strong> <code th:text="${grant.topic}"></code>
-    </li>
-  </ul>
+  <p class="help">Een ingeschakeld account is niet noodzakelijk verbonden. Gebruikersnaam en apparaat-ID zijn niet wijzigbaar.</p>
+</section>
+<section class="panel" id="connection" th:fragment="connection(identity)">
+  <h2>Verbindingsgegevens</h2>
+  <p>Gebruik deze client-ID's in de externe configuratie. Bestaande verbindingsgeheimen kunnen niet worden teruggelezen.</p>
+  <dl>
+    <dt>Verbindingsversie</dt><dd th:text="${identity.credentialGeneration}"></dd>
+    <dt>Aanbevolen client-ID's</dt><dd><ul><li th:each="clientId : ${identity.clientIds}"><code th:text="${clientId}"></code></li></ul></dd>
+  </dl>
 </section>
 </body>
 </html>

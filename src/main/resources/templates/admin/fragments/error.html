@@ -1,6 +1,7 @@
 <section lang="nl" xmlns:th="http://www.thymeleaf.org" th:fragment="content" role="alert"
          aria-labelledby="error-title">
-  <h1 id="error-title" th:text="'Verzoek niet uitgevoerd (' + ${status} + ')'">Verzoek niet uitgevoerd</h1>
+  <h1 id="error-title" th:text="${status == 503 ? 'Uitkomst controleren' : (status == 400 ? 'Controleer je invoer' : 'Actie niet beschikbaar')}">Actie niet beschikbaar</h1>
+  <p class="muted" th:text="'HTTP-status ' + ${status}"></p>
   <p th:text="${message}">Het verzoek kon niet worden uitgevoerd.</p>
-  <a th:href="${uiPath}">Terug naar beheer</a>
+  <a class="button" th:href="${uiPath}">Terug naar beheer</a>
 </section>

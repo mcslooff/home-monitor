@@ -7,8 +7,10 @@ beveiliging vallen. Er zijn geen nieuwe migraties of Moquette-wijzigingen.
 
 ## Bedieningsflows
 
-- Overzicht en detail tonen type, stabiele device-ID, status, generatie,
-  aanbevolen client-ID's en exacte grants. Geen bestaande secrets of hashes.
+- Het doorzoekbare overzicht toont naam, type, stabiele apparaat-ID en accountstatus.
+  Filters op type/status zijn combineerbaar en werken zonder JavaScript.
+  Detail toont daarnaast de verbindingsversie, aanbevolen client-ID's en exacte
+  toegangsrechten. Geen bestaande secrets of hashes.
   Een overzicht bewijst alleen DB-toestand, niet brokerbeschikbaarheid.
 - DEVICE/SERVICE toevoegen: invoer → preview van actuele provisioningdefaults →
   expliciete bevestiging → gewone POST met eenmalige secretresponse.
@@ -23,7 +25,8 @@ beveiliging vallen. Er zijn geen nieuwe migraties of Moquette-wijzigingen.
 - Delete vereist de exacte actuele accountnaam en expliciete bevestiging.
   Namen/device-ID's blijven gereserveerd; meetgeschiedenis blijft behouden.
   Bij DEVICE-delete toont de bevestiging de huidig getroffen SERVICE-accounts.
-  Na succes toont het overzicht de actuele client-ID's/generaties van SERVICES.
+  Controleer na succes via de detailpagina's van de getroffen serviceaccounts
+  hun actuele client-ID's en verbindingsversies; deze staan niet in de overzichtstabel.
 
 Previews zijn momentopnames, geen transactiebrede reservering van defaults.
 Gelijktijdige provisioning/grantmutaties kunnen de impact wijzigen. Backend-
@@ -54,6 +57,35 @@ uitvoering bij resubmit blokkeren; annuleer een browservoorstel tot opnieuw
 verzenden en gebruik de detail-link. Browserinterne geheugencaches, screenshots,
 clipboard en externe credentialopslag zijn geen servergarantie.
 
+De knop **Kopieer geheim** gebruikt uitsluitend na een bewuste klik de browser-
+Clipboard API. De knop verschijnt alleen met JavaScript in een secure context
+met Clipboard API (zoals HTTPS of loopback); anders blijft handmatig selecteren
+en kopiëren mogelijk. Bij een geweigerde kopieeractie verschijnt uitleg. Het
+klembord valt buiten DOM-/history-opruiming; wis het na veilige opslag zelf.
+
+## Indeling en gebruiksgemak
+
+- Vaste navigatie naar het beheeroverzicht en MQTT-accounts, de ingelogde naam,
+  het label Beheerder en POST-afmelden. Gewone GET-navigatie houdt de browser-URL,
+  paginatitel en terugknop in lijn met de zichtbare pagina; mutaties behouden HTMX.
+- Nederlandse labels met technische protocoltermen waar nodig. Accountstatus
+  is nadrukkelijk geen verbindingsstatus of broker-healthcheck.
+- Accountdetails zijn verdeeld in accountgegevens, verbindingsgegevens,
+  toegangsrechten en beheeracties. Verwijderen staat in een afzonderlijke
+  gevarenzone. Algemene technische uitleg is uitklapbaar; gevolgen van een
+  onderbrekende actie blijven zichtbaar vóór bevestigen.
+- Aanmaken verloopt via gegevens invullen, controleren en eenmalige uitgifte.
+  Ongeldige naam-/ID-invoer blijft bij de velden staan, met veldspecifieke
+  foutmeldingen; deze voorbereidende validatie maakt geen account of nonce aan.
+  Een fout tijdens de daadwerkelijke uitvoering blijft een veilige foutpagina:
+  een onzekere mutatie wordt nooit automatisch opnieuw aangeboden.
+- Succesvolle status-/rechtenwijzigingen en verwijderen sturen door naar een
+  actuele GET met een vaste resultaatmelding. Het resultaat is geen
+  beschikbaarheidsmeting; externe clientconfiguratie blijft handwerk.
+- Responsieve lichte vormgeving, toetsenbordfocus, skip-link, gelabelde velden
+  en tekst bij statuskleuren. Brede tabellen scrollen binnen hun eigen vlak.
+  Gebruikersbeheer en het meetdashboard blijven afzonderlijk vervolgwerk.
+
 ## Onderbreking en fouten
 
 Rotatie/disable/revoke/delete waarschuwen vóór bevestiging voor brokerbrede
@@ -72,7 +104,30 @@ verloren is. De UI bewaart geen plaintext om een verloren response te herhalen.
 Private trusted-network-scope en geaccepteerde Moquette-beperkingen blijven
 ongewijzigd: geen volledige topicisolatie of verliesvrije levering.
 
-## Verificatie (8 december 2026)
+## Verificatie gebruiksverbeteringen (8 december 2026)
+
+- Volledige `mvn -B verify` via de bestaande rootless-Podman-socket:
+  **124 tests geslaagd** (69 unit/architectuur + 55 integratie), nul
+  failures/errors/skips en nul Checkstyle-overtredingen.
+- Gerichte eindverificatie van de laatste resources:
+  `mvn -B -Dtest=MqttUiControllerTest -Dit.test=HttpUserSecurityIT verify`,
+  **16 tests geslaagd** (4 unit + 12 integratie), zonder fouten of skips.
+- Regressies voor gecombineerd zoeken/filteren, veldfouten met behoud van
+  niet-geheime invoer, navigatie, actuele accountnaam en resultaatmeldingen.
+  De bestaande CSRF-, sessie-, nonce-, uitgifte- en lifecyclecontroles blijven actief.
+- Headless Chromium tegen een aparte disposable MariaDB en loopback-app:
+  login/logout, apparaat- en serviceaccount aanmaken, bewuste klembordactie,
+  geen geheim op latere GET, HTMX-statuswijziging, filters en formulieren zonder
+  JavaScript geslaagd. Geen JavaScript-pageerrors.
+- Screenshots van overzicht, accountdetails en beheeroverzicht visueel bekeken.
+  Op 390 pixels breed geen pagina-overflow op start, lijst, aanmaakformulier of
+  accountdetail. Dit is geen volledige toegankelijkheidsaudit of bewijs voor
+  andere browsers; de lokale browsersmoke is nog geen permanente CI-suite.
+
+Logs en screenshots staan buiten Git onder `/tmp/opencode/admin-ui-usability-*`.
+De browsersmoke heeft geen live accounts, brokerconfiguratie of meetgegevens gewijzigd.
+
+## Verificatie oorspronkelijke MQTT-interface / #45 (8 december 2026)
 
 - Volledige `mvn -B clean verify` met de gedocumenteerde rootless-Podman-
   configuratie: **121 tests geslaagd** (67 unit/architectuur + 54 integratie),
@@ -148,3 +203,46 @@ De UI is bereikbaar via `http://192.168.1.92:8180/admin/ui/mqtt-identities`.
 Gebruik bij voorkeur aparte testaccounts: rotatie/disable/revoke/delete
 onderbreken alle MQTT-clients en verwijderde namen/device-ID's blijven
 permanent gereserveerd.
+
+## Goedgekeurde lokale uitrol gebruiksverbeteringen (8 december 2026)
+
+Op expliciet verzoek van de eigenaar draait `home-monitor-dev` nu
+`localhost/home-monitor:usability-63dd76944905`, gebouwd vanuit lokale branche
+`feat/admin-ui-usability`. Dit is een worktree-build, geen gepubliceerd commit
+of release. De beschermde bronmanifest-/JAR-checksums identificeren het artifact.
+Alle verpakte resources komen overeen met de actuele bron; de container-JAR is
+gelijk aan de JAR uit de gerichte eindverificatie en de laatste disposable
+Chromium-smoke.
+
+- Bestaande hostnetwerkconfiguratie en LAN-binding **192.168.1.92:8180** behouden,
+  evenals keep-id/UID/GID, read-only secretmount en volledige runtimeconfiguratie.
+  MQTT 1883, producer uit en consumer op `sensors/living-room/measur` onveranderd.
+  Geen secrets, gebruikers, accountrechten of firewallregels gewijzigd.
+- Geen migratie: alle migratiebestanden en `application.yml` zijn bytegelijk
+  aan die in het vorige runtimeartifact; de database blijft op V8.
+- Graceful stop met bevestigde `drained=true pending=0`. Een actuele volledige
+  databaseback-up is vóór vervanging versleuteld en naar een afzonderlijke
+  MariaDB met `--network=none` hersteld. Alle meetgegevens, identiteiten,
+  reserveringen, locks en migratiehistorie kwamen overeen met de gestopte bron.
+- Alle **319** bestaande meetrijen bleven exact behouden, inclusief waarden en
+  tijdstippen. Identiteiten, rollen, rechten, generaties, reserveringen, locks
+  en migratiehistorie onveranderd. Normale `living-room`-ingestie leverde na
+  herstart **8 nieuwe rijen** op, totaal **327** tijdens verificatie.
+- Beide ADMIN-lijst-API's geven 200. Chromium tegen het bestaande LAN-adres:
+  login/logout, navigatie, filters, accountdetail, mobiele layout en read-only
+  aanmaak-/vervang-/verwijderformulieren geslaagd. Alle mutaties behalve
+  login/logout waren in deze live rooktest geblokkeerd. Geen screenshots,
+  traces of credentialwaarden vastgelegd; geen credentials in de gecontroleerde
+  applicatielogs gevonden. LAN-login gaf ook na afronding HTTP 200.
+- Vorige container bewaard als
+  `home-monitor-dev-before-usability-20261208T180025Z`; vorige image blijft aanwezig.
+  Geen live restore, downgrade of extra post-cutover herstart uitgevoerd.
+  Externe LAN-clients, andere browsers, TLS en off-host back-upbewaring zijn niet
+  geverifieerd; de lokale back-up bevat geen latere metingen.
+
+Beschermd deploymentrecord buiten Git:
+`~/.local/state/home-monitor/backups/deployment-usability-20261208T180025Z.json`.
+Logs staan onder `/tmp/opencode/admin-ui-usability-*`.
+De beheeromgeving blijft bereikbaar via **http://192.168.1.92:8180/admin/ui**.
+De herstart heeft bestaande browsersessies beëindigd; meld opnieuw aan met het
+bestaande beheerdersaccount.

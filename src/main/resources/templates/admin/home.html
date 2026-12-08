@@ -1,19 +1,26 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{admin/fragments/layout :: head('Beheer')}"></head>
+<head th:replace="~{admin/fragments/layout :: head('Beheeroverzicht')}"></head>
 <body hx-history="false">
-<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<header th:replace="~{admin/fragments/layout :: navigation('home')}"></header>
 <main id="content" tabindex="-1">
   <section th:fragment="content" aria-labelledby="page-title">
-    <h1 id="page-title">Beheer</h1>
-    <p>Je bent aangemeld als beheerder.</p>
-    <h2>Gebruikers en HTTP-clients</h2>
-    <p>De beheerschermen volgen in ticket #46. Er zijn hier nog geen accountmutaties beschikbaar.</p>
-    <h2>MQTT-identiteiten en rechten</h2>
-    <p><a th:href="@{/admin/ui/mqtt-identities}" th:attr="hx-get=@{/admin/ui/mqtt-identities}"
-          hx-target="#content" hx-swap="innerHTML">MQTT-clients, credentials en exacte grants beheren</a></p>
-    <p>MQTT blijft best-effort op het vertrouwde netwerk.</p>
-    <p>Het meetdashboard wordt afzonderlijk ontwikkeld.</p>
+    <div class="page-heading">
+      <div><h1 id="page-title">Beheeroverzicht</h1><p>Beheer de toegang tot Home Monitor en je sensoren.</p></div>
+    </div>
+    <div class="grid">
+      <section class="panel">
+        <h2>MQTT-accounts</h2>
+        <p>Maak accounts voor apparaten en backendservices aan. Bekijk hun verbindingsgegevens en beheer toegangsrechten.</p>
+        <a class="button primary" th:href="@{/admin/ui/mqtt-identities}">MQTT-accounts beheren</a>
+      </section>
+      <section class="panel">
+        <h2>Gebruikers en HTTP-clients</h2>
+        <span class="badge">Nog niet beschikbaar in de webinterface</span>
+        <p>De schermen voor gebruikers, rollen en HTTP-toegang worden afzonderlijk toegevoegd. Deze taken zijn nu alleen via de beheer-API beschikbaar.</p>
+      </section>
+    </div>
+    <p class="muted">Dit is de beheeromgeving. Het meetdashboard en historische grafieken worden afzonderlijk ontwikkeld.</p>
   </section>
 </main>
 </body>
