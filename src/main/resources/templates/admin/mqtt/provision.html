@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('Provisioning bevestigen')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <h1>Provisioning bevestigen</h1>
+  <p><strong th:text="${username}"></strong> — <span th:text="${operation == 'devices' ? 'DEVICE' : 'SERVICE'}"></span>
+    <code th:text="${deviceId}"></code></p>
+  <h2>Nieuwe exacte grants</h2>
+  <ul><li th:each="grant : ${previewGrants}"><strong th:text="${grant.permission}"></strong> <code th:text="${grant.topic}"></code></li></ul>
+  <p th:if="${#lists.isEmpty(previewGrants)}">Op dit moment geen grants.</p>
+  <div th:if="${operation == 'devices'}">
+    <p>De eigen PUBLISH wordt toegekend. Bestaande SERVICE-accounts krijgen SUBSCRIBE op uitsluitend dit nieuwe topic,
+      ook als ze disabled zijn. Huidige SERVICE-accounts:</p>
+    <ul><li th:each="service : ${services}" th:text="${service.username}"></li></ul>
+  </div>
+  <p th:if="${operation == 'services'}">Deze nieuwe SERVICE krijgt SUBSCRIBE op alle bestaande DEVICE-meettopics en
+    alleen de hierboven getoonde geconfigureerde producer-PUBLISH, indien actief. Latere nieuwe DEVICE-topics worden
+    eveneens toegevoegd. Dit is geen opt-out voor toekomstige topics.</p>
+  <p>Dit is een momentopname; gelijktijdige provisioning kan de actuele defaults veranderen.
+    De backend controleert de actuele toestand bij uitvoeren. Eerder ingetrokken grants worden niet hersteld.</p>
+  <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
+  <p>De server genereert de secret. Die verschijnt uitsluitend in het eenmalige resultaat; sla hem veilig extern op.
+    Bij een verloren resultaat: controleer het overzicht en kies bewust een nieuwe rotatie. Niet automatisch opnieuw verzenden.</p>
+  <form method="post" th:action="@{/admin/ui/mqtt-identities/{operation}(operation=${operation})}" data-once="true">
+    <input type="hidden" name="username" th:value="${username}">
+    <input th:if="${operation == 'devices'}" type="hidden" name="deviceId" th:value="${deviceId}">
+    <input type="hidden" name="nonce" th:value="${nonce}">
+    <p><label><input type="checkbox" name="confirmed" value="true" required> Ik bevestig deze provisioning en eenmalige uitgifte.</label></p>
+    <button type="submit">Account aanmaken en secret eenmalig tonen</button>
+  </form>
+  <p><a th:href="@{/admin/ui/mqtt-identities}">Annuleren</a></p>
+</main>
+</body>
+</html>

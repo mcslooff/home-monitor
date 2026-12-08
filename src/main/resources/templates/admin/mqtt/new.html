@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('MQTT-identiteit toevoegen')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content">
+    <h1 th:text="${device ? 'DEVICE toevoegen' : 'SERVICE toevoegen'}"></h1>
+    <p>De volgende stap toont de exacte provisioningdefaults vóór uitgifte. Namen en device-ID's zijn
+      hoofdlettergevoelig, onveranderbaar en na verwijdering permanent gereserveerd.</p>
+    <form method="post" th:action="${device} ? @{/admin/ui/mqtt-identities/prepare-device} : @{/admin/ui/mqtt-identities/prepare-service}">
+      <p><label>Gebruikersnaam <input name="username" required maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" autocomplete="off"></label></p>
+      <p th:if="${device}"><label>Stabiele device-ID <input name="deviceId" required maxlength="64" pattern="[A-Za-z0-9_\-]{1,64}" autocomplete="off"></label></p>
+      <button type="submit">Bekijk en bevestig provisioning</button>
+    </form>
+    <p><a th:href="@{/admin/ui/mqtt-identities}">Annuleren</a></p>
+  </section>
+</main>
+</body>
+</html>

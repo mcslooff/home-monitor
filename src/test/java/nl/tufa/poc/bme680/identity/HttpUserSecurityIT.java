@@ -51,6 +51,8 @@ import nl.tufa.poc.bme680.DatabaseFixture;
 import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
 import nl.tufa.poc.bme680.identity.application.UserManagementException;
+import nl.tufa.poc.bme680.identity.application.IssuedMqttCredential;
+import nl.tufa.poc.bme680.identity.application.MqttAdministrationService;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
 import nl.tufa.poc.bme680.identity.domain.model.MqttIdentity;
 import nl.tufa.poc.bme680.identity.domain.model.MqttIdentity.Kind;
@@ -87,6 +89,9 @@ class HttpUserSecurityIT {
 				// Only remove this suite's own rows, even with an external test database.
 				context.getBean(nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementConstraintProbeRepository.class)
 						.deleteOwnedMeasurements(prefix + "%");
+				var probes = context.getBean(nl.tufa.poc.bme680.identity.infrastructure.persistence.IdentityConstraintProbeRepository.class);
+				probes.deleteGrants(prefix + "%");
+				probes.deleteMqttReservations(prefix + "%");
 				var mqtt = context.getBean(SpringDataMqttIdentityRepository.class);
 				mqtt.findAll().stream().filter(identity -> identity.getUsername().startsWith(prefix))
 						.forEach(identity -> mqtt.deleteById(identity.getId()));
@@ -192,6 +197,108 @@ class HttpUserSecurityIT {
 		assertFalse(output.getAll().contains("test-replacement-secret"));
 		assertFalse(output.getAll().contains(stored.passwordHash().encoded()));
 		assertFalse(output.getAll().contains(adminPassword));
+	}
+
+	@Test
+	void testMqttBrowserProvisioningRotationStatusGrantsDeletionAndOneTimeSecrets() throws Exception {
+		String root = "/admin/ui/mqtt-identities";
+		String name = prefix + "uidevice";
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		mvc.perform(get(root).session(session)).andExpect(status().isOk())
+				.andExpect(content().string(containsString("DEVICE toevoegen")));
+		mvc.perform(get(root + "/new-device").session(session)).andExpect(status().isOk());
+		mvc.perform(get(root + "/new-service").session(session)).andExpect(status().isOk());
+		var preview = mvc.perform(post(root + "/prepare-device").session(session).with(csrf())
+				.param("username", name).param("deviceId", name))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("sensors/" + name + "/measur")))
+				.andReturn().getModelAndView().getModel();
+		String nonce = (String) preview.get("nonce");
+		var issuance = mvc.perform(post(root + "/devices").session(session).with(csrf())
+				.param("username", name).param("deviceId", name).param("nonce", nonce).param("confirmed", "true"))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+				.andExpect(content().string(containsString("hx-disable")))
+				.andReturn();
+		var issued = (IssuedMqttCredential) issuance.getModelAndView().getModel().get("issued");
+		long id = issued.identity().id();
+		assertTrue(issuance.getResponse().getContentAsString().contains(issued.secret()));
+		assertFalse(issuance.getResponse().containsHeader("Location"));
+		mvc.perform(post(root + "/devices").session(session).with(csrf()).param("username", name)
+				.param("deviceId", name).param("nonce", nonce).param("confirmed", "true"))
+				.andExpect(status().isConflict()).andExpect(content().string(not(containsString(issued.secret()))));
+		mvc.perform(get(root + "/" + id).session(session)).andExpect(status().isOk())
+				.andExpect(content().string(not(containsString(issued.secret()))));
+		mvc.perform(get(root).session(session).header("HX-Request", "true")).andExpect(status().isOk())
+				.andExpect(content().string(not(containsString("<html"))))
+				.andExpect(content().string(not(containsString(issued.secret()))));
+		var rotate = mvc.perform(get(root + "/" + id + "/rotate").session(session))
+				.andExpect(status().isOk()).andReturn().getModelAndView().getModel();
+		String rotationNonce = (String) rotate.get("nonce");
+		var rotatedResult = mvc.perform(post(root + "/" + id + "/credentials").session(session).with(csrf())
+				.param("nonce", rotationNonce).param("confirmed", "true"))
+				.andExpect(status().isOk()).andReturn();
+		var rotated = (IssuedMqttCredential) rotatedResult.getModelAndView().getModel().get("issued");
+		assertNotEquals(issued.secret(), rotated.secret());
+		assertEquals(issued.identity().credentialGeneration() + 1, rotated.identity().credentialGeneration());
+		mvc.perform(post(root + "/" + id + "/credentials").session(session).with(csrf())
+				.param("nonce", rotationNonce).param("confirmed", "true")).andExpect(status().isConflict());
+		var detail = mvc.perform(get(root + "/" + id).session(session).header("HX-Request", "true"))
+				.andExpect(status().isOk()).andReturn().getModelAndView().getModel();
+		mvc.perform(post(root + "/" + id + "/enabled").session(session).with(csrf())
+				.param("nonce", (String) detail.get("statusNonce")).param("enabled", "false").param("confirmed", "true"))
+				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root + "/" + id));
+		var mqtt = context.getBean(MqttAdministrationService.class);
+		assertFalse(mqtt.get(id).enabled());
+		detail = mvc.perform(get(root + "/" + id).session(session)).andReturn().getModelAndView().getModel();
+		mvc.perform(post(root + "/" + id + "/enabled").session(session).with(csrf()).header("HX-Request", "true")
+				.param("nonce", (String) detail.get("statusNonce")).param("enabled", "true").param("confirmed", "true"))
+				.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", root + "/" + id));
+		detail = mvc.perform(get(root + "/" + id).session(session)).andReturn().getModelAndView().getModel();
+		mvc.perform(post(root + "/" + id + "/grants/revoke").session(session).with(csrf())
+				.param("nonce", (String) detail.get("revokeNonce")).param("grant", name + ":PUBLISH").param("confirmed", "true"))
+				.andExpect(status().isSeeOther());
+		assertTrue(mqtt.get(id).grants().isEmpty());
+		detail = mvc.perform(get(root + "/" + id).session(session)).andReturn().getModelAndView().getModel();
+		mvc.perform(post(root + "/" + id + "/grants/add").session(session).with(csrf())
+				.param("nonce", (String) detail.get("grantNonce")).param("grant", name + ":PUBLISH").param("confirmed", "true"))
+				.andExpect(status().isSeeOther());
+		assertEquals(1, mqtt.get(id).grants().size());
+		var servicePreview = mvc.perform(post(root + "/prepare-service").session(session).with(csrf())
+				.param("username", prefix + "uiservice")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("SUBSCRIBE"))).andReturn().getModelAndView().getModel();
+		var serviceResult = mvc.perform(post(root + "/services").session(session).with(csrf())
+				.param("username", prefix + "uiservice").param("nonce", (String) servicePreview.get("nonce")).param("confirmed", "true"))
+				.andExpect(status().isOk()).andReturn();
+		var service = (IssuedMqttCredential) serviceResult.getModelAndView().getModel().get("issued");
+		var deletion = mvc.perform(get(root + "/" + id + "/delete").session(session))
+				.andExpect(status().isOk()).andExpect(content().string(containsString(service.identity().username())))
+				.andReturn().getModelAndView().getModel();
+		mvc.perform(post(root + "/" + id + "/delete").session(session).with(csrf()).param("username", name)
+				.param("nonce", (String) deletion.get("nonce")).param("confirmed", "true"))
+				.andExpect(status().isSeeOther()).andExpect(redirectedUrl(root));
+		mvc.perform(get(root + "/" + id).session(session)).andExpect(status().isNotFound());
+		assertEquals(service.identity().credentialGeneration() + 1, mqtt.get(service.identity().id()).credentialGeneration());
+		mvc.perform(get(root).session(session)).andExpect(content().string(not(containsString(service.secret()))))
+				.andExpect(content().string(containsString(mqtt.get(service.identity().id()).clientIds().getFirst())));
+		mqtt.delete(service.identity().id());
+	}
+
+	@Test
+	void testMqttBrowserFormsRequireCsrfConfirmationAndFreshNonce() throws Exception {
+		String root = "/admin/ui/mqtt-identities";
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		mvc.perform(post(root + "/prepare-device").session(session).param("username", prefix).param("deviceId", prefix))
+				.andExpect(status().isForbidden());
+		mvc.perform(get(root).with(httpBasic(admin, adminPassword))).andExpect(status().is3xxRedirection());
+		var preview = mvc.perform(post(root + "/prepare-device").session(session).with(csrf())
+				.param("username", prefix + "unconfirmed").param("deviceId", prefix + "unconfirmed"))
+				.andExpect(status().isOk()).andReturn().getModelAndView().getModel();
+		String nonce = (String) preview.get("nonce");
+		mvc.perform(post(root + "/devices").session(session).with(csrf()).param("username", prefix + "unconfirmed")
+				.param("deviceId", prefix + "unconfirmed").param("nonce", nonce)).andExpect(status().isBadRequest());
+		mvc.perform(post(root + "/devices").session(session).with(csrf()).param("username", prefix + "unconfirmed")
+				.param("deviceId", prefix + "unconfirmed").param("nonce", nonce).param("confirmed", "true"))
+				.andExpect(status().isConflict());
+		assertTrue(context.getBean(MqttIdentityRepository.class).findByUsername(prefix + "unconfirmed").isEmpty());
 	}
 
 	@Test

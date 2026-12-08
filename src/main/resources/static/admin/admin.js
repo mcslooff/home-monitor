@@ -21,3 +21,24 @@ document.addEventListener("htmx:afterSwap", function () {
 window.addEventListener("pageshow", function (event) {
     if (event.persisted) window.location.reload();
 });
+
+// Secret responses are ordinary POSTs, never HTMX/flash/session data.
+// Refresh becomes a read-only GET. Scrub before the document can enter bfcache.
+const secret = document.getElementById("issued-secret");
+const exit = document.getElementById("secret-exit");
+if (secret && exit) {
+    history.replaceState(null, "", exit.href);
+    window.addEventListener("pagehide", function () {
+        secret.value = "";
+        secret.removeAttribute("value");
+    });
+    window.addEventListener("pageshow", function (event) {
+        if (event.persisted) window.location.replace(exit.href);
+    });
+}
+
+document.addEventListener("submit", function (event) {
+    if (event.target.matches("form[data-once]")) {
+        event.target.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
+    }
+});

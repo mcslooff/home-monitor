@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('MQTT-identiteiten')}"></head>
+<body hx-history="false">
+<header th:replace="~{admin/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content">
+    <h1>MQTT-identiteiten</h1>
+    <p><a th:href="@{/admin/ui/mqtt-identities/new-device}">DEVICE toevoegen</a> ·
+      <a th:href="@{/admin/ui/mqtt-identities/new-service}">SERVICE toevoegen</a></p>
+    <p>Na een wijziging: controleer hieronder de actuele generatie en client-ID's van alle getroffen SERVICE-accounts.
+      Een overzicht bewijst alleen databasegegevens, niet brokerbeschikbaarheid. Secrets zijn niet opnieuw opvraagbaar.</p>
+    <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
+    <p th:if="${#lists.isEmpty(identities)}">Geen MQTT-identiteiten.</p>
+    <table th:unless="${#lists.isEmpty(identities)}">
+      <caption>Accounts en huidige overdrachtsgegevens</caption>
+      <thead><tr><th>Naam</th><th>Type / device-ID</th><th>Status</th><th>Generatie / client-ID's</th></tr></thead>
+      <tbody>
+      <tr th:each="identity : ${identities}">
+        <td><a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}"
+               th:attr="hx-get=@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}"
+               hx-target="#content" hx-swap="innerHTML" th:text="${identity.username}"></a></td>
+        <td><span th:text="${identity.kind}"></span> <code th:text="${identity.deviceId}"></code></td>
+        <td th:text="${identity.enabled ? 'Enabled' : 'Disabled'}"></td>
+        <td><span th:text="${identity.credentialGeneration}"></span>
+          <ul><li th:each="clientId : ${identity.clientIds}"><code th:text="${clientId}"></code></li></ul></td>
+      </tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

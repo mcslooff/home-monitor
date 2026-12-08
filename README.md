@@ -67,8 +67,14 @@ securityuitgangspunten vast.
 De basis uit #42 biedt `/admin/ui`: aanmelden met een bestaande actieve ADMIN,
 een server-rendered startpagina, HTMX-fragmenten en POST-afmelden. Thymeleaf en
 HTMX 2.0.8 worden lokaal uit de applicatie geleverd, zonder CDN/frontend-build.
-Gebruikers-/HTTP- en MQTT-beheerschermen volgen in #46 en #45; er zijn in deze
-basis nog geen account- of grantmutatieformulieren. Het meetdashboard volgt apart.
+Het [MQTT-beheerscherm uit #45](docs/mqtt-admin-ui.md) onder
+`/admin/ui/mqtt-identities` biedt DEVICE/SERVICE-provisioning, detail, enable/
+disable, rotatie, delete en exact grant/revoke. Secrets verschijnen uitsluitend
+in de eenmalige succesvolle POST-response, zonder opslag in sessie of history-
+snapshots; aparte formuliernonces blokkeren herhaalde uitvoering. Bevestigingen
+waarschuwen voor brokerbrede reconnect, mogelijk verlies en handmatige
+SERVICE-configuratie. Gebruikers-/HTTP-schermen volgen in #46; het meetdashboard
+volgt apart.
 
 Browserlogin gebruikt een in-memory sessie (30 minuten idle) met CSRF,
 sessiefixatiebescherming en een HttpOnly/SameSite=Lax-cookie onder `/admin/ui`.

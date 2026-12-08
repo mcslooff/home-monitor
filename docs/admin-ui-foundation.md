@@ -3,7 +3,8 @@
 De basis implementeert de login-/sessiegrens uit het
 [goedgekeurde beheercontract](admin-ui-contract.md). Ze biedt Thymeleaf-pagina's,
 lokaal vastgezette HTMX 2.0.8-assets, een ADMIN-startpagina en POST-logout onder
-`/admin/ui`. Gebruikers-/HTTP- en MQTT-beheeroperaties/-schermen volgen apart.
+`/admin/ui`. De [MQTT-beheerschermen uit #45](mqtt-admin-ui.md) bouwen hierop
+voort; gebruikers-/HTTP-schermen volgen afzonderlijk in #46.
 Na de bouw-/testverificatie is de hieronder afzonderlijk goedgekeurde lokale
 testuitrol uitgevoerd; er zijn geen beheeraccounts of credentials gewijzigd.
 

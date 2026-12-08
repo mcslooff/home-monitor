@@ -10,7 +10,9 @@
     <h2>Gebruikers en HTTP-clients</h2>
     <p>De beheerschermen volgen in ticket #46. Er zijn hier nog geen accountmutaties beschikbaar.</p>
     <h2>MQTT-identiteiten en rechten</h2>
-    <p>De beheerschermen volgen in ticket #45. MQTT blijft best-effort op het vertrouwde netwerk.</p>
+    <p><a th:href="@{/admin/ui/mqtt-identities}" th:attr="hx-get=@{/admin/ui/mqtt-identities}"
+          hx-target="#content" hx-swap="innerHTML">MQTT-clients, credentials en exacte grants beheren</a></p>
+    <p>MQTT blijft best-effort op het vertrouwde netwerk.</p>
     <p>Het meetdashboard wordt afzonderlijk ontwikkeld.</p>
   </section>
 </main>
