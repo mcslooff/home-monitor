@@ -10,6 +10,9 @@ records automated verification separately from the owner-approved 2026-12-06
 dev rollout. Source changes do not authorize another deployment.
 No new history API is exposed and no deployed container is upgraded by changing
 these source files.
+The [bounded read use cases](measurement-queries.md) add source/latest/history
+queries separately from ingestion; dashboard routes and aggregation remain
+separate work.
 
 ## Schema and ownership
 
