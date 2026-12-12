@@ -6,6 +6,10 @@ Deze leeslaag implementeert de bron-/latest-/historiebasis uit het
 Er zijn nog geen dashboardroutes, nieuwe autorisatieregels, aggregaties of
 grafieken. Die horen bij #62–#65. Geen account-/grant-/broker-/schemawijziging,
 geen nieuwe databaseprivileges of uitrol.
+De [aggregatie-uitbreiding uit #62](measurement-aggregations.md) beschrijft de
+afzonderlijk goedgekeurde limiet van 50.000 samples voor reeksen/periodes en de
+bijbehorende verificatie; onderstaande resultaten blijven het historische
+#61-bewijs voor bron-/latest-/historiequeries.
 
 ## Use-case en modellen
 
@@ -124,7 +128,10 @@ hetzelfde snapshot gebruiken. De tijdzonecase combineert afwijkende JVM-,
 Hibernate JDBC- en DB-sessionzones én een na opslag aangescherpte admissiongrens;
 oude historie moet ongewijzigd leesbaar blijven.
 Een aparte grote case maakt 1.000.000 rijen over 20 bronnen met ongelijke volumes,
-controleert 200.000/200.001-grenzen en legt EXPLAIN en warme querytijden vast.
+controleert 200.000/200.001-grenzen en toetst de gebruikte queryplannen met
+assertions. De hieronder opgenomen timingmetingen zijn historische
+onderzoeksresultaten; tijdelijke console-uitvoer en meetlussen zijn na review
+verwijderd uit de permanente test.
 
 ### Lokale resultaten — 12 december 2026
 
