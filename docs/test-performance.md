@@ -15,6 +15,7 @@ Each class has a separate logical database, initialized by the container's
 - `mqttaccountsecurityit`
 - `packagedapplicationit`
 - `measurementstoreit`
+- `adminbrowserit`
 
 The migration class's database starts empty, so V4 seeding and the V4-to-V5
 upgrade still run unchanged. Sharing a server does not mean sharing bootstrap
@@ -33,6 +34,12 @@ shared containers and skips the disposable-container pause case. It is not the
 performance benchmark below.
 
 ## Spring context reuse
+
+`AdminBrowserIT` shares one in-process application and one pinned Chromium
+process across two cases, each with a fresh browser context. It borrows the
+shared database server rather than starting a container per case. Browser
+installation is explicit and outside the measured Maven verification run.
+See [admin UI verification](admin-ui-verification.md) for reproduction and limits.
 
 Repository tests keep a class-level context and still clean their owned rows
 after each test. Fresh contexts remain where they are part of the assertion:

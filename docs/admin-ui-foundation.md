@@ -27,8 +27,8 @@ De browsersmoke gebruikte Playwright Core 1.57.0 met de aanwezige Chromium,
 uitsluitend wegwerpcredentials, een aparte MariaDB 11.8-container en een tijdelijke
 applicatie op loopbackpoorten. App en DB zijn daarna opgeruimd. Geen screenshots,
 traces, credentialwaarden of live-accountdata zijn vastgelegd.
-Deze lokale smoke staat nog niet in Maven/CI; de reproduceerbare permanente
-browser-/CI-suite blijft werk voor #47.
+Deze oorspronkelijke lokale smoke staat los van de later toegevoegde
+[reproduceerbare Java-browser-/CI-smoke uit #47](admin-ui-verification.md).
 
 Lokale logs (geen repository-artifacts):
 
