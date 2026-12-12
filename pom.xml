@@ -19,7 +19,7 @@
 		<maven.compiler.target>${java.version}</maven.compiler.target>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<camel.version>4.24.0</camel.version>
-		<playwright.version>1.57.0</playwright.version>
+		<playwright.version>1.65.2</playwright.version>
 	</properties>
 
 	<dependencyManagement>
@@ -76,7 +76,7 @@
 		<dependency>
 			<groupId>org.webjars.npm</groupId>
 			<artifactId>htmx.org</artifactId>
-			<version>2.0.8</version>
+			<version>4.0.2</version>
 		</dependency>
 
 		<dependency>
@@ -200,7 +200,7 @@
 			<plugin>
 				<groupId>org.codehaus.mojo</groupId>
 				<artifactId>exec-maven-plugin</artifactId>
-				<version>3.6.3</version>
+				<version>3.8.0</version>
 				<configuration>
 					<classpathScope>test</classpathScope>
 					<mainClass>com.microsoft.playwright.CLI</mainClass>
