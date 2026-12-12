@@ -1,9 +1,11 @@
 # POC: installatie, omschakeling en herstel
 
-Dit runbook hoort bij roadmapstappen 1 en 2: identitybeheer en duurzame
-meetgegevensopslag met de ene ingebouwde broker, geen nieuwe releaseomgeving.
+Dit runbook hoort bij roadmapstappen 1–3: identitybeheer, duurzame
+meetgegevensopslag en de beheerinterface met de ene ingebouwde broker.
+Het introduceert geen nieuwe releaseomgeving of automatische deployment.
 Lees ook de API-/configuratiereferentie in [README](../README.md) en de
-[fase-2-verificatie en handoff](measurement-storage-handoff.md).
+[fase-2-verificatie en handoff](measurement-storage-handoff.md) en de
+[beheerder-handoff met goedkeuringsplan](admin-ui-handoff.md).
 HTTP-succes vereist commit of identieke gecommitte replay; MQTT blijft
 best-effort vóór commit. Er is geen meetgegevensqueue die later wordt opgeslagen.
 
@@ -78,7 +80,11 @@ de bronreview is geen bewijs van wat momenteel op ieder apparaat draait.
 
 ## 3. Bouw, database en secrets
 
-1. Gebruik JDK 21, Maven en MariaDB 11.8. Bouw met `mvn -B verify`.
+1. Gebruik JDK 21, Maven en MariaDB 11.8. Installeer vóór de eerste
+   verificatie de vastgezette testbrowser:
+   `mvn -B exec:java -Dexec.args="install --only-shell chromium"`.
+   Zie [browserinstallatie en OS-bibliotheken](admin-ui-verification.md).
+   Bouw met `mvn -B verify`.
    De bestaande CI gebruikt dezelfde Maven-verificatie. Voor rootless Podman:
 
    ```sh
@@ -90,7 +96,7 @@ de bronreview is geen bewijs van wat momenteel op ieder apparaat draait.
 
    Gebruik voor integratietests uitsluitend disposable containers of een aparte
    testdatabase; nooit de operationele identiteitdatabase. Zonder containers heeft
-   de V4→V5-upgradetest ook een afzonderlijke lege `TEST_MIGRATION_DATABASE_URL`
+   de V4→actueel-upgradetest ook een afzonderlijke lege `TEST_MIGRATION_DATABASE_URL`
    nodig; zie [de opslagnotities](measurement-store.md).
 2. Maak een eigen lege database en beperkte accounts via de bestaande
    DBA-procedure. Gebruik geen globaal beheeraccount als runtime-account.
@@ -150,7 +156,7 @@ een browsercookie verleent geen API-toegang.
   en beoordeel de vertrouwde proxyconfiguratie; vertrouw niet willekeurig
   aangeleverde forwarded headers. Lokale HTTP-tests vereisen geen Secure-cookie.
   LAN-HTTP versleutelt wachtwoorden/sessie-ID's niet; publieke exposure/TLS-uitrol
-  valt buiten #42. Gebruik geen live credentials voor browserdiagnostiek.
+   valt buiten deze handoff. Gebruik geen live credentials voor browserdiagnostiek.
 - Flyway V6 voegt `http_user.session_revision` toe met default 0 en een niet-
   negatieve constraint. Werkelijke enabled-/rolwijzigingen en elke passwordreset
   verhogen de revisie transactioneel onder de bestaande administration-lock.
@@ -178,6 +184,167 @@ niet bij accountmutaties: meng oude en nieuwe schrijvers niet. Een eventuele
 rollback vereist stoppen van de nieuwe app (waardoor logins vervallen) en een
 expliciete beoordeling van schema-/schrijvercompatibiliteit; V6 niet blind droppen.
 Deze codewijziging autoriseert geen uitrol of live migratie.
+
+### Dagelijks browserbeheer
+
+Gebruik de bedoelde private-LAN-/loopback-URL; de lokale devinstallatie is
+`http://192.168.1.92:8180/admin/ui`. Een bekende URL is geen bewijs dat een
+netwerk vertrouwd is. HTTP versleutelt login en sessie niet.
+
+| Taak | Bediening en controle |
+| --- | --- |
+| Aan-/afmelden | Open `/admin/ui/login`, meld aan met een actieve ADMIN. Start/navigatie onder `/admin/ui`; gebruik de knop **Afmelden** (POST `/admin/ui/logout`), niet alleen het sluiten van een tabblad |
+| HTTP-account zoeken | `/admin/ui/users`: zoek naam en filter rol/status; open detail voor de actuele rollen en status |
+| HTTP-account aanmaken | **HTTP-account toevoegen** (`/admin/ui/users/new`), kies naam, wachtwoord + herhaling, status en alle gewenste rollen; controleer en bevestig; controleer het detail na succes |
+| Rollen/status aanpassen | Open detail → rollen of vergrendelen/inschakelen, controleer doel/gevolgen en bevestig. Het rollenformulier vervangt de volledige rollenset |
+| HTTP-wachtwoord herstellen | Detail → wachtwoordreset; nieuw wachtwoord + herhaling, bevestigen. Deel via goedgekeurde secretopslag en werk HTTP-clients handmatig bij; reset ontgrendelt niet |
+| HTTP-account verwijderen | Detail → verwijderen, exacte hoofdlettergevoelige accountnaam en gevolgen bevestigen. Naam blijft permanent gereserveerd; MQTT-account en meetgeschiedenis blijven behouden |
+| MQTT-account zoeken | `/admin/ui/mqtt-identities`: zoek naam/device-ID, filter DEVICE/SERVICE en status; detail toont exacte grants, generatie en aanbevolen client-ID's |
+| MQTT-account aanmaken | **Apparaataccount toevoegen** (`/admin/ui/mqtt-identities/new-device`) of **Serviceaccount toevoegen** (`/admin/ui/mqtt-identities/new-service`); invoer → defaults controleren → bevestigen → secret direct veilig opslaan |
+| MQTT-rotatie | Detail → roteren, gevolgen bevestigen; nieuwe secret én client-ID veilig overnemen; daarna normale verbinding/ingestie controleren |
+| MQTT-status/grants | Op detail gewenste status of exact aangeboden recht kiezen, gevolgen bevestigen, daarna actuele metadata en betrokken clients controleren |
+| MQTT verwijderen | Detail → verwijderen, exacte accountnaam en gevolgen bevestigen; controleer bij DEVICE-delete ook iedere getroffen SERVICE op nieuwe generatie/client-ID |
+
+De precieze schermroutes staan in [HTTP-schermen](http-user-admin-ui.md#schermen-en-bediening)
+en [MQTT-bediening](mqtt-admin-ui.md#bedieningsflows). Gebruik de knoppen, niet
+zelf samengestelde POSTs. Gewone formulieren werken zonder JavaScript; HTMX is
+progressieve verbetering, geen authenticatiebewijs. Beheermutaties vereisen altijd
+CSRF en een actuele ADMIN; ook login/logout is CSRF-beveiligd.
+De Basic/JSON-API gebruikt aparte authenticatie en
+contenttyperegels; plak API-voorbeelden niet in browserformulieren.
+
+**Accountkeuze en tweede ADMIN vóór ingrijpende mutaties**
+
+1. Houd HTTP- en MQTT-identiteiten gescheiden. Voor een HTTP-meetclient is
+   `SENSOR` nodig; `ADMIN` omvat SENSOR niet. `USER` geeft geen beheer of
+   meetdashboard. Ken alleen benodigde rollen toe.
+2. Laat een bevoegde ADMIN onder **Gebruikers / HTTP-clients** een tweede,
+   afzonderlijk beheerd account met `enabled=true` en rol `ADMIN` aanmaken.
+   Gebruik een unieke naam en een uniek wachtwoord (minimaal 12 tekens,
+   maximaal 72 UTF-8-bytes). Sla dit op in de bevoegde secretopslag.
+3. Test die tweede normale login in een gescheiden browserprofiel/sessie,
+   open beide accountoverzichten en meld af. Een tweede tabblad in hetzelfde
+   profiel bewijst geen onafhankelijke login. Noteer alleen datum/account-ID/
+   uitkomst en een verwijzing naar secretopslag, nooit credentials.
+4. Pas daarna geplande resets, rol-/statuswijzigingen of verwijderingen toe.
+   Twee ADMIN-rollen in de lijst bewijzen niet dat de tweede secret beschikbaar
+   is. Zonder geteste tweede toegang: pauzeer ingrijpende beheeracties.
+
+Laatste-actieve-ADMIN-bescherming blijft ook bij gelijktijdig beheer gelden;
+een disabled ADMIN telt niet mee. Eigen lock/delete/intrekking van de eigen
+ADMIN-rol is altijd geblokkeerd, ook met een tweede ADMIN. Laat de andere
+beheerder een bewust geplande wijziging aan jouw account uitvoeren.
+Eigen passwordreset mag en meldt deze browser af; ook een succesvol eigen
+rollenformulier meldt lokaal af, zelfs zonder echte rollenwijziging.
+
+Iedere echte rol-/statuswijziging en elke passwordreset trekt oude logins bij
+hun volgende request in; lock→unlock herstelt ze niet. Delete trekt toegang in.
+Lopende requests worden niet teruggedraaid. Basic-clients moeten hun volgende
+aanvraag met actuele credentials/rechten doen: reset, SENSOR-intrekking of
+lock/delete kan meetaanlevering stoppen. Een HTTP-reset verandert geen MQTT-secret.
+
+**MQTT-keuzes en handmatige vervolgstappen**
+
+- Een DEVICE heeft alleen eigen `PUBLISH` op `sensors/<deviceId>/measur`.
+  Een SERVICE krijgt bij aanmaak exacte SUBSCRIBE-defaults voor bestaande
+  apparaten. Nieuwe DEVICE-topics worden ook aan bestaande, disabled SERVICE-
+  accounts toegevoegd; ingetrokken oude grants worden niet stil hersteld.
+  Een preview is een momentopname: lees na succes actuele metadata.
+- Er is geen vrije topic-/wildcardkeuze. Nieuwe SERVICE-PUBLISH-grants vereisen
+  het expliciet geconfigureerde producer-topic van een bestaand DEVICE.
+  De UI zet geen producer aan. Zie [grantmatrix](mqtt-lifecycle-grants.md).
+- Rotate/disable/revoke/delete gebruiken een **brokerbrede** stop/commit/start:
+  ook niet-betrokken clients reconnecten en subscriben opnieuw. In-memory
+  berichten kunnen verloren gaan; geen verliesvrije levering of complete
+  topicisolatie. Enable/grant-add herstellen geen oude grants of configuratie.
+- Lees de actuele generatie/client-ID na elke onderbrekende actie. DEVICE
+  gebruikt `<username>:v<generation>`; Camel gebruikt de SERVICE-basis-ID met
+  suffixen per verbinding. Disable verhoogt de generatie; enable maakt de oude
+  client-ID niet geldig. Rotatie behoudt status/grants, maar vereist ook de
+  nieuwe secret. Revoke verandert de secret niet; een werkelijke revoke verhoogt
+  wel de generatie. Ook een toegestane no-op revoke gebruikt de brokerbarrière.
+- Bij DEVICE-delete verdwijnen SERVICE-grants op zijn topic; iedere getroffen
+  SERVICE krijgt een hogere generatie. Namen/device-ID's blijven gereserveerd.
+  Gebruik disable/rotate/enable voor onderhoud van dezelfde identiteit,
+  niet delete + opnieuw aanmaken.
+- Pas **zelf** `MQTT_CLIENT_ID` en zo nodig het `MQTT_PASSWORD`-secretbestand aan;
+  configtree wordt pas bij appstart gelezen. Bij SERVICE-rotatie moeten beide
+  wijzigen; bij alleen generatieverhoging blijft de secret gelijk. Verwijder
+  verdwenen topics uit `MQTT_CONSUMER_TOPICS`, beoordeel producerdoel/opt-in en
+  herstart de applicatie in het goedgekeurde onderhoudsvenster.
+  De UI past deze bestanden/routes niet aan. Automatic reconnect met oude
+  SERVICE-gegevens blijft geweigerd. DEVICE-rotatie vraagt normaal alleen
+  apparaatconfiguratie; ongewijzigde SERVICE-clients kunnen opnieuw verbinden.
+- Controleer normale metingen via gecommitte rijen, niet alleen via een groen
+  overzicht, PUBACK of reconnectlog. Geen uitgesloten netwerkproeven.
+
+### Fouten en onzekere uitkomst in de beheerinterface
+
+Een foutpagina of verbroken verbinding is **geen** bewijs dat niets is gewijzigd.
+Sluit oude formulieren; laat één operator eerst de actuele toestand inspecteren.
+
+| Signaal | Veilige vervolgstap |
+| --- | --- |
+| 400 / veldfout | Corrigeer de aangegeven invoer/bevestiging; voer passwordvelden opnieuw in. Gebruik het nieuwe formulier, niet browser-resubmit. MQTT-invoer wordt vóór de uiteindelijke uitgifte gecontroleerd; fouten tijdens uitvoering gaan naar een veilige foutpagina |
+| 401 (Basic-API) / loginredirect | Controleer account, actuele secret en enabled-status via de bevoegde beheerder. Meld normaal opnieuw aan; geen automatische replay van de eerdere POST |
+| 403 / CSRF | Geen autorisatie of ongeldige CSRF; open na normale login een vers formulier. Blijft dit zo, controleer rollen, cookiepad en bedoelde origin/proxy; schakel CSRF niet uit |
+| 404 | Doel ontbreekt of is gelijktijdig verwijderd; open de lijst en controleer. Bij MQTT kan een race binnen de barrière de broker al gestopt hebben: controleer listener/ingestie afzonderlijk |
+| 409 | Lees het conflict: naam/device-ID bestaand of permanent gereserveerd, bestaande devicehistorie, eigen-/laatste-ADMIN-regel of verlopen/gebruikt formulier. Controleer actuele metadata en open bewust een nieuw formulier; geen naamreservering wissen of policy omzeilen |
+| 503 / timeout / afgebroken HTMX / onbekende fout | Uitkomst onzeker. Niet herhalen of succes veronderstellen. Herstel DB/poort/configuratie, lees actuele lijst/detail en volg de stappen hieronder |
+
+UI-nonces zijn sessie-/actie-/doelgebonden, tien minuten geldig, maximaal 32
+per sessie en worden vóór mutatie verbruikt, ook bij fouten. Open niet onnodig
+veel formulieren/tabbladen. Een vers formulier is een nieuwe bewuste opdracht,
+geen veilige automatische retry van een onbekende eerdere uitkomst.
+
+1. Noteer tijd, doel-ID, actie, statuscode en vaste veilige foutcategorie;
+   geen request-/responsebody, wachtwoord, hash of sessie-/CSRF-token.
+2. Herstel infrastructuur en inspecteer metadata met normale ADMIN-toegang.
+   Een MQTT-mutatie kan gecommit zijn terwijl de broker gesloten blijft.
+   Herstel/start de app expliciet binnen de toegestane operatie; verbreed
+   geen grants. Een `404` bij delete-retry herstart de broker niet.
+3. Bij onzekere create: zoek eerst de exacte accountnaam/device-ID. Maak niet
+   blind een alternatief account. Bij HTTP-passwordreset is het wachtwoord
+   niet uit metadata af te leiden; probeer normale login via veilige invoer,
+   of laat de andere ADMIN bewust opnieuw resetten.
+4. Bij verloren MQTT-create-/rotatieresponse: de secret is niet terugleesbaar.
+   Controleer het bestaande account en roteer daarna bewust opnieuw met een
+   nieuw formulier, na herstel en met toestemming voor de brokeronderbreking.
+   Sla de nieuwe uitgifte op en werk secret/client-ID bij.
+5. Controleer resultaat én beschikbaarheid apart; meld opnieuw aan indien de
+   eigen sessie ongeldig is. Ontbreekt alle ADMIN-toegang, volg
+   [beperkt operatorherstel](#7-herstel-door-een-beperkte-operator).
+   Geen automatische restore, verborgen noodaccount of handmatige hashreset.
+
+### Secrets, browsergegevens en diagnostiek
+
+HTTP-wachtwoorden worden door de beheerder ingevoerd en nooit teruggetoond.
+MQTT-secrets verschijnen **alleen in de succesvolle create/rotate-POST-response**,
+niet later via detail/GET, sessie of download. Sla ze direct op in de bevoegde
+secretmanager/configuratie; draag ze via die voorziening over, niet via chat,
+mail, issue, screenshot of gedeeld terminaltranscript. Deel niet de ADMIN-secret
+met een meetclient. Controleer ontvanger, minimale toegang en secretversie.
+
+Na opslag: verlaat de uitgiftepagina via detail, wis het klembord en meld af
+op een gedeelde werkplek. Op LAN-HTTP is de Clipboard API-knop mogelijk niet
+beschikbaar; handmatig kopiëren verandert de transportbeperking niet.
+Annuleer een browservoorstel tot POST-resubmit, vooral zonder JavaScript.
+`no-store`, uitgeschakelde HTMX-snapshots en DOM-/bfcache-opruiming beperken
+herweergave, maar wissen geen screenshots, clipboard, browserinterne caches
+of passwordmanager. HTMX mag een niet-geheime padmarker bewaren, geen HTML-cache.
+
+Zet browsertracing/HAR/video, HTTP-bodylogging, driverdebugging, proxyrespons-
+logging en shelltracing uit bij echte credentials. Deel alleen geredigeerde
+metadata; ook dumps, hashes en containerinspecties zijn gevoelig. Bij vermoedelijke
+lekkage: beperk artifacttoegang en laat credentials gecontroleerd vervangen,
+met aandacht voor sessie-intrekking en brokerbrede reconnect.
+
+Thymeleaf rendert de pagina's op de server. HTMX **2.0.8** (WebJar) en eigen
+CSS/JavaScript worden met de app geleverd via `/admin/ui/assets/`,
+zonder CDN of aparte Node-/SPA-runtime.
+CSP beperkt externe/inline scripts; omzeil die niet voor diagnose.
+Playwright **1.57.0** / Chromium revision **1200** is alleen een testafhankelijkheid,
+geen runtimebrowser. Versie-updates vragen de bestaande dependency-/CI-review.
 
 ### Kloksynchronisatie en meettijdstippen
 
@@ -355,6 +522,7 @@ beperking, niet als geslaagd.
 
 - Bewaar **de hele applicatiedatabase** op één consistent InnoDB-snapshot:
   `measurement`, HTTP-users/rollen, MQTT-identities/grants/generaties/reserveringen,
+  HTTP-sessierevisies en HTTP-naamreserveringen,
   administration-locktabellen en `flyway_schema_history`. Een identity-only of
   pre-V5-back-up bevat geen latere meetgeschiedenis. Maak tijdens de dump geen
   DDL-/migratiewijzigingen. Bewaar serveraccountprivileges, configuratie,
@@ -417,6 +585,36 @@ maar schakel niet stilzwijgend naar log/discard terug. Pauzeer bij onzekere
 migratie-/compatibiliteitsfouten en kies een gereviewde forward-fix of expliciet
 goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie niet.
 
+### Schema en rollbackcompatibiliteit van beheer
+
+De huidige baseline is **V8**. #45–#48 voegen geen schema toe. Beoordeel naast
+Flyway-validatie altijd de schrijverssemantiek:
+
+| Migratie | Te behouden contract bij herstel/rollback |
+| --- | --- |
+| V1–V4 | HTTP/MQTT-identiteiten, rollen, grants, beheerlocks en MQTT-generaties/client-ID-controle |
+| V5 | Meetwaarden, bron-/tijdsleutels en ontvangsttijden; geen terugkeer naar log/discard |
+| V6 | Persistente HTTP-sessierevisie; oude writers verhogen deze niet en kunnen ingetrokken logins verkeerd behandelen |
+| V7 | Permanente MQTT-naam/device-ID-reserveringen; oude writers kunnen hergebruik toelaten |
+| V8 | Permanente HTTP-naamreserveringen; oude writers kunnen verwijderde namen opnieuw uitgeven |
+
+Geen oude/nieuwe identity-writers mengen. Stop de app vóór een goedgekeurde
+rollback; in-memory logins vervallen, maar dat maakt een oude writer niet veilig.
+Een bewaarde container is alleen een rollbackkandidaat: toets schema, revisies,
+reserveringen, generatiepolicy, grants en opslagcontract vóór herstart.
+Drop geen kolommen/tabellen en verwijder geen reserveringen of Flyway-history.
+Kies bij incompatibiliteit een gereviewde forward-fix of een afzonderlijk
+goedgekeurd herstelplan.
+
+Een oudere volledige snapshot kan toegang herleven én nieuwere measurements/
+accountwijzigingen verliezen. Een identity-only restore combineert mogelijk
+onverenigbare generaties, revisies en historie. Herstel daarom eerst geïsoleerd,
+vergelijk met de actuele beschermde inventaris en laat de eigenaar expliciet
+beslissen over eventuele dataterugzetting en reconciliatie. Het bewaren van beide
+histories heeft voorrang boven blind terugschakelen; zonder veilig plan blijft
+de installatie gepauzeerd. Een geslaagde geïsoleerde restore autoriseert geen
+restore over live data.
+
 ## 6. Rotatie en uitschakelen
 
 Plan bij MQTT-revoke, delete, rotatie en uitschakelen een korte brokerbrede onderbreking. Alle clients
@@ -424,8 +622,8 @@ moeten reconnecten; berichten kunnen verloren gaan.
 
 ### Exact grantbeheer en verwijderen (V7)
 
-De applicatieservices en Basic/JSON-beheer-API's ondersteunen nu ook exact grant/
-revoke en delete; de browserformulieren volgen in #45. Gebruik een gevalideerde
+De applicatieservices, Basic/JSON-beheer-API's en browserformulieren ondersteunen
+exact grant/revoke en delete. Gebruik een gevalideerde
 `deviceId` en `permission`, geen vrije topictekst. Zie het
 [MQTT-lifecyclecontract](mqtt-lifecycle-grants.md) voor de toegestane matrix,
 JSON-routes, foutuitkomsten en rollbackgrenzen.
@@ -472,8 +670,9 @@ JSON-routes, foutuitkomsten en rollbackgrenzen.
 
 ## 7. Herstel door een beperkte operator
 
-1. **Andere actieve ADMIN bereikbaar:** laat die via de bestaande beheer-API het
-   betreffende wachtwoord herstellen en, waar nodig, accountstatus herstellen.
+1. **Andere actieve ADMIN bereikbaar:** laat die via de bestaande beheer-API
+   of het browserformulier het betreffende wachtwoord en, waar nodig,
+   accountstatus herstellen.
    Test daarna de normale login; HTTP-reset beëindigt geen MQTT-account.
 2. **Geen bruikbare ADMIN-login:** stop de applicatie, isoleer de listeners en
    schakel de bevoegde host-/databaseoperator in. Bootstrapvariabelen resetten
@@ -481,8 +680,9 @@ JSON-routes, foutuitkomsten en rollbackgrenzen.
    hashes/rollen handmatig als gelegenheidsoplossing.
 3. Bewaar een back-up van de huidige toestand voor onderzoek. Selecteer de
    vooraf geteste coherente back-up met een bekende actieve ADMIN en de
-   bijbehorende beschikbare secretversie. Herstel via de DBA-procedure naar
-   een aparte database; controleer schema/history en start de compatibele
+   bijbehorende beschikbare secretversie. Vraag afzonderlijke toestemming voor
+   herstel en de gevolgen voor latere historie/accountwijzigingen. Herstel via
+   de DBA-procedure naar een aparte database; controleer schema/history en start de compatibele
    applicatie alleen lokaal met consumer/producer uitgeschakeld.
 4. Verifieer beide normale beheerlogins, accounts, grants en generaties. Een
    oudere back-up kan recent uitgeschakelde accounts opnieuw actief maken en
@@ -505,6 +705,10 @@ de huidige controles is geen veilige rollback, ook niet op hetzelfde netwerk.
 
 Leg de echte uitvoering vast zonder secrets. Een groene CI is geen bewijs van
 een fysieke apparaat- of containercutover.
+Het [actuele Admin UI-register](admin-ui-handoff.md#verificatieregister)
+scheidt #47-testbewijs, de afzonderlijke devinstallatie en resterende operatoracties.
+Onderstaande tabel is de historische fase-2-stand (#30, 6 december 2026),
+niet de huidige UI-/back-upstatus.
 
 | Onderdeel | Status |
 | --- | --- |

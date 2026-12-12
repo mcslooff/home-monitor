@@ -154,8 +154,56 @@ uitrol of echte account-/credentialmutaties.
 - De vier bestaande CI-wijzigingsfiltertests, relatieve documentatielinks en
   `git diff --check` zijn geslaagd.
 - Chromium revision 1200 is expliciet geïnstalleerd en gebruikt op de lokale
-  Linux/ARM64-host. De gewijzigde hosted-CI-job op Ubuntu 24.04 is nog niet
-  uitgevoerd; dat bewijs volgt na publicatie van de branche/PR.
-- Geen uitrol of live account-/credentialmutaties. Logs staan buiten Git onder
+  Linux/ARM64-host. Na publicatie is ook de
+  [hosted PR-build op Ubuntu 24.04](https://github.com/mcslooff/home-monitor/actions/runs/48967174600/job/150609534293)
+  geslaagd voor `cb191255e5ad96a7d6c0660566418fd371f391a7` (12 december 2026).
+  Het [handoff-register](admin-ui-handoff.md#verificatieregister) scheidt dit
+  testbewijs van de apart goedgekeurde installatie en resterende operatoracties.
+- Voor deze verificatie geen uitrol of live account-/credentialmutaties.
+  De later afzonderlijk opgedragen devinstallatie staat hieronder. Logs staan buiten Git onder
   `/tmp/opencode/home-monitor-47-*`; er zijn geen browsertraces/screenshots
   vastgelegd of als artifact toegevoegd.
+
+## Afzonderlijk goedgekeurde lokale installatie (12 december 2026)
+
+Op expliciet verzoek van de eigenaar draait `home-monitor-dev` nu
+`localhost/home-monitor:ui47-685bebc0fd29`, gebouwd uit de JAR van de
+139-test-`clean verify` bij commit `cb191255e5ad96a7d6c0660566418fd371f391a7`.
+PR #57 was bij de aanvraag nog open en de hosted CI liep nog; deze installatie
+gebruikt de lokaal geverifieerde brancheversie, niet een ongemelde merge.
+
+- Alle runtimeklassen, ook dependencyclasses, en de applicatieresources zijn
+  bytegelijk aan de vorige installatie. Playwright is test-only en niet
+  opgenomen in de runtime-JAR. Dit is geen functionele UI-/policywijziging.
+- Image en container-JAR hebben dezelfde artifactchecksum. Migratiebestanden en
+  `application.yml` zijn ongewijzigd; database blijft V8.
+- Bestaande LAN-binding **192.168.1.92:8180**, hostnetwerk, MQTT 1883,
+  keep-id/UID/GID, read-only secretmount en volledige runtimeconfiguratie
+  behouden. Consumer blijft `sensors/living-room/measur`; producer blijft uit.
+  Geen secrets, gebruikers, accountrechten of firewallregels gewijzigd.
+- Graceful stop met bevestigde `drained=true pending=0`. Een actuele volledige
+  databaseback-up is versleuteld en naar een afzonderlijke MariaDB met
+  `--network=none` hersteld/gecontroleerd. Alle gegevens kwamen overeen met de
+  gestopte bron; geen restore over live data.
+- Alle **32450** bestaande meetrijen bleven exact behouden, inclusief waarden
+  en tijdstippen. Identiteiten, rollen/rechten, generaties, reserveringen, locks
+  en migratiehistorie onveranderd. Na herstart **8** nieuwe normale
+  `living-room`-metingen opgeslagen, totaal **32458** tijdens verificatie.
+- Beide ADMIN-lijst-API's geven 200. De afzonderlijke read-only Chromium-
+  rooktest op het bestaande LAN-adres controleerde login/logout, HTTP-overzicht/
+  detail, alle beheerformulieren, mobiele layout en bestaand MQTT-overzicht.
+  Alle POSTs behalve login/logout waren geblokkeerd. Geen live accountmutaties,
+  screenshots of traces; geen credentials in gecontroleerde applicatielogs.
+  LAN-login gaf ook na afronding HTTP 200.
+- Vorige container bewaard als
+  `home-monitor-dev-before-ui47-20261212T111537Z`; vorige image blijft aanwezig.
+  Geen downgrade of extra post-cutover herstart uitgevoerd. Externe LAN-clients,
+  TLS en off-host back-upbewaring zijn niet geverifieerd; de lokale back-up
+  bevat geen latere metingen.
+
+Beschermd record buiten Git:
+`~/.local/state/home-monitor/backups/deployment-ui47-20261212T111537Z.json`.
+Logs staan onder `/tmp/opencode/home-monitor-47-*`.
+De beheeromgeving blijft **http://192.168.1.92:8180/admin/ui**.
+De herstart heeft bestaande browsersessies beëindigd; meld opnieuw aan met het
+bestaande beheerdersaccount.

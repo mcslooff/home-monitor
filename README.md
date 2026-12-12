@@ -4,7 +4,7 @@ Home Monitor is een Java-project voor het verzamelen, bewaren en bekijken van me
 
 ## Projectstatus
 
-Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De opslag is op 2026-12-06 in de lokale devomgeving uitgerold en na herstart met databasegegevens gecontroleerd. De overige integraties en gebruikersinterfaces blijven gepland; er is nog geen dashboard of publieke historie-API.
+Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De opslag is op 2026-12-06 in de lokale devomgeving uitgerold en na herstart met databasegegevens gecontroleerd. De beheerinterface voor HTTP-accounts en MQTT-identiteiten is beschikbaar. Het meetdashboard, een publieke historie-API en de overige integraties blijven gepland.
 
 ## Gegevensbronnen
 
@@ -57,7 +57,7 @@ testdekking, uitgevoerde devuitrol en resterende grenzen.
 Controleer opgeslagen geschiedenis via de interne repository of bevoegde
 read-only database-inspectie, niet via een nog niet bestaande historie-API.
 
-## Admin UI — beveiligde basis
+## Admin UI — bediening en overdracht
 
 Roadmapitem 3 gebruikt Thymeleaf en HTMX voor gebruikers-/HTTP-accountbeheer en
 MQTT-client-/rechtenbeheer. Het [beheercontract en de schermflows](docs/admin-ui-contract.md)
@@ -91,6 +91,14 @@ Zie het [runbook](docs/operations.md#browserbeheer-en-sessies) voor cookies/TLS,
 V6, veilige diagnostiek en operationele grenzen, en de
 [lokale verificatie van de UI-basis](docs/admin-ui-foundation.md) voor testbewijs
 en resterende verificatiegaten.
+
+**Begin als beheerder bij het [bedieningsrunbook](docs/operations.md#dagelijks-browserbeheer).**
+Daar staan de normale accounttaken, tweede-ADMIN-inrichting, veilige vervolgstappen
+bij 400/409/503 en verlies van toegang. De
+[beheerder-handoff](docs/admin-ui-handoff.md) scheidt testbewijs van de al
+afzonderlijk goedgekeurde devinstallatie en bevat het goedkeurings-/rooktestplan
+voor een volgende uitrol. Documentatie of een geslaagde build is geen toestemming
+voor deployment, credentialmutaties of restore over waardevolle gegevens.
 
 ## Werken met de POC
 
@@ -426,9 +434,10 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
      en rechten toekennen en intrekken.
    - Gebruikers bekijken, toevoegen, verwijderen, vergrendelen en ontgrendelen,
      plus rollenbeheer.
-   - Bestaande applicatieservices hergebruiken en ontbrekende beheeroperaties
-     expliciet aanvullen. De beveiligde login-/startpaginabasis is beschikbaar;
-     de beheeroperaties en bijbehorende schermen volgen in de resterende deelissues.
+   - Bestaande applicatieservices hergebruiken. Login, HTTP-accountschermen,
+     MQTT-beheer, lifecyclebescherming en vaste browser-/securityverificatie zijn
+     gerealiseerd (#41–#47); [runbook en overdracht](docs/admin-ui-handoff.md)
+     beschrijven de bediening en resterende operationele voorwaarden (#48).
    - De scheiding tussen MQTT-identiteiten en HTTP-accounts, bescherming van de
      laatste actieve beheerder en bestaande autorisatiegrenzen behouden.
    - Formulieren en HTMX-mutaties met CSRF-bescherming beveiligen en nieuw
