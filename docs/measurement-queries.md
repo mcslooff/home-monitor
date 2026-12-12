@@ -10,6 +10,8 @@ De [aggregatie-uitbreiding uit #62](measurement-aggregations.md) beschrijft de
 afzonderlijk goedgekeurde limiet van 50.000 samples voor reeksen/periodes en de
 bijbehorende verificatie; onderstaande resultaten blijven het historische
 #61-bewijs voor bron-/latest-/historiequeries.
+De [beveiligde startpagina uit #63](dashboard-security.md) staat los van deze
+interne leeslaag; meetwaardenschermen worden in #64/#65 aangesloten.
 
 ## Use-case en modellen
 

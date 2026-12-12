@@ -9,6 +9,7 @@ import java.net.ServerSocket;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -35,11 +36,14 @@ import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.SameSiteAttribute;
+import com.microsoft.playwright.options.Cookie;
 
 import nl.tufa.poc.bme680.BrowserSmokeChecks.Step;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.IdentityConstraintProbeRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataHttpUserRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataMqttIdentityRepository;
+import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
+import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Execution(ExecutionMode.SAME_THREAD)
@@ -127,6 +131,55 @@ class AdminBrowserIT {
 
 	@Test
 	@Timeout(180)
+	void testSharedDashboardLoginMigratesCookieAndLogsOutBothInterfacesWithAndWithoutJavascript() {
+		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
+			String name = prefix + "shared";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER, Role.ADMIN));
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					context.addCookies(List.of(new Cookie("JSESSIONID", "test-legacy-session")
+							.setDomain("127.0.0.1").setPath("/admin/ui").setHttpOnly(true).setSameSite(SameSiteAttribute.LAX)));
+					var page = context.newPage();
+					page.navigate(base + "/dashboard/login");
+					heading(page, "Aanmelden op het dashboard").waitFor();
+					assertTrue(context.cookies().stream().noneMatch(cookie ->
+							cookie.name.equals("JSESSIONID") && cookie.path.equals("/admin/ui")),
+							"Dashboard login must retire the old path-scoped cookie");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					var root = context.cookies().stream().filter(cookie -> cookie.name.equals("JSESSIONID")).findFirst().orElseThrow();
+					assertTrue(root.path.equals("/") && root.httpOnly && root.sameSite == SameSiteAttribute.LAX,
+							"Shared session cookie must have the reviewed attributes");
+					String oldSession = root.value;
+					var api = context.request().get(base + "/admin/users");
+					try {
+						assertEquals(401, api.status(), "Root cookie must not authenticate the Basic API");
+					} finally {
+						api.dispose();
+					}
+					link(page, "Beheer").click();
+					heading(page, "Beheeroverzicht").waitFor();
+					link(page, "Meetdashboard").click();
+					heading(page, "Meetdashboard").waitFor();
+					button(page, "Afmelden").click();
+					heading(page, "Aanmelden op het dashboard").waitFor();
+					page.navigate(base + "/admin/ui");
+					heading(page, "Aanmelden").waitFor();
+					assertTrue(page.url().endsWith("/admin/ui/login"), "Dashboard logout must also end administration login");
+					assertTrue(context.cookies().stream().noneMatch(cookie ->
+							cookie.name.equals("JSESSIONID") && cookie.value.equals(oldSession)),
+							"Logout must not retain the old authenticated session");
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(180)
 	void testAdminHttpHtmxAndMqttSecretHistoryFlow() {
 		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
 			try (var context = browser.newContext()) {
@@ -135,7 +188,7 @@ class AdminBrowserIT {
 				page.onPageError(error -> errors.add("Browser page error"));
 				login(page);
 				assertTrue(context.cookies().stream().anyMatch(cookie -> "JSESSIONID".equals(cookie.name)
-						&& cookie.httpOnly && "/admin/ui".equals(cookie.path) && cookie.sameSite == SameSiteAttribute.LAX));
+						&& cookie.httpOnly && "/".equals(cookie.path) && cookie.sameSite == SameSiteAttribute.LAX));
 				var api = context.request().get(base + "/admin/users");
 				try {
 					assertEquals(401, api.status(), "Browser cookies must not authenticate the Basic API");

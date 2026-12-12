@@ -20,8 +20,18 @@ public class BrowserResponses {
 		return "true".equalsIgnoreCase(request.getHeader("HX-Request"));
 	}
 
+	public static String path(HttpServletRequest request) {
+		String path = request.getServletPath();
+		return path.isEmpty() ? request.getRequestURI().substring(request.getContextPath().length()) : path;
+	}
+
+	public static String uiRoot(HttpServletRequest request) {
+		String path = path(request);
+		return path.equals("/dashboard") || path.startsWith("/dashboard/") ? "/dashboard" : "/admin/ui";
+	}
+
 	public void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
-		String login = request.getContextPath() + "/admin/ui/login";
+		String login = request.getContextPath() + uiRoot(request) + "/login";
 		if (isFragment(request)) {
 			response.setHeader("HX-Redirect", login);
 			error(request, response, 401, "Je sessie is verlopen. Meld je opnieuw aan.");
@@ -37,7 +47,8 @@ public class BrowserResponses {
 		response.setHeader("Cache-Control", "no-store");
 		response.setHeader("Vary", "HX-Request");
 		var model = new Context(request.getLocale(), Map.of("status", status, "message", message,
-				"uiPath", request.getContextPath() + "/admin/ui"));
+				"uiPath", request.getContextPath() + uiRoot(request),
+				"dashboard", uiRoot(request).equals("/dashboard")));
 		templates.process(isFragment(request) ? "admin/fragments/error" : "admin/error", model, response.getWriter());
 	}
 }

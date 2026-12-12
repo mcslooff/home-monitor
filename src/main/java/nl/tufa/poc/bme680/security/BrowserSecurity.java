@@ -7,14 +7,19 @@ import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.savedrequest.NullRequestCache;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.http.HttpMethod;
 
-import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
 
 @Configuration
@@ -26,42 +31,64 @@ public class BrowserSecurity {
 			HttpUserRepository accounts, BrowserResponses responses) throws Exception {
 		var provider = new DaoAuthenticationProvider(users);
 		provider.setPasswordEncoder(encoder);
-		http.securityMatcher("/admin/ui", "/admin/ui/**")
+		http.securityMatcher("/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**")
 				.authenticationProvider(provider)
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/admin/ui/login", "/admin/ui/assets/**").permitAll()
-						.anyRequest().hasRole("ADMIN"))
+						.requestMatchers("/admin/ui/login", "/admin/ui/assets/**",
+								"/dashboard/login", "/dashboard/assets/**").permitAll()
+						.requestMatchers("/admin/ui", "/admin/ui/**").hasRole("ADMIN")
+						.requestMatchers(HttpMethod.GET, "/dashboard", "/dashboard/**").hasRole("USER")
+						.requestMatchers(HttpMethod.HEAD, "/dashboard", "/dashboard/**").hasRole("USER")
+						.anyRequest().denyAll())
 				.csrf(Customizer.withDefaults())
 				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 				.formLogin(form -> form.loginPage("/admin/ui/login")
-						.loginProcessingUrl("/admin/ui/login").defaultSuccessUrl("/admin/ui", true)
+						.loginProcessingUrl("/admin/ui/login")
+						.withObjectPostProcessor(new ObjectPostProcessor<UsernamePasswordAuthenticationFilter>() {
+							@Override
+							public <O extends UsernamePasswordAuthenticationFilter> O postProcess(O filter) {
+								filter.setRequiresAuthenticationRequestMatcher(request -> isPost(request, "/login"));
+								return filter;
+							}
+						})
+						.successHandler((request, response, authentication) ->
+								response.sendRedirect(request.getContextPath() + BrowserResponses.uiRoot(request)))
 						.failureHandler((request, response, failure) -> {
 							if (failure instanceof InternalAuthenticationServiceException) {
 								responses.error(request, response, 503, "Aanmelden is tijdelijk niet beschikbaar.");
 							} else {
-								response.sendRedirect(request.getContextPath() + "/admin/ui/login?error");
+								response.sendRedirect(request.getContextPath() + BrowserResponses.uiRoot(request) + "/login?error");
 							}
 						}))
-				.logout(logout -> logout.logoutUrl("/admin/ui/logout")
+				.logout(logout -> logout.logoutRequestMatcher(request -> isPost(request, "/logout"))
 						.invalidateHttpSession(true).clearAuthentication(true)
 						.addLogoutHandler((request, response, authentication) -> {
-							var cookie = new Cookie("JSESSIONID", "");
-							cookie.setPath(request.getContextPath() + "/admin/ui");
-							cookie.setMaxAge(0);
-							cookie.setHttpOnly(true);
-							cookie.setSecure(request.isSecure());
-							response.addCookie(cookie);
+							BrowserSessionCookies.expireRoot(request, response);
 						})
 						.logoutSuccessHandler((request, response, authentication) -> responses.login(request, response)))
 				.sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
 				.exceptionHandling(errors -> errors
 						.authenticationEntryPoint((request, response, failure) -> responses.login(request, response))
-						.accessDeniedHandler((request, response, failure) ->
-								responses.error(request, response, 403, "Alleen een actieve ADMIN mag deze pagina gebruiken.")))
+						.accessDeniedHandler((request, response, failure) -> {
+							String message = BrowserResponses.uiRoot(request).equals("/dashboard")
+									? "Alleen een actief account met de rol USER mag het dashboard gebruiken."
+									: "Alleen een actieve ADMIN mag deze pagina gebruiken.";
+							if (failure instanceof CsrfException) {
+								message = "Het formulier is verlopen of ongeldig. Open de pagina opnieuw.";
+							}
+							responses.error(request, response, 403, message);
+						}))
 				.headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
 						"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
 								+ "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")))
+				.addFilterBefore(new BrowserSessionCookies(), SecurityContextHolderFilter.class)
 				.addFilterBefore(new BrowserSessionFilter(accounts, responses), AuthorizationFilter.class);
 		return http.build();
+	}
+
+	private static boolean isPost(HttpServletRequest request, String operation) {
+		String path = BrowserResponses.path(request);
+		return "POST".equals(request.getMethod())
+				&& (path.equals("/admin/ui" + operation) || path.equals("/dashboard" + operation));
 	}
 }

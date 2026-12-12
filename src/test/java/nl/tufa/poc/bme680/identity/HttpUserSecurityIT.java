@@ -23,12 +23,15 @@ import static org.hamcrest.Matchers.not;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.util.Set;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -50,6 +53,7 @@ import nl.tufa.poc.bme680.App;
 import nl.tufa.poc.bme680.DatabaseFixture;
 import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
+import nl.tufa.poc.bme680.identity.application.UserSummary;
 import nl.tufa.poc.bme680.identity.application.UserManagementException;
 import nl.tufa.poc.bme680.identity.application.IssuedMqttCredential;
 import nl.tufa.poc.bme680.identity.application.MqttAdministrationService;
@@ -75,6 +79,22 @@ class HttpUserSecurityIT {
 	private ConfigurableApplicationContext context;
 	private MockMvc mvc;
 	private final JsonMapper json = JsonMapper.builder().build();
+	private final List<Long> dashboardAccounts = new ArrayList<>();
+
+	@AfterEach
+	void disableOwnedDashboardAccounts() {
+		var service = context.getBean(UserAdministrationService.class);
+		var users = context.getBean(HttpUserRepository.class);
+		try {
+			for (long id : dashboardAccounts) {
+				if (users.findById(id).filter(user -> user.enabled()).isPresent()) {
+					service.setEnabled(administratorId(), id, false);
+				}
+			}
+		} finally {
+			dashboardAccounts.clear();
+		}
+	}
 
 	@BeforeAll
 	void start(DatabaseFixture fixture) throws Exception {
@@ -740,13 +760,183 @@ class HttpUserSecurityIT {
 	}
 
 	private MockHttpSession browserLogin(String name, String password, MockHttpSession session) throws Exception {
-		return (MockHttpSession) mvc.perform(post("/admin/ui/login").session(session).with(request -> {
+		return browserLogin("/admin/ui", name, password, session);
+	}
+
+	private MockHttpSession browserLogin(String root, String name, String password, MockHttpSession session) throws Exception {
+		return (MockHttpSession) mvc.perform(post(root + "/login").session(session).with(request -> {
 					request.setRequestedSessionId(session.getId());
 					request.setRequestedSessionIdValid(true);
 					return request;
 				}).with(csrf())
 						.param("username", name).param("password", password))
-				.andExpect(redirectedUrl("/admin/ui")).andReturn().getRequest().getSession(false);
+				.andExpect(redirectedUrl(root)).andReturn().getRequest().getSession(false);
+	}
+
+	@Test
+	void testDashboardRoleMatrixCoversFullPagesFragmentsAndUnimplementedDataPaths() throws Exception {
+		var roles = java.util.List.of(Set.of(Role.USER), Set.of(Role.ADMIN), Set.of(Role.SENSOR),
+				Set.of(Role.USER, Role.ADMIN), Set.of(Role.USER, Role.SENSOR), Set.of(Role.ADMIN, Role.SENSOR));
+		for (int index = 0; index < roles.size(); index++) {
+			String name = prefix + "dashboard" + index;
+			String password = "test-dashboard-role-secret";
+			dashboardAccount(name, password, roles.get(index));
+			var session = browserLogin("/dashboard", name, password, new MockHttpSession());
+			boolean reader = roles.get(index).contains(Role.USER);
+			boolean manager = roles.get(index).contains(Role.ADMIN);
+			for (boolean htmx : new boolean[]{false, true}) {
+				var response = mvc.perform(get("/dashboard").session(session).header("HX-Request", Boolean.toString(htmx)))
+						.andExpect(status().is(reader ? 200 : 403))
+						.andExpect(header().string("Cache-Control", containsString("no-store")))
+						.andExpect(header().string("Vary", "HX-Request")).andReturn().getResponse();
+				assertEquals(!htmx, response.getContentAsString().contains("<html"));
+				if (reader) {
+					assertTrue(response.getContentAsString().contains("Meetdashboard"));
+					assertFalse(response.getContentAsString().contains(password));
+					assertFalse(response.getContentAsString().contains("{bcrypt}"));
+				}
+				mvc.perform(get("/dashboard/data").session(session).header("HX-Request", Boolean.toString(htmx)))
+						.andExpect(status().is(reader ? 404 : 403));
+			}
+			mvc.perform(get("/admin/ui").session(session)).andExpect(status().is(manager ? 200 : 403));
+			if (reader) {
+				String html = mvc.perform(get("/dashboard").session(session)).andReturn().getResponse().getContentAsString();
+				assertEquals(manager, html.contains("href=\"/admin/ui\""));
+			}
+		}
+		mvc.perform(get("/dashboard")).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get("/dashboard").header("HX-Request", "true")).andExpect(status().isUnauthorized())
+				.andExpect(header().string("HX-Redirect", "/dashboard/login"))
+				.andExpect(content().string(not(containsString("<html"))));
+		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("name=\"_csrf\"")))
+				.andExpect(content().string(containsString("hx-history=\"false\"")));
+		for (String asset : java.util.List.of("admin.css", "admin.js", "htmx.min.js")) {
+			mvc.perform(get("/dashboard/assets/" + asset)).andExpect(status().isOk());
+		}
+	}
+
+	@Test
+	void testDashboardLoginCsrfFixationSharedLogoutAndLegacyCookieExpiry() throws Exception {
+		String name = prefix + "sharedlogin";
+		String password = "test-shared-browser-secret";
+		dashboardAccount(name, password, Set.of(Role.USER, Role.ADMIN));
+		mvc.perform(post("/dashboard/login").param("username", name).param("password", password))
+				.andExpect(status().isForbidden());
+		mvc.perform(post("/dashboard/login").with(csrf()).param("username", name).param("password", "incorrect"))
+				.andExpect(redirectedUrl("/dashboard/login?error"));
+		for (String root : java.util.List.of("/dashboard", "/admin/ui")) {
+			var before = new MockHttpSession();
+			String oldId = before.getId();
+			var session = browserLogin(root, name, password, before);
+			assertTrue(!oldId.equals(session.getId()), "Login must change the session ID");
+			mvc.perform(get("/dashboard").session(session)).andExpect(status().isOk());
+			mvc.perform(get("/admin/ui").session(session)).andExpect(status().isOk());
+			mvc.perform(get(root + "/logout").session(session)).andExpect(status().is4xxClientError());
+			mvc.perform(get("/dashboard").session(session)).andExpect(status().isOk());
+			mvc.perform(post(root + "/logout").session(session)).andExpect(status().isForbidden());
+			mvc.perform(post(root + "/logout").session(session).contentType("application/json").content("{}"))
+					.andExpect(status().isForbidden());
+			var response = mvc.perform(post(root + "/logout").session(session).with(csrf()))
+					.andExpect(redirectedUrl(root + "/login")).andReturn().getResponse();
+			assertTrue(session.isInvalid());
+			for (String path : java.util.List.of("/", "/admin/ui")) {
+				assertTrue(java.util.Arrays.stream(response.getCookies()).anyMatch(cookie ->
+						cookie.getName().equals("JSESSIONID") && path.equals(cookie.getPath()) && cookie.getMaxAge() == 0));
+			}
+			mvc.perform(get("/dashboard")).andExpect(redirectedUrl("/dashboard/login"));
+			mvc.perform(get("/admin/ui")).andExpect(redirectedUrl("/admin/ui/login"));
+		}
+	}
+
+	@Test
+	void testRootBrowserSessionCannotAuthenticateOrOverrideBasicApiRequests() throws Exception {
+		String password = "test-dashboard-api-secret";
+		var reader = dashboardAccount(prefix + "apireader", password, Set.of(Role.USER));
+		var combined = dashboardAccount(prefix + "apicombined", password, Set.of(Role.USER, Role.ADMIN, Role.SENSOR));
+		var sensor = dashboardAccount(prefix + "apisensor", password, Set.of(Role.SENSOR));
+		var readerSession = browserLogin("/dashboard", reader.username(), password, new MockHttpSession());
+		var sharedSession = browserLogin("/dashboard", combined.username(), password, new MockHttpSession());
+		mvc.perform(get("/admin/users").session(sharedSession)).andExpect(status().isUnauthorized())
+				.andExpect(header().doesNotExist("Location"));
+		mvc.perform(get("/admin/users").session(sharedSession).with(httpBasic(admin, "incorrect")))
+				.andExpect(status().isUnauthorized()).andExpect(header().doesNotExist("Location"));
+		mvc.perform(get("/admin/users").session(sharedSession).with(httpBasic(sensor.username(), password)))
+				.andExpect(status().isForbidden());
+		mvc.perform(get("/admin/users").session(readerSession).with(httpBasic(admin, adminPassword)))
+				.andExpect(status().isOk());
+		mvc.perform(get("/admin/ui").session(readerSession)).andExpect(status().isForbidden());
+		mvc.perform(get("/dashboard").session(readerSession)).andExpect(status().isOk());
+		mvc.perform(post("/bme680").session(sharedSession).with(httpBasic(admin, adminPassword))
+				.contentType("application/json").content("{}")).andExpect(status().isForbidden());
+		mvc.perform(post("/bme680").session(sharedSession).with(httpBasic(sensor.username(), password))
+				.contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+		mvc.perform(get("/dashboard").with(httpBasic(reader.username(), password)))
+				.andExpect(redirectedUrl("/dashboard/login"));
+	}
+
+	@Test
+	void testDashboardUsesCurrentUserRoleStatusPasswordRevisionAndAccountExistence() throws Exception {
+		var service = context.getBean(UserAdministrationService.class);
+		String name = prefix + "dashboardlifecycle";
+		String password = "test-dashboard-lifecycle-secret";
+		var account = dashboardAccount(name, password, Set.of(Role.USER));
+		var locked = browserLogin("/dashboard", name, password, new MockHttpSession());
+		service.setEnabled(administratorId(), account.id(), false);
+		service.setEnabled(administratorId(), account.id(), true);
+		mvc.perform(get("/dashboard").session(locked).header("HX-Request", "true"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"));
+		assertTrue(locked.isInvalid());
+		var roleSession = browserLogin("/dashboard", name, password, new MockHttpSession());
+		service.changeRoles(administratorId(), account.id(), Set.of(Role.ADMIN));
+		mvc.perform(get("/dashboard").session(roleSession)).andExpect(redirectedUrl("/dashboard/login"));
+		var adminOnly = browserLogin("/dashboard", name, password, new MockHttpSession());
+		mvc.perform(get("/dashboard").session(adminOnly)).andExpect(status().isForbidden());
+		mvc.perform(get("/admin/ui").session(adminOnly)).andExpect(status().isOk());
+		service.changeRoles(administratorId(), account.id(), Set.of(Role.USER, Role.ADMIN));
+		var oldCombined = browserLogin("/dashboard", name, password, new MockHttpSession());
+		service.changeRoles(administratorId(), account.id(), Set.of(Role.ADMIN));
+		mvc.perform(get("/admin/ui").session(oldCombined)).andExpect(redirectedUrl("/admin/ui/login"));
+		service.changeRoles(administratorId(), account.id(), Set.of(Role.USER));
+		var reset = browserLogin("/dashboard", name, password, new MockHttpSession());
+		service.resetPassword(account.id(), password);
+		mvc.perform(get("/dashboard").session(reset)).andExpect(redirectedUrl("/dashboard/login"));
+		var deleted = browserLogin("/dashboard", name, password, new MockHttpSession());
+		service.delete(administratorId(), account.id());
+		mvc.perform(get("/dashboard").session(deleted)).andExpect(redirectedUrl("/dashboard/login"));
+		assertTrue(deleted.isInvalid());
+	}
+
+	@Test
+	void testDashboardDatabaseFailureRendersSafeErrorWithoutCachedAccess() throws Exception {
+		String password = "test-dashboard-outage-secret";
+		var account = dashboardAccount(prefix + "dashboardoutage", password, Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), password, new MockHttpSession());
+		context.getBean(com.zaxxer.hikari.HikariDataSource.class).close();
+		try {
+			for (boolean htmx : new boolean[]{false, true}) {
+				var response = mvc.perform(get("/dashboard").session(session).header("HX-Request", Boolean.toString(htmx)))
+						.andExpect(status().isServiceUnavailable())
+						.andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn().getResponse();
+				String html = response.getContentAsString();
+				assertEquals(!htmx, html.contains("<html"));
+				assertTrue(html.contains("Tijdelijk niet beschikbaar"));
+				assertTrue(html.contains("Terug naar dashboard"));
+				assertFalse(html.contains(password));
+				assertFalse(html.contains("Hikari"));
+				assertFalse(html.contains("SQL"));
+				assertFalse(html.contains("Dashboardbasis beschikbaar"));
+			}
+		} finally {
+			context.close();
+			openApplication(adminPassword);
+		}
+	}
+
+	private UserSummary dashboardAccount(String name, String password, Set<Role> roles) {
+		var account = context.getBean(UserAdministrationService.class).create(name, password, true, roles);
+		dashboardAccounts.add(account.id());
+		return account;
 	}
 
 	private long administratorId() {

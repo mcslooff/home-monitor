@@ -81,8 +81,15 @@ sessie- en HTTP-clientgevolgen; wachtwoorden worden nooit teruggevuld of opnieuw
 getoond. Eigen lock/delete/demote en het verwijderen van de laatste actieve
 beheerder blijven door de backend geblokkeerd. Het meetdashboard volgt apart.
 
-Browserlogin gebruikt een in-memory sessie (30 minuten idle) met CSRF,
-sessiefixatiebescherming en een HttpOnly/SameSite=Lax-cookie onder `/admin/ui`.
+De [dashboardbasis uit #63](docs/dashboard-security.md) biedt `/dashboard`
+met login/logout en volledige-pagina-/HTMX-startpagina, uitsluitend voor USER.
+ADMIN alleen geeft geen meettoegang; USER+ADMIN kan beide interfaces gebruiken.
+Live meetwaarden, grafieken en periodeoverzichten volgen in #64/#65.
+
+Browserlogin gebruikt één gedeelde in-memory sessie (30 minuten zonder
+sessieverzoeken) met CSRF, sessiefixatiebescherming en een HttpOnly/SameSite=Lax-
+cookie op `/`. Login en logout gelden voor dashboard én beheer. Een UI-filter
+verwijdert de oude `/admin/ui`-cookie; herstart vereist opnieuw aanmelden.
 Status, rollen, account-ID en persistente sessierevisie worden bij ieder verzoek
 opnieuw gecontroleerd. Lock/unlock, rolwijzigingen en passwordreset maken oude
 logins ongeldig; opnieuw aanmelden is nodig. De bestaande JSON-API's blijven
@@ -289,7 +296,7 @@ Bij de eerste start met een lege gebruikerstabel moet de operator `BOOTSTRAP_ADM
 De initialisatie maakt precies één actieve `ADMIN` aan en wordt vóór beschikbaarheid van HTTP en MQTT uitgevoerd. Zodra er gebruikers bestaan, worden bootstrapcredentials genegeerd: opnieuw starten wijzigt geen accounts of wachtwoorden. Verwijder de bootstrapsecret na de eerste start uit de configuratie. Een niet-lege database zonder actieve beheerder wordt niet automatisch hersteld met een nieuw account; opstarten faalt en vereist een beperkte operatorherstelactie of een bekende, compatibele back-up. Een beheerder kan wachtwoorden van bestaande accounts via de beheer-API herstellen.
 
 De HTTP-JSON-API's gebruiken stateless Basic-authenticatie, geen browsersessies
-of tokens. Alleen `/admin/ui` gebruikt formulierlogin en sessies. Ontbrekende,
+of tokens. `/admin/ui` en `/dashboard` delen formulierlogin en één browsersessie. Ontbrekende,
 onjuiste en uitgeschakelde credentials leveren bij geldige JSON-API-aanvragen
 `401` op; onvoldoende rechten leveren `403` op.
 
@@ -451,6 +458,7 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    querybudgetten. Alleen USER krijgt meettoegang (ADMIN alleen niet).
    De eigenaar heeft D1–D5 goedgekeurd, met minuut-/uur-/dag-/week-/maand-/
    kwartaal-/jaaroverzichten en één samplegemiddelde: elke meting telt even zwaar.
-   Er is nog geen dashboard of nieuwe USER-bevoegdheid geïmplementeerd.
+   De lees-/aggregatielaag en beveiligde USER-dashboardbasis zijn geïmplementeerd;
+   de meetwaardenschermen uit #64/#65 volgen nog. Dit autoriseert geen uitrol.
 5. **Meer bronnen aansluiten.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
 6. **Bronnen vergelijken.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.
