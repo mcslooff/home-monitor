@@ -135,7 +135,8 @@ bewuste actie vereist opnieuw een formulier en zo nodig het wachtwoord.
   goedgekeurde devuitrol staat hieronder. Private trusted-network-grenzen en de
   geaccepteerde brokerbeperkingen blijven ongewijzigd.
 
-De permanente Playwright Java/CI-suite blijft afzonderlijk werk voor #47.
+De [vaste Playwright Java/CI-smoke uit #47](admin-ui-verification.md) bouwt hierop
+voort, zonder alle lifecycle-/DB-permutaties opnieuw in de browser te testen.
 Lokale logs/screenshots staan buiten Git onder `/tmp/opencode/home-monitor-46-*`.
 
 ## Goedgekeurde lokale devuitrol (8 december 2026)

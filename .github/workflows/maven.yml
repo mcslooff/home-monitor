@@ -58,7 +58,8 @@ jobs:
     # Keep the check visible, but skip Maven for docs-only changes. Filter failures
     # fall back to a build rather than silently accepting unverified code.
     if: ${{ !cancelled() && needs.changes.outputs.build_required != 'false' }}
-    runs-on: ubuntu-latest
+    # Playwright's pinned Chromium revision uses this supported OS dependency set.
+    runs-on: ubuntu-24.04
 
     steps:
     - uses: actions/checkout@v7
@@ -70,6 +71,8 @@ jobs:
         cache: maven
     - name: Check Java style
       run: mvn -B checkstyle:check --file pom.xml
+    - name: Install pinned Playwright Chromium and system dependencies
+      run: mvn -B exec:java -Dexec.args="install --with-deps --only-shell chromium"
     - name: Build with Maven
       run: mvn -B verify --file pom.xml
     - name: Summarize coverage

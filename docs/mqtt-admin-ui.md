@@ -122,7 +122,8 @@ ongewijzigd: geen volledige topicisolatie of verliesvrije levering.
 - Screenshots van overzicht, accountdetails en beheeroverzicht visueel bekeken.
   Op 390 pixels breed geen pagina-overflow op start, lijst, aanmaakformulier of
   accountdetail. Dit is geen volledige toegankelijkheidsaudit of bewijs voor
-  andere browsers; de lokale browsersmoke is nog geen permanente CI-suite.
+  andere browsers. Deze lokale smoke staat los van de later toegevoegde
+  [vaste CI-smoke uit #47](admin-ui-verification.md).
 
 Logs en screenshots staan buiten Git onder `/tmp/opencode/admin-ui-usability-*`.
 De browsersmoke heeft geen live accounts, brokerconfiguratie of meetgegevens gewijzigd.

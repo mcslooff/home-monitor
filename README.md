@@ -109,11 +109,18 @@ De `pom.xml` specificeert Java 21. Voor lokaal ontwikkelen heb je een JDK, Maven
 
 De instellingen staan in [application.yml](src/main/resources/application.yml). `MQTT_BROKER_URL` bepaalt waar Camel verbindt; de ingebouwde broker blijft afzonderlijk op zijn ingestelde host/poort draaien. Een andere URL configureert of beveiligt de externe broker niet. Die vereist zelfstandig equivalente account-, topic- en client-ID-controles. Lokale provisioning, revocatie en Flyway-migraties veranderen geen externe broker.
 
-Bouw en verifieer de applicatie met Java 21 en Maven:
+Bouw en verifieer de applicatie met Java 21 en Maven. Installeer vóór de eerste
+`verify` de vastgezette Playwright-browser voor de beheerinterface-smoke:
 
 ```sh
+mvn -B exec:java -Dexec.args="install --only-shell chromium"
 mvn -B verify
 ```
+
+CI installeert ook de OS-bibliotheken op `ubuntu-24.04`. Ontbrekende browser/
+bibliotheken geven een testfout, geen skip of systeembrowserfallback.
+Zie [browser-/securityverificatie](docs/admin-ui-verification.md) voor de kleine
+Java/JUnit-smoke, privacymaatregelen en verificatiegrenzen.
 
 `verify` start met Testcontainers tijdelijke MariaDB 11.8-databases en test migraties, databaseconstraints, repositories en begrensd DB-herstel. Ook wordt de gebouwde JAR gestart in een tijdelijke werkmap met lokale, geïsoleerde HTTP- en MQTT-poorten. De packaged-app-test controleert gecommitte HTTP-/MQTT-rijen, behoud van exacte waarden en tijden na een nieuwe JVM-start, identieke replay en verse MQTT-ingestie na herstart. Een andere test verifieert dat een databasefout het opstarten blokkeert voordat HTTP of MQTT verbindingen accepteert. Containers en processen worden na afloop gestopt. `mvn test` voert alleen de unittests uit.
 

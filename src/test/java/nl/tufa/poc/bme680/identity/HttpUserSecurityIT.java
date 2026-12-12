@@ -276,6 +276,34 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testFragmentMutationsRequireCsrfAndCurrentAdministratorRegardlessOfHxHeader() throws Exception {
+		String root = "/admin/ui/users";
+		var service = context.getBean(UserAdministrationService.class);
+		var target = service.create(prefix + "fragment", "test-fragment-password", true, Set.of(Role.ADMIN));
+		var administrator = browserLogin(admin, adminPassword, new MockHttpSession());
+		var form = userForm(administrator, target.id(), "roles");
+		mvc.perform(post(root + "/" + target.id() + "/roles").session(administrator).header("HX-Request", "true")
+				.param("nonce", (String) form.get("nonce")).param("roles", "USER").param("confirmed", "true"))
+				.andExpect(status().isForbidden()).andExpect(content().string(not(containsString("<html"))));
+		assertEquals(Set.of(Role.ADMIN), service.get(target.id()).roles());
+		var stale = browserLogin(target.username(), "test-fragment-password", new MockHttpSession());
+		service.changeRoles(administratorId(), target.id(), Set.of(Role.USER));
+		mvc.perform(post(root + "/" + target.id() + "/roles").session(stale).with(csrf()).header("HX-Request", "true")
+				.param("nonce", "unused").param("roles", "USER").param("confirmed", "true"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"))
+				.andExpect(content().string(not(containsString("<html"))));
+		assertTrue(stale.isInvalid());
+		var nonAdmin = browserLogin(target.username(), "test-fragment-password", new MockHttpSession());
+		mvc.perform(post(root + "/" + target.id() + "/roles").session(nonAdmin).with(csrf()).header("HX-Request", "true")
+				.param("nonce", "unused").param("roles", "USER").param("confirmed", "true"))
+				.andExpect(status().isForbidden()).andExpect(content().string(not(containsString("<html"))));
+		mvc.perform(post(root + "/" + target.id() + "/roles").session(new MockHttpSession()).with(csrf())
+				.header("HX-Request", "true").param("nonce", "unused").param("roles", "USER").param("confirmed", "true"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"));
+		assertEquals(Set.of(Role.USER), service.get(target.id()).roles());
+	}
+
+	@Test
 	void testAuthorizationMatrixAndJsonOnlyCsrfBoundary() throws Exception {
 		String sensor = prefix + "sensor";
 		String user = prefix + "user";
