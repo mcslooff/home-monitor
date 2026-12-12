@@ -443,6 +443,14 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    - Formulieren en HTMX-mutaties met CSRF-bescherming beveiligen en nieuw
      uitgegeven MQTT-secrets uitsluitend eenmalig tonen. Verwijderen of intrekken
      van toegang mag opgeslagen meetgeschiedenis niet verwijderen.
-4. **Metingen zichtbaar maken.** Bouw daarna een webdashboard met live waarden, historische grafieken en periodieke overzichten.
+4. **Metingen zichtbaar maken.** Bouw daarna een webdashboard met live waarden,
+   historische grafieken en periodieke overzichten.
+   [Roadmap 4 / #59](https://github.com/mcslooff/home-monitor/issues/59) bevat acht
+   deelissues (#60–#67). Het [dashboardcontract uit #60](docs/dashboard-contract.md)
+   beschrijft schermen, leesrechten, sessies, tijd-/aggregatieregels en
+   querybudgetten. Alleen USER krijgt meettoegang (ADMIN alleen niet).
+   De eigenaar heeft D1–D5 goedgekeurd, met minuut-/uur-/dag-/week-/maand-/
+   kwartaal-/jaaroverzichten en één samplegemiddelde: elke meting telt even zwaar.
+   Er is nog geen dashboard of nieuwe USER-bevoegdheid geïmplementeerd.
 5. **Meer bronnen aansluiten.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
 6. **Bronnen vergelijken.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.

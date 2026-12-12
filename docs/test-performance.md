@@ -16,6 +16,7 @@ Each class has a separate logical database, initialized by the container's
 - `packagedapplicationit`
 - `measurementstoreit`
 - `adminbrowserit`
+- `measurementreadit`
 
 The migration class's database starts empty, so V4 seeding and the V4-to-V5
 upgrade still run unchanged. Sharing a server does not mean sharing bootstrap
@@ -49,6 +50,15 @@ after each test. Fresh contexts remain where they are part of the assertion:
 - Alternate pool sizes, clock-policy configuration, and JDBC timezone tests;
   configuration is reset before another test can use the fixture.
 - The V4 legacy context is separate from the V5 repository context.
+
+`MeasurementReadIT` runs its one-million-row query fixture last. On the shared
+disposable server, root-fixture disposal removes that entire test database;
+deleting a million soon-to-be-discarded rows is not part of each test's cleanup.
+For an explicitly supplied external test database, cleanup still selects only
+the unique owned prefix's indexed IDs and deletes at most 500 keys per batch.
+Other cases retain per-test cleanup. This ordering is intentional, unlike the
+older randomized-order repository check recorded below.
+See [bounded measurement query verification](measurement-queries.md).
 
 Repository/DB-reader/cleanup configurations exclude unused Camel auto-configuration
 and are marked `@TestConfiguration`, so those exclusions cannot leak into the
