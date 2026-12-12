@@ -84,7 +84,8 @@ klembord valt buiten DOM-/history-opruiming; wis het na veilige opslag zelf.
   beschikbaarheidsmeting; externe clientconfiguratie blijft handwerk.
 - Responsieve lichte vormgeving, toetsenbordfocus, skip-link, gelabelde velden
   en tekst bij statuskleuren. Brede tabellen scrollen binnen hun eigen vlak.
-  Gebruikersbeheer en het meetdashboard blijven afzonderlijk vervolgwerk.
+  [Gebruikersbeheer](http-user-admin-ui.md) is afzonderlijk gerealiseerd;
+  het meetdashboard blijft vervolgwerk.
 
 ## Onderbreking en fouten
 
