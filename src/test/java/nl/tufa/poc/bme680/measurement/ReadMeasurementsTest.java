@@ -25,11 +25,13 @@ import nl.tufa.poc.bme680.measurement.application.MeasurementReadException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementReadException.Reason;
 import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementWindowLimitException;
+import nl.tufa.poc.bme680.measurement.application.MeasurementAggregationLimitException;
 import nl.tufa.poc.bme680.measurement.application.ReadMeasurements;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryCursor;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSourcePage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementReadRepository;
 
 class ReadMeasurementsTest {
@@ -69,6 +71,8 @@ class ReadMeasurementsTest {
 		var window = new MeasurementWindow("room", START, START.plusSeconds(60));
 		when(repository.history(window, null)).thenThrow(new MeasurementWindowLimitException());
 		assertThrows(MeasurementWindowLimitException.class, () -> reads.history(window, null));
+		when(repository.series(window, Duration.ofMinutes(5))).thenThrow(new MeasurementAggregationLimitException());
+		assertThrows(MeasurementAggregationLimitException.class, () -> reads.series(window, Duration.ofMinutes(5)));
 		assertEquals("room", reads.latest("room").deviceId());
 	}
 
@@ -124,6 +128,11 @@ class ReadMeasurementsTest {
 				assertTrue(entered.await(10, TimeUnit.SECONDS));
 				assertEquals(Reason.CAPACITY,
 						assertThrows(MeasurementReadException.class, () -> reads.sources(null)).getReason());
+				var window = new MeasurementWindow("room", START, START.plusSeconds(60));
+				assertEquals(Reason.CAPACITY, assertThrows(MeasurementReadException.class,
+						() -> reads.series(window, Duration.ofMinutes(5))).getReason());
+				assertEquals(Reason.CAPACITY, assertThrows(MeasurementReadException.class,
+						() -> reads.periods(window, MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5))).getReason());
 			} finally {
 				release.countDown();
 			}

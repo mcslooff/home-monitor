@@ -21,7 +21,7 @@ public interface MeasurementReadProbeRepository extends Repository<MeasurementEn
 				'fixture', DATE_ADD('2025-01-01 00:00:00', INTERVAL (seq + :offset) SECOND),
 				DATE_ADD('2025-01-01 00:00:01.123', INTERVAL (seq + :offset) SECOND),
 				18.293, 45.123, 1013.890, 1146.9, 3.75
-			FROM seq_0_to_9999
+			FROM seq_0_to_999
 			""", nativeQuery = true)
 	void seedBatch(@Param("prefix") String prefix, @Param("offset") int offset);
 
@@ -56,4 +56,11 @@ public interface MeasurementReadProbeRepository extends Repository<MeasurementEn
 			ORDER BY m.device_id
 			""", nativeQuery = true)
 	String explainSources(@Param("after") String after);
+
+	@Query(value = "EXPLAIN FORMAT=JSON " + SpringDataMeasurementRepository.BUCKET_STATISTICS_SQL, nativeQuery = true)
+	String explainAggregation(@Param("deviceId") String deviceId, @Param("from") String from,
+			@Param("to") String to, @Param("seconds") int seconds, @Param("calendarCode") int calendarCode,
+			@Param("cut1") String cut1, @Param("cut2") String cut2, @Param("cut3") String cut3,
+			@Param("offset0") int offset0, @Param("offset1") int offset1,
+			@Param("offset2") int offset2, @Param("offset3") int offset3);
 }

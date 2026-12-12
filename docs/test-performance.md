@@ -59,6 +59,15 @@ the unique owned prefix's indexed IDs and deletes at most 500 keys per batch.
 Other cases retain per-test cleanup. This ordering is intentional, unlike the
 older randomized-order repository check recorded below.
 See [bounded measurement query verification](measurement-queries.md).
+The #62 aggregation extension keeps that lifecycle and the same two read
+admission permits. Its final local `clean verify` passed 163 tests in 9m38s;
+13 read/aggregation integration cases took 69.37s, including the million-row
+fixture and repeated query observations. These are individual observations,
+not a controlled speed comparison. See [aggregation verification and limits](measurement-aggregations.md).
+Temporary console diagnostics and repeated timing loops were subsequently
+removed after review; permanent tests retain their data/budget/query-plan
+assertions. The recorded timings above describe the earlier measured runs,
+not ongoing console reporting from every verification.
 
 Repository/DB-reader/cleanup configurations exclude unused Camel auto-configuration
 and are marked `@TestConfiguration`, so those exclusions cannot leak into the
