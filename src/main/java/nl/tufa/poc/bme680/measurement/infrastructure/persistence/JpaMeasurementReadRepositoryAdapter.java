@@ -7,6 +7,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.time.Duration;
+import java.util.List;
 
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -15,12 +17,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundException;
+import nl.tufa.poc.bme680.measurement.application.MeasurementAggregationLimitException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementWindowLimitException;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryCursor;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryPage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSourcePage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementReadRepository;
 
 @Repository
@@ -49,13 +54,7 @@ public class JpaMeasurementReadRepositoryAdapter implements MeasurementReadRepos
 		return snapshot(() -> {
 			var from = lowerBound(window.from());
 			var to = lowerBound(window.to());
-			long count = measurements.boundedSampleCount(window.deviceId(), from, to, MAX_WINDOW_SAMPLES + 1);
-			if (count > MAX_WINDOW_SAMPLES) {
-				throw new MeasurementWindowLimitException();
-			}
-			if (count == 0 && measurements.latest(window.deviceId()).isEmpty()) {
-				throw new MeasurementSourceNotFoundException();
-			}
+			checkedCount(window, MAX_WINDOW_SAMPLES);
 			var rows = measurements.history(window.deviceId(), from, to,
 					cursor == null ? null : lowerBound(cursor.after()), PAGE_SIZE + 1);
 			var page = rows.stream().limit(PAGE_SIZE).map(MeasurementPersistenceMapper::toDomain).toList();
@@ -65,8 +64,47 @@ public class JpaMeasurementReadRepositoryAdapter implements MeasurementReadRepos
 		});
 	}
 
+	@Override
+	public MeasurementSeries series(MeasurementWindow window, Duration gapThreshold) {
+		return snapshot(() -> {
+			long count = checkedCount(window, MAX_AGGREGATION_SAMPLES);
+			if (count <= MeasurementBucketPeriod.MAX_POINTS) {
+				var rows = measurements.history(window.deviceId(), lowerBound(window.from()), lowerBound(window.to()),
+						null, MeasurementBucketPeriod.MAX_POINTS);
+				return new MeasurementSeries(window, MeasurementBucketPeriod.RAW, gapThreshold,
+						rows.stream().map(MeasurementPersistenceMapper::toDomain).toList(), List.of());
+			}
+			return new MeasurementAggregationReader(measurements).aggregate(window,
+					MeasurementBucketPeriod.automatic(window), gapThreshold, count);
+		});
+	}
+
+	@Override
+	public MeasurementSeries periods(MeasurementWindow window, MeasurementBucketPeriod period, Duration gapThreshold) {
+		period.spans(window);
+		return snapshot(() -> {
+			long count = checkedCount(window, MAX_AGGREGATION_SAMPLES);
+			return new MeasurementAggregationReader(measurements).aggregate(window, period, gapThreshold, count);
+		});
+	}
+
+	private long checkedCount(MeasurementWindow window, int maximumSamples) {
+		long count = measurements.boundedSampleCount(window.deviceId(), lowerBound(window.from()), lowerBound(window.to()),
+				maximumSamples + 1);
+		if (count > maximumSamples) {
+			if (maximumSamples == MAX_AGGREGATION_SAMPLES) {
+				throw new MeasurementAggregationLimitException();
+			}
+			throw new MeasurementWindowLimitException();
+		}
+		if (count == 0 && measurements.latest(window.deviceId()).isEmpty()) {
+			throw new MeasurementSourceNotFoundException();
+		}
+		return count;
+	}
+
 	/** Stored keys are whole seconds: ceil both bounds so subsecond filters retain exact membership. */
-	private static String lowerBound(Instant instant) {
+	static String lowerBound(Instant instant) {
 		var ceiling = instant.getNano() == 0 ? instant : Instant.ofEpochSecond(instant.getEpochSecond() + 1);
 		// Exclusive ceiling above the last stored second still includes that final key.
 		if (ceiling.equals(Instant.ofEpochSecond(253402300800L))) {

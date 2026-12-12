@@ -255,7 +255,7 @@ timezoneconversie: behoud expliciete UTC-mapping uit de opslagadapter.
 | Historietabel | 100 rijen/pagina, één lookahead, `measured_at` keyset binnen bron/range, geen grote OFFSET |
 | Grafiek / periodes | 600 samples/buckets; nooit stil afkappen alsof het hele interval getoond is |
 | Tijdvak | Maximaal 366 dagen/request; automatisch fijnste passende bucketresolutie |
-| Ruwe rijen per bron/range | Maximaal 200.000 onderliggende samples, ook voor aggregatie; groter → 400 met korter-vensteradvies |
+| Ruwe rijen per bron/range | Historiepagina's: maximaal 200.000; reeksen en periodeoverzichten: maximaal 50.000 onderliggende samples; groter → 400 met korter-vensteradvies |
 | DB-werk per datarequest | Maximaal 3 begrensde meetqueries, één read-only snapshot; geen N+1 of onbeperkte preflight |
 | Reads tegelijk | Hoogstens 2 dashboard-data-use-cases per applicatie, permit vóór connectie; geen queue/inline retry |
 | SQL / transactie | Statementlimiet maximaal bestaande 2 s; read-transactietarget 2 s, bestaande connect-/socketlimieten niet verruimen |
@@ -263,15 +263,16 @@ timezoneconversie: behoud expliciete UTC-mapping uit de opslagadapter.
 | Foutbackoff | 20/40/80 s, cap 80 s; succes terug naar 10 s, verborgen tab pauzeert |
 
 Het rijbudget is geen database-`COUNT(*)` over onbeperkte historie: doe een
-begrensde indexprobe tot 200.001 samples, waarna binnen hetzelfde snapshot
-geaggregeerd kan worden. Raw-versus-bucketkeuze gebruikt eveneens een begrensde
+begrensde indexprobe tot 200.001 sleutels voor historiepagina's en 50.001 voor
+reeksen/periodeoverzichten, waarna binnen hetzelfde snapshot geaggregeerd kan
+worden. Raw-versus-bucketkeuze gebruikt eveneens een begrensde
 probe of hergebruikt de budgetprobe; geen volledige metingenlijst voor die keuze.
 Implementatie moet aantonen dat dit binnen drie queries past en geen
 credentiallookup per meetrij vereist. Voor broncatalogus/latest-overzicht geen
 globale preflight die zelf alles scant; gebruik het bestaande indexplan en
 statementlimiet, en verifieer op de volledige representatieve dataset.
 
-200.000 is een logische rangegrens, geen garantie over fysieke DB-pages/
+De samplelimiet is een logische rangegrens, geen garantie over fysieke DB-pages/
 optimizerwerk. Ook binnen dat budget kan SQL time-out geven → 503, nooit
 gedeeltelijke “geslaagde” grafiek. Verboden: een engine-rowlimit met stil
 gedeeltelijk aggregatieresultaat. Op te grote vensters helpen minder SVG-punten
@@ -349,7 +350,7 @@ Representatieve queryverificatie uitsluitend op disposable MariaDB 11.8:
    een kleine fixture met meer dan 100 bronnen voor cataloguspaginering.
    Neem sparse buckets, case-distincte IDs en vertraagde inserts op.
 2. Meet cold en warm bronlijst/latest, raw pagina, maximale 600-bucketquery en
-   periodeoverzicht, ook rond 200.000/200.001 samples. Registreer hardware,
+   periodeoverzicht, ook rond 50.000/50.001 samples (historie: 200.000/200.001). Registreer hardware,
    datasetverdeling, EXPLAIN, SQL-aantal, respons-/punt-/rijaantallen en tijden.
    Streef bij deze referentiedataset naar p95 ≤ 1 s voor warme datarequests
    (minimaal 20 waarnemingen per representatieve query); geen universele SLA.
@@ -387,6 +388,12 @@ D2/D4/D5 goedgekeurd en D3 uitgebreid naar zeven periodetypen. Daarna heeft de
 eigenaar verduidelijkt dat het afzonderlijke gemiddelde vervalt: alleen het
 rekenkundige samplegemiddelde, waarbij iedere meting even zwaar telt.
 De reviewblokkades D1–D5 zijn daarmee opgeheven.
+Tijdens #62 heeft de eigenaar expliciet ingestemd met een D4-bijstelling:
+**50.000 samples voor reeksen en periodeoverzichten**, na timeouts op de
+200.000-sample-aggregatiecase. Historiepagina's behouden 200.000; SQL-/transactie-
+en driverlimieten blijven ongewijzigd. Prestatieverbeterende indexvoorstellen
+zijn toegestaan, maar worden niet zonder meetbewijs of als live wijziging
+ingevoerd. Zie [aggregatieverificatie en indexafweging](measurement-aggregations.md).
 Dit akkoord autoriseert geen implementatie van andere issues of deployment.
 
 Documentatieverificatie op 12 december 2026: bronreview tegen bovengenoemde

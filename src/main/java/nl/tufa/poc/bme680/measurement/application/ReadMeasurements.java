@@ -3,6 +3,7 @@ package nl.tufa.poc.bme680.measurement.application;
 import java.util.Objects;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
+import java.time.Duration;
 
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.measurement.application.MeasurementReadException.Reason;
@@ -11,6 +12,9 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryCursor;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryPage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSourcePage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketLimitException;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementReadRepository;
 
 /** Two concurrent data calls, no queue/retries; a permit precedes repository/connection access. */
@@ -39,6 +43,24 @@ public class ReadMeasurements {
 		return read(() -> repository.history(window, cursor));
 	}
 
+	public MeasurementSeries series(MeasurementWindow window, Duration gapThreshold) {
+		validateGap(gapThreshold);
+		Objects.requireNonNull(window, "window");
+		return read(() -> repository.series(window, gapThreshold));
+	}
+
+	public MeasurementSeries periods(MeasurementWindow window, MeasurementBucketPeriod period, Duration gapThreshold) {
+		validateGap(gapThreshold);
+		Objects.requireNonNull(period, "period").spans(window);
+		return read(() -> repository.periods(window, period, gapThreshold));
+	}
+
+	private static void validateGap(Duration gapThreshold) {
+		if (gapThreshold == null || gapThreshold.isZero() || gapThreshold.isNegative()) {
+			throw new IllegalArgumentException("Measurement gap threshold must be positive");
+		}
+	}
+
 	private <T> T read(Supplier<T> operation) {
 		if (Thread.currentThread().isInterrupted()) {
 			throw new MeasurementReadException(Reason.INTERRUPTED, null);
@@ -52,7 +74,8 @@ public class ReadMeasurements {
 				throw new MeasurementReadException(Reason.INTERRUPTED, null);
 			}
 			return result;
-		} catch (MeasurementReadException | MeasurementSourceNotFoundException | MeasurementWindowLimitException exception) {
+		} catch (MeasurementReadException | MeasurementSourceNotFoundException | MeasurementWindowLimitException
+				| MeasurementAggregationLimitException | MeasurementBucketLimitException exception) {
 			throw exception;
 		} catch (RuntimeException exception) {
 			throw new MeasurementReadException(Reason.STORAGE, exception);

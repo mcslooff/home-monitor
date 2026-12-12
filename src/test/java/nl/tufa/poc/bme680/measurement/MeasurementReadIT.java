@@ -13,7 +13,8 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 
 import java.time.Instant;
-import java.util.ArrayList;
+import java.time.Duration;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.TimeZone;
 import java.util.UUID;
@@ -59,9 +60,12 @@ import nl.tufa.poc.bme680.measurement.application.MeasurementReadException;
 import nl.tufa.poc.bme680.measurement.application.InvalidMeasurementTimeException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementWindowLimitException;
+import nl.tufa.poc.bme680.measurement.application.MeasurementAggregationLimitException;
 import nl.tufa.poc.bme680.measurement.application.ReadMeasurements;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementMetric;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository;
 import nl.tufa.poc.bme680.measurement.infrastructure.MeasurementReadConfiguration;
 import nl.tufa.poc.bme680.measurement.infrastructure.MeasurementTimeConfiguration;
@@ -218,6 +222,9 @@ class MeasurementReadIT {
 			assertEquals(old, reads.latest(prefix));
 			assertEquals(List.of(old), reads.history(
 					new MeasurementWindow(prefix, START, START.plusSeconds(1)), null).measurements());
+			assertEquals(old.temperature(), reads.periods(new MeasurementWindow(prefix, START, START.plusSeconds(1)),
+					MeasurementBucketPeriod.DAY, Duration.ofMinutes(5)).buckets().getFirst()
+					.statistics().get(MeasurementMetric.TEMPERATURE).average());
 			assertThrows(InvalidMeasurementTimeException.class, () -> writes.store(sample(prefix, 1)));
 		} finally {
 			TimeZone.setDefault(previous);
@@ -235,6 +242,12 @@ class MeasurementReadIT {
 				new MeasurementWindow(prefix, maximum, maximum.plusSeconds(1)), null).measurements());
 		assertTrue(reads.history(new MeasurementWindow(prefix, maximum.plusNanos(1), maximum.plusSeconds(1)),
 				null).measurements().isEmpty());
+		for (var period : List.of(MeasurementBucketPeriod.MINUTE, MeasurementBucketPeriod.HOUR,
+				MeasurementBucketPeriod.DAY, MeasurementBucketPeriod.WEEK, MeasurementBucketPeriod.MONTH,
+				MeasurementBucketPeriod.QUARTER, MeasurementBucketPeriod.YEAR)) {
+			assertEquals(1, reads.periods(new MeasurementWindow(prefix, maximum, maximum.plusSeconds(1)),
+					period, Duration.ofMinutes(5)).buckets().getFirst().count());
+		}
 	}
 
 	@Test
@@ -246,15 +259,129 @@ class MeasurementReadIT {
 			doAnswer(invocation -> {
 				long count = actual.boundedSampleCount(invocation.getArgument(0), invocation.getArgument(1),
 						invocation.getArgument(2), invocation.getArgument(3));
-				executor.submit(() -> writes.store(sample(prefix, 1))).get(10, TimeUnit.SECONDS);
+				executor.submit(() -> writes.store(sample(prefix, (int) count))).get(10, TimeUnit.SECONDS);
 				return count;
 			}).when(intercepted).boundedSampleCount(anyString(), anyString(), anyString(), anyInt());
 			var reader = new ReadMeasurements(new JpaMeasurementReadRepositoryAdapter(intercepted,
 					context.getBean(PlatformTransactionManager.class)));
-			var window = new MeasurementWindow(prefix, START, START.plusSeconds(2));
+			var window = new MeasurementWindow(prefix, START, START.plusSeconds(3));
 			assertEquals(List.of(sample(prefix, 0)), reader.history(window, null).measurements());
 			assertEquals(List.of(sample(prefix, 0), sample(prefix, 1)), reads.history(window, null).measurements());
+			assertEquals(2, reader.periods(window, MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5))
+					.buckets().getFirst().count());
+			assertEquals(3, reads.periods(window, MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5))
+					.buckets().getFirst().count());
 		}
+	}
+
+	@Test
+	void testMinuteStatisticsUseExactSumsSampleCountsAndFinalHalfEvenRounding() {
+		writes.store(temperature(sample(prefix, 0), "0.000001"));
+		writes.store(temperature(sample(prefix, 1), "0"));
+		writes.store(temperature(sample(prefix, 60), "0.000003"));
+		writes.store(temperature(sample(prefix, 61), "0"));
+		var result = bounded(() -> reads.periods(new MeasurementWindow(prefix, START, START.plusSeconds(120)),
+				MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5)), 3);
+		var first = result.buckets().getFirst().statistics().get(MeasurementMetric.TEMPERATURE);
+		var last = result.buckets().getLast().statistics().get(MeasurementMetric.TEMPERATURE);
+		assertEquals(new BigDecimal("0.000000"), first.average());
+		assertEquals(new BigDecimal("0.000002"), last.average());
+		assertEquals(new BigDecimal("0.000001"), first.combine(last).average());
+		assertEquals(4, first.combine(last).count());
+		for (var metric : MeasurementMetric.values()) {
+			assertEquals(2, result.buckets().getFirst().statistics().get(metric).count());
+		}
+		var maximum = "99999999999999.999999";
+		writes.store(temperature(sample(prefix + "max", 0), maximum));
+		writes.store(temperature(sample(prefix + "max", 1), maximum));
+		var large = reads.periods(new MeasurementWindow(prefix + "max", START, START.plusSeconds(2)),
+				MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5)).buckets().getFirst()
+				.statistics().get(MeasurementMetric.TEMPERATURE);
+		assertEquals(new BigDecimal(maximum), large.average());
+		assertEquals(new BigDecimal("199999999999999.999998"), large.sum());
+	}
+
+	@Test
+	void testSparseAndEmptyBucketsRetainGapsExtremaAndPartialBoundaries() {
+		writes.store(temperature(sample(prefix, 0), "10"));
+		writes.store(temperature(sample(prefix, 400), "50"));
+		writes.store(temperature(sample(prefix, 3600), "0"));
+		var result = reads.periods(new MeasurementWindow(prefix, START, START.plusSeconds(10800)),
+				MeasurementBucketPeriod.HOUR, Duration.ofMinutes(5));
+		assertEquals(3, result.buckets().size());
+		assertTrue(result.buckets().getFirst().gapWithin());
+		assertTrue(result.buckets().get(1).gapBefore());
+		assertEquals(new BigDecimal("50.000000"), result.buckets().getFirst()
+				.statistics().get(MeasurementMetric.TEMPERATURE).maximum());
+		assertEquals(0, result.buckets().getLast().count());
+		assertNull(result.buckets().getLast().first());
+		assertNull(result.buckets().getLast().statistics().get(MeasurementMetric.HUMIDITY).average());
+		var clipped = reads.periods(new MeasurementWindow(prefix, START.plusSeconds(1), START.plusSeconds(3661)),
+				MeasurementBucketPeriod.HOUR, Duration.ofMinutes(5));
+		assertTrue(clipped.buckets().getFirst().span().partial());
+		assertTrue(clipped.buckets().getLast().span().partial());
+		assertEquals(1, clipped.buckets().getFirst().count());
+		var empty = bounded(() -> reads.periods(new MeasurementWindow(prefix, START.plusSeconds(10800),
+				START.plusSeconds(14400)), MeasurementBucketPeriod.HOUR, Duration.ofMinutes(5)), 3);
+		assertEquals(0, empty.buckets().getFirst().count());
+		assertThrows(MeasurementSourceNotFoundException.class, () -> reads.periods(
+				new MeasurementWindow(prefix + "missing", START, START.plusSeconds(60)),
+				MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5)));
+	}
+
+	@Test
+	void testCalendarAggregationMatchesDstIsoWeeksMonthsQuartersAndLeapYear() {
+		var spring = new MeasurementWindow(prefix, Instant.parse("2026-03-28T23:00:00Z"),
+				Instant.parse("2026-03-29T22:00:00Z"));
+		writes.store(at(prefix, spring.from()));
+		writes.store(at(prefix, spring.to().minusSeconds(1)));
+		writes.store(at(prefix, spring.to()));
+		assertEquals(2, reads.periods(spring, MeasurementBucketPeriod.DAY, Duration.ofMinutes(5))
+				.buckets().getFirst().count());
+		var fall = new MeasurementWindow(prefix, Instant.parse("2026-10-24T22:00:00Z"),
+				Instant.parse("2026-10-25T23:00:00Z"));
+		writes.store(at(prefix, Instant.parse("2026-10-25T00:30:00Z")));
+		writes.store(at(prefix, Instant.parse("2026-10-25T01:30:00Z")));
+		var hours = reads.periods(fall, MeasurementBucketPeriod.HOUR, Duration.ofMinutes(5));
+		assertEquals(25, hours.buckets().size());
+		assertEquals(1, hours.buckets().get(2).count());
+		assertEquals(1, hours.buckets().get(3).count());
+		assertEquals(2, reads.periods(fall, MeasurementBucketPeriod.DAY, Duration.ofMinutes(5))
+				.buckets().getFirst().count());
+		writes.store(at(prefix, Instant.parse("2024-02-29T12:00:00Z")));
+		writes.store(at(prefix, Instant.parse("2024-12-30T00:00:00Z")));
+		writes.store(at(prefix, Instant.parse("2025-01-01T00:00:00Z")));
+		var leap = new MeasurementWindow(prefix, Instant.parse("2023-12-31T23:00:00Z"),
+				Instant.parse("2024-12-31T23:00:00Z"));
+		for (var period : List.of(MeasurementBucketPeriod.MONTH, MeasurementBucketPeriod.QUARTER, MeasurementBucketPeriod.YEAR)) {
+			assertEquals(2, reads.periods(leap, period, Duration.ofMinutes(5))
+					.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
+		}
+		var week = new MeasurementWindow(prefix, Instant.parse("2024-12-29T23:00:00Z"),
+				Instant.parse("2025-01-05T23:00:00Z"));
+		assertEquals(2, reads.periods(week, MeasurementBucketPeriod.WEEK, Duration.ofMinutes(5)).buckets().getFirst().count());
+		var transitions = new MeasurementWindow(prefix, Instant.parse("2025-03-29T00:00:00Z"),
+				Instant.parse("2026-03-30T00:00:00Z"));
+		assertEquals(3, reads.periods(transitions, MeasurementBucketPeriod.DAY, Duration.ofMinutes(5))
+				.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
+	}
+
+	@Test
+	void testSeriesChoosesRawOnlyWhenEntireRangeFitsAndPreservesDownsampledOutlier() {
+		for (int index = 0; index < 600; index++) {
+			writes.store(sample(prefix, index));
+		}
+		var window = new MeasurementWindow(prefix, START, START.plusSeconds(601));
+		var raw = bounded(() -> reads.series(window, Duration.ofMinutes(5)), 2);
+		assertEquals(MeasurementBucketPeriod.RAW, raw.resolution());
+		assertEquals(600, raw.samples().size());
+		writes.store(temperature(sample(prefix, 600), "9999"));
+		var downsampled = bounded(() -> reads.series(window, Duration.ofMinutes(5)), 3);
+		assertEquals(MeasurementBucketPeriod.MINUTE, downsampled.resolution());
+		assertTrue(downsampled.samples().isEmpty());
+		assertEquals(601, downsampled.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
+		assertEquals(new BigDecimal("9999.000000"), downsampled.buckets().getLast()
+				.statistics().get(MeasurementMetric.TEMPERATURE).maximum());
 	}
 
 	@Test
@@ -266,6 +393,8 @@ class MeasurementReadIT {
 			assertThrows(MeasurementReadException.class, () -> reads.latest(prefix));
 			assertThrows(MeasurementReadException.class,
 					() -> reads.history(new MeasurementWindow(prefix, START, START.plusSeconds(1)), null));
+			assertThrows(MeasurementReadException.class,
+					() -> reads.series(new MeasurementWindow(prefix, START, START.plusSeconds(1)), Duration.ofMinutes(5)));
 		} finally {
 			context.close();
 			open();
@@ -276,9 +405,9 @@ class MeasurementReadIT {
 
 	@Test
 	@Order(Integer.MAX_VALUE)
-	void testMillionRowQueryPlansBudgetsAndObservedTimings() {
+	void testMillionRowQueryPlansAndBudgets() {
 		largeFixture = true;
-		for (int offset = 0; offset < 1_000_000; offset += 10_000) {
+		for (int offset = 0; offset < 1_000_000; offset += 1_000) {
 			probes.seedBatch(prefix, offset);
 		}
 		long total = 0;
@@ -288,22 +417,38 @@ class MeasurementReadIT {
 		assertEquals(1_000_000, total);
 		var accepted = new MeasurementWindow(prefix + "00", START, START.plusSeconds(200_000));
 		var rejected = new MeasurementWindow(prefix + "00", START, START.plusSeconds(200_001));
-		long first = System.nanoTime();
 		assertEquals(100, bounded(() -> reads.history(accepted, null), 2).measurements().size());
-		System.out.println("READ61 initial history-200000 ms="
-				+ TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - first) + " (DB caches not flushed)");
 		assertThrows(MeasurementWindowLimitException.class, () -> reads.history(rejected, null));
+		var aggregationWindow = new MeasurementWindow(prefix + "00", START, START.plusSeconds(50_000));
+		for (int samples : List.of(50_001, 200_000, 200_001)) {
+			var tooLarge = new MeasurementWindow(prefix + "00", START, START.plusSeconds(samples));
+			var statistics = context.getBean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
+			long before = statistics.getPrepareStatementCount();
+			assertThrows(MeasurementAggregationLimitException.class, () -> reads.series(tooLarge, Duration.ofMinutes(5)));
+			assertEquals(1, statistics.getPrepareStatementCount() - before, "Reject before aggregate SQL");
+			before = statistics.getPrepareStatementCount();
+			assertThrows(MeasurementAggregationLimitException.class,
+					() -> reads.periods(tooLarge, MeasurementBucketPeriod.DAY, Duration.ofMinutes(5)));
+			assertEquals(1, statistics.getPrepareStatementCount() - before, "Reject before aggregate SQL");
+		}
+		var aggregationPlan = probes.explainAggregation(prefix + "00",
+				"2025-01-01 00:00:00", "2025-01-01 13:53:20", 300, 0,
+				"2025-01-01 13:53:20", "2025-01-01 13:53:20", "2025-01-01 13:53:20",
+				3600, 3600, 3600, 3600);
+		assertTrue(aggregationPlan.replaceAll("\\s+", "").contains("\"key\":\"uq_measurement_device_time\""),
+				"Aggregation must actually use the source/time index");
+		var aggregated = bounded(() -> reads.series(aggregationWindow, Duration.ofMinutes(5)), 3);
+		assertTrue(aggregated.buckets().size() <= 600);
+		assertEquals(50_000, aggregated.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
+		assertTrue(aggregated.buckets().stream().noneMatch(bucket -> bucket.gapWithin()));
+		var periods = bounded(() -> reads.periods(aggregationWindow, MeasurementBucketPeriod.DAY, Duration.ofMinutes(5)), 3);
+		assertEquals(50_000, periods.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
 		var historyPlan = probes.explainHistory(prefix + "00");
 		var sourcePlan = probes.explainSources(prefix);
 		assertTrue(historyPlan.replaceAll("\\s+", "").contains("\"key\":\"uq_measurement_device_time\""),
 				"History must actually use the source/time index, not just list it as a possible key");
 		assertTrue(sourcePlan.replaceAll("\\s+", "").contains("\"key\":\"uq_measurement_device_time\""),
 				"Source catalog must actually use the source/time index");
-		System.out.println("READ61 history plan: " + historyPlan);
-		System.out.println("READ61 sources plan: " + sourcePlan);
-		observe("sources", () -> reads.sources(prefix));
-		observe("latest", () -> reads.latest(prefix + "00"));
-		observe("history-200000", () -> reads.history(accepted, null));
 	}
 
 	private <T> T bounded(Supplier<T> operation, int maximumQueries) {
@@ -314,20 +459,17 @@ class MeasurementReadIT {
 		return result;
 	}
 
-	private static void observe(String name, Supplier<?> operation) {
-		var times = new ArrayList<Long>();
-		for (int index = 0; index < 20; index++) {
-			long before = System.nanoTime();
-			operation.get();
-			times.add(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - before));
-		}
-		times.sort(Long::compareTo);
-		System.out.println("READ61 warm " + name + " n=20 p95_ms=" + times.get(18) + " max_ms=" + times.getLast());
-	}
-
 	private static Measurement sample(String device, int seconds) {
 		return MeasurementSamples.reading(device).toBuilder().measuredAt(START.plusSeconds(seconds))
 				.receivedAt(START.plusSeconds(seconds + 1).plusMillis(123)).build();
+	}
+
+	private static Measurement temperature(Measurement sample, String temperature) {
+		return sample.toBuilder().temperature(new BigDecimal(temperature)).build();
+	}
+
+	private static Measurement at(String device, Instant time) {
+		return sample(device, 0).toBuilder().measuredAt(time).receivedAt(time.plusSeconds(1)).build();
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
