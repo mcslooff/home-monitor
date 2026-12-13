@@ -355,6 +355,11 @@ Private-LAN-/TLS-grenzen uit het [runbook](operations.md) blijven gelden.
 | Ingestie/replay/admin/Basic compatibel; historie behouden | #66: bestaande suites + gerichte nieuwe regressies; volledige `mvn -B clean verify`, Checkstyle/coverage |
 | Bediening, herstel, deploybesluit en gaten | #67: runbook/register, geen impliciete live acties |
 
+De [verificatiematrix en meetopzet van #66](dashboard-verification.md) sluiten
+aan op de later door de eigenaar goedgekeurde tekstopschoning: historie toont
+geen ruwe meetrijtabel meer; periodestatistieken en backend-history blijven
+bestaan. De lees-, autorisatie- en tijdgrenzen veranderen daardoor niet.
+
 Representatieve queryverificatie uitsluitend op disposable MariaDB 11.8:
 1. Bouw **1.000.000 meetrijen over 20 bronnen** met ongelijke volumes, plus
    een kleine fixture met meer dan 100 bronnen voor cataloguspaginering.

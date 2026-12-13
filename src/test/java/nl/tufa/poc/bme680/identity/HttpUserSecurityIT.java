@@ -801,6 +801,16 @@ class HttpUserSecurityIT {
 						.andExpect(status().is(reader ? 404 : 403));
 				mvc.perform(get("/dashboard/sources/invalid!").session(session).header("HX-Request", Boolean.toString(htmx)))
 						.andExpect(status().is(reader ? 400 : 403));
+				for (String kind : List.of("history", "periods")) {
+					var historical = mvc.perform(get("/dashboard/sources/unknown/" + kind).session(session)
+									.header("HX-Request", Boolean.toString(htmx)))
+							.andExpect(status().is(reader ? 404 : 403)).andReturn().getResponse().getContentAsString();
+					assertFalse(historical.contains("<svg"));
+					assertFalse(historical.contains("data-source="));
+					mvc.perform(get("/dashboard/sources/invalid!/" + kind).session(session)
+									.header("HX-Request", Boolean.toString(htmx)))
+							.andExpect(status().is(reader ? 400 : 403));
+				}
 			}
 			mvc.perform(get("/admin/ui").session(session)).andExpect(status().is(manager ? 200 : 403));
 			if (reader) {
@@ -812,6 +822,13 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/dashboard").header("HX-Request", "true")).andExpect(status().isUnauthorized())
 				.andExpect(header().string("HX-Redirect", "/dashboard/login"))
 				.andExpect(content().string(not(containsString("<html"))));
+		for (String kind : List.of("history", "periods")) {
+			mvc.perform(get("/dashboard/sources/unknown/" + kind))
+					.andExpect(redirectedUrl("/dashboard/login"));
+			mvc.perform(get("/dashboard/sources/unknown/" + kind).header("HX-Request", "true"))
+					.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"))
+					.andExpect(content().string(not(containsString("<svg"))));
+		}
 		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
 				.andExpect(content().string(containsString("name=\"_csrf\"")))
 				.andExpect(content().string(containsString("hx-history=\"false\"")));
@@ -909,6 +926,96 @@ class HttpUserSecurityIT {
 		service.delete(administratorId(), account.id());
 		mvc.perform(get("/dashboard").session(deleted)).andExpect(redirectedUrl("/dashboard/login"));
 		assertTrue(deleted.isInvalid());
+	}
+
+	@Test
+	void testHistoricalFullAndFragmentRequestsRejectEveryRevokedSessionWithoutRevealingSourceExistence() throws Exception {
+		var service = context.getBean(UserAdministrationService.class);
+		String name = prefix + "historyrevision";
+		String password = "test-history-revision-secret";
+		var account = dashboardAccount(name, password, Set.of(Role.USER));
+		for (int change = 0; change < 4; change++) {
+			service.setEnabled(administratorId(), account.id(), true);
+			service.changeRoles(administratorId(), account.id(), Set.of(Role.USER));
+			var sessions = new ArrayList<MockHttpSession>();
+			for (int index = 0; index < 4; index++) {
+				sessions.add((MockHttpSession) browserLogin("/dashboard", name, password, new MockHttpSession()));
+			}
+			switch (change) {
+				case 0 -> service.setEnabled(administratorId(), account.id(), false);
+				case 1 -> service.resetPassword(account.id(), password);
+				case 2 -> service.changeRoles(administratorId(), account.id(), Set.of(Role.ADMIN));
+				case 3 -> service.delete(administratorId(), account.id());
+				default -> throw new AssertionError("Unexpected fixture mutation");
+			}
+			int index = 0;
+			for (String kind : List.of("history", "periods")) {
+				for (boolean htmx : new boolean[]{false, true}) {
+					var session = sessions.get(index++);
+					var response = mvc.perform(get("/dashboard/sources/unknown/" + kind).session(session)
+									.header("HX-Request", Boolean.toString(htmx)))
+							.andExpect(status().is(htmx ? 401 : 302))
+							.andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn().getResponse();
+					assertTrue(session.isInvalid());
+					assertEquals("/dashboard/login", response.getHeader(htmx ? "HX-Redirect" : "Location"));
+					assertFalse(response.getContentAsString().contains("<svg"));
+					assertFalse(response.getContentAsString().contains("Geen meetgegevens"));
+				}
+			}
+		}
+	}
+
+	@Test
+	void testBoundedDashboardResponsesMeasureBytesAtSourcePointAndPeriodLimits() throws Exception {
+		var account = dashboardAccount(prefix + "budgetviewer", "test-budget-viewer-secret", Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), "test-budget-viewer-secret", new MockHttpSession());
+		var repository = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
+		var start = java.time.Instant.parse("2026-01-01T00:00:00Z");
+		String source = prefix + "budget000";
+		for (int index = 0; index < 100; index++) {
+			repository.store(liveRow(prefix + "budget" + String.format(java.util.Locale.ROOT, "%03d", index),
+					"Budget_fixture", start.minusSeconds(1), start, "20"));
+		}
+		for (int index = 0; index < 600; index++) {
+			var time = start.plusSeconds(index * 60L);
+			repository.store(liveRow(source, "Budget_fixture", time, time.plusSeconds(1), "20"));
+		}
+		var evidence = new java.util.LinkedHashMap<String, Object>();
+		for (boolean htmx : new boolean[]{false, true}) {
+			String mode = htmx ? "fragment" : "full";
+			var live = mvc.perform(get("/dashboard").param("after", prefix + "budget").session(session)
+							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn();
+			assertEquals(100, ((List<?>) live.getModelAndView().getModel().get("readings")).size());
+			evidence.put(mode + "Live", java.util.Map.of("sources", 100, "valuesPerSource", 14,
+					"bytes", live.getResponse().getContentAsByteArray().length));
+			for (String kind : List.of("history", "periods")) {
+				var request = get("/dashboard/sources/" + source + "/" + kind).session(session)
+						.param("from", start.toString()).param("to", start.plusSeconds(36000).toString())
+						.header("HX-Request", Boolean.toString(htmx));
+				if (kind.equals("periods")) {
+					request.param("period", "minute");
+				}
+				var response = mvc.perform(request).andExpect(status().isOk()).andReturn();
+				var view = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryView)
+						response.getModelAndView().getModel().get("history");
+				assertEquals(600, view.chart().points().size());
+				assertEquals(kind.equals("periods") ? 600 : 0, view.periods().size());
+				if (kind.equals("history")) {
+					assertFalse(response.getResponse().getContentAsString().contains("<table"));
+				} else {
+					assertTrue(view.periods().stream().allMatch(period -> period.statistics().size() == 5));
+				}
+				evidence.put(mode + kind, java.util.Map.of("points", 600, "periods", view.periods().size(),
+						"bytes", response.getResponse().getContentAsByteArray().length));
+			}
+			mvc.perform(get("/dashboard/sources/" + source + "/periods").session(session)
+							.param("from", start.toString()).param("to", start.plusSeconds(36060).toString())
+							.param("period", "minute").header("HX-Request", Boolean.toString(htmx)))
+					.andExpect(status().isBadRequest()).andExpect(content().string(not(containsString("<svg"))));
+		}
+		var directory = java.nio.file.Path.of("target");
+		java.nio.file.Files.createDirectories(directory);
+		java.nio.file.Files.writeString(directory.resolve("dashboard-response-evidence.json"), json.writeValueAsString(evidence));
 	}
 
 	@Test

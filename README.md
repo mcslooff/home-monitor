@@ -91,6 +91,9 @@ per zichtbare pagina; zonder JavaScript handmatig verversen.
 begrensde SVG-grafieken, rapportagevensters, meetwaardefilters en zeven
 aggregatieniveaus. De losse meettabel is op verzoek verwijderd.
 Nieuwe code is geen opdracht voor uitrol.
+De [dashboardverificatie uit #66](docs/dashboard-verification.md) beschrijft
+security-/browserregressies, query-/responsebudgetten en reproduceerbare
+metingen op disposable data, inclusief de niet-aangetoonde garanties.
 Actuele kaarten/detail hebben daarnaast [berekende luchtwaarden](docs/calculated-air-values.md),
 waaronder nattebol/dauwpunt, enthalpie en
 absolute vochtigheid. Humidex is een index; WBGT een indicatieve schaduwschatting.

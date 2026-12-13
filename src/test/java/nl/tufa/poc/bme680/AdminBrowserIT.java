@@ -402,6 +402,27 @@ class AdminBrowserIT {
 						assertEquals(0, heading(page, "Outdated selection").count());
 						assertTrue(page.url().contains("metric=air_pressure"));
 						page.unroute("**/history?**");
+						String previousUrl = page.url();
+						page.route("**/history?**", Route::abort);
+						page.locator("#history-metric").selectOption("humidity");
+						page.locator("#history-submit").click();
+						page.waitForCondition(() -> page.locator("#request-feedback").isVisible());
+						assertEquals(previousUrl, page.url());
+						assertEquals(1, heading(page, "Druk (hPa)").count());
+						page.unroute("**/history?**");
+						page.waitForResponse(response -> response.url().contains("metric=humidity"),
+								() -> page.locator("#history-submit").click());
+						heading(page, "Relatieve vochtigheid (%)").waitFor();
+						assertTrue(page.locator("#request-feedback").isHidden());
+						page.route("**/history?**", route -> route.fulfill(new Route.FulfillOptions()
+								.setStatus(503).setContentType("text/html")
+								.setBody("<section id='history-view'><h1 id='error-title'>Tijdelijk niet beschikbaar</h1></section>")));
+						page.locator("#history-submit").click();
+						heading(page, "Tijdelijk niet beschikbaar").waitFor();
+						assertEquals(0, page.locator("svg, [data-live-success]").count());
+						page.unroute("**/history?**");
+						page.navigate(base + "/dashboard/sources/" + id + "/history");
+						heading(page, "Historische meetgegevens").waitFor();
 					}
 					assertEquals(0, page.locator("#history-view table, #history-next").count());
 					link(page, "Periodeoverzicht").click();
