@@ -4,9 +4,14 @@ import java.math.BigDecimal;
 import java.time.Instant;
 
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
+import nl.tufa.poc.bme680.measurement.domain.model.AirProperties;
 
-final class MeasurementSamples {
+public final class MeasurementSamples {
 	private MeasurementSamples() {
+	}
+
+	public static Measurement persisted(Measurement raw) {
+		return raw.toBuilder().calculated(AirProperties.from(raw).stored()).build();
 	}
 
 	static Measurement reading(String device) {

@@ -8,6 +8,7 @@ import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -58,4 +59,7 @@ public class MeasurementEntity {
 
 	@Column(name = "battery_voltage", nullable = false, precision = 20, scale = 6)
 	private BigDecimal batteryVoltage;
+
+	@Embedded
+	private StoredAirProperties calculated;
 }

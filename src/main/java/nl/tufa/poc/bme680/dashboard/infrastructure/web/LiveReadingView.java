@@ -30,7 +30,10 @@ public record LiveReadingView(String deviceId, String label, String measuredAt, 
 						calculated("Dampdrukdeficit", "kPa", derived.vaporPressureDeficit()),
 						calculated("Humidex", "index", derived.humidex()),
 						calculated("WBGT-schaduwschatting", "°C", derived.wbgtShade()),
-						calculated("Verzadigingsgraad", "%", derived.saturationDegree())));
+						calculated("Verzadigingsgraad", "%", derived.saturationDegree()),
+						calculated("Gecompenseerde gasweerstand", "kΩ", derived.compensatedGasResistance())).stream()
+						.map(value -> derived.version() == null
+								? new CalculatedValue(value.label(), value.unit(), "Nog niet berekend") : value).toList());
 	}
 
 	private static CalculatedValue calculated(String label, String unit, BigDecimal value) {

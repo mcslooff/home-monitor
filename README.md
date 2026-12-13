@@ -88,12 +88,17 @@ Het [live bronoverzicht uit #64](docs/dashboard-live.md) toont laatste meetwaard
 meet-/ontvangsttijden, ouderdom/stale en klokafwijking. Eén begrensde pollingloop
 per zichtbare pagina; zonder JavaScript handmatig verversen.
 [Historie en periodeoverzichten uit #65](docs/dashboard-history.md) bieden
-begrensde SVG-grafieken, tijdvak-/metriekfilters, een gepagineerde meettabel
-en zeven periodekeuzes. Nieuwe code is geen opdracht voor uitrol.
-Actuele kaarten/detail hebben daarnaast acht [berekende luchtwaarden](docs/calculated-air-values.md),
+begrensde SVG-grafieken, rapportagevensters, meetwaardefilters en zeven
+aggregatieniveaus. De losse meettabel is op verzoek verwijderd.
+Nieuwe code is geen opdracht voor uitrol.
+Actuele kaarten/detail hebben daarnaast [berekende luchtwaarden](docs/calculated-air-values.md),
 waaronder nattebol/dauwpunt, enthalpie en
 absolute vochtigheid. Humidex is een index; WBGT een indicatieve schaduwschatting.
-Deze aanvulling is afzonderlijk goedgekeurd lokaal uitgerold en verandert opslag of historische statistieken niet.
+De oorspronkelijke acht waarden zijn afzonderlijk goedgekeurd lokaal uitgerold.
+#75 voegt [opslag bij ingestie, hervatbare historische backfill en gecompenseerde
+gasweerstand](docs/stored-air-values.md) toe; het dashboard leest uitsluitend de
+negen opgeslagen resultaten. Deze opslaguitbreiding is afzonderlijk goedgekeurd
+lokaal uitgerold; zie het gekoppelde migratie-/deploymentbewijs.
 
 Browserlogin gebruikt één gedeelde in-memory sessie (30 minuten zonder
 sessieverzoeken) met CSRF, sessiefixatiebescherming en een HttpOnly/SameSite=Lax-

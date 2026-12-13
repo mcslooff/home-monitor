@@ -18,14 +18,16 @@ goedgekeurde lokale deployment staat onderaan.
   Temperatuur °C, vochtigheid %, druk hPa en gasweerstand kΩ hebben twee decimalen;
   batterij V drie, HALF_EVEN, pas bij presentatie.
 - De afzonderlijk goedgekeurde [berekende luchtwaarden](calculated-air-values.md)
-  voegen acht modelbenaderingen toe op actuele kaarten/detail, met dezelfde
-  bronrij/meetouderdom. Geen extra queries of opgeslagen velden. Humidex is een
-  index en WBGT een schaduwschatting, geen veiligheidsmeting. Deze aanvulling
-  is na de oorspronkelijke #65-uitrol afzonderlijk goedgekeurd lokaal
-  gedeployd; zie het gekoppelde deploymentbewijs.
-- Meet- en ontvangsttijd, berekentijd en laatste geslaagde dashboardverversing
-  zijn zichtbaar in **Europe/Amsterdam**, met UTC-offset. Het `datetime`-attribuut
-  bewaart de UTC-Instant. Ontvangsttijd is geen “laatste contact”.
+  voegden oorspronkelijk acht modelbenaderingen toe op actuele kaarten/detail.
+  #75 bewaart die plus gecompenseerde gasweerstand in dezelfde bronrij; geen
+  extra leesquery of runtimeberekening. Humidex is een index en WBGT een
+  schaduwschatting, geen veiligheidsmeting. De oorspronkelijke acht zijn
+  afzonderlijk goedgekeurd lokaal gedeployd; #75 is later met een afzonderlijk
+  goedgekeurd onderhoudsvenster en afgeronde backfill uitgerold.
+- Meet- en ontvangsttijd zijn zichtbaar in **Europe/Amsterdam**, met UTC-offset.
+  Het `datetime`-attribuut bewaart de UTC-Instant. Berekentijd en ververssucces
+  blijven metadata, zonder de op verzoek verwijderde toelichtingsparagrafen.
+  Ontvangsttijd is geen “laatste contact”.
 - Eén serverkloklezing per response; meetouderdom is nooit negatief. Een
   toekomstige meettijd krijgt expliciet een klokafwijkingslabel en ouderdom 0.
   Verouderd betekent strikt ouder dan 5 minuten. Configureer eventueel
@@ -47,6 +49,65 @@ goedgekeurde lokale deployment staat onderaan.
 Lokale HTMX 2.0.8 en `dashboard.js` verversen uitsluitend de zichtbare pagina
 of het gekozen brondetail; geen requests per kaart, browser-MQTT of externe assets.
 De persistent blijvende view heeft één timer en hoogstens één request in flight.
+
+### Waarderichting en eenheden
+
+De badge luidt **Recente meting**, zonder de tekst “Geen verbindingsstatus.”.
+Eenheden staan achter zowel gemeten als berekende waarden; Humidex behoudt
+`index` en WBGT de naam `WBGT-schaduwschatting`. Bij niet-berekenbare/onverwerkte
+waarden wordt geen eenheid als onderdeel van een fictief getal getoond.
+
+Bij automatische en handmatige JS-verversing krijgen alle vijf gemeten en negen
+berekende waarden een pijl achter de eenheid: ↑ hoger, ↓ lager, → gelijk aan de
+**vorige succesvol weergegeven verversing van dezelfde bron en meetwaarde**.
+De vergelijking gebruikt exact de getoonde decimalen, dus een niet-zichtbare
+afrondingswijziging geeft geen misleidende richting. BigInt-decimaalvergelijking
+voorkomt verlies bij grote gecompenseerde gaswaarden; geen floatverschillen.
+Dit is een richting sinds verversing, geen vergelijking met de vorige
+database-meetrij of een uitspraak over gezondheid/meetkwaliteit.
+
+Eerste weergave, nieuwe/teruggekeerde bron of ontbrekende vorige/huidige waarde:
+geen pijl. Mislukte, verborgen of verouderde responses vervangen noch waarden
+noch vergelijkingsbasis. Nieuwe HTML berekent de richting alleen na een
+geaccepteerde swap. Pijlen hebben een tekstueel toegankelijk label en tooltip,
+niet alleen een kleur.
+
+De vergelijkingsbasis leeft uitsluitend tijdelijk in het DOM/geheugen.
+Geen cookie/localStorage/sessionStorage, server-sessiestaat, extra queries,
+geschiedenisfetch of meting-/berekeningsmutatie. Navigatie/herladen begint
+opnieuw; zonder JavaScript blijft de gewone GET-knop werken, zonder pijlen.
+De gewone JS-klik op **Vernieuwen** gebruikt dezelfde begrensde requestflow als
+polling, met behouden focus. Gewijzigde/middelste muisklik behoudt linkgedrag.
+
+Verificatie: `mvn -B clean verify -Dit.test=HttpUserSecurityIT,AdminBrowserIT`
+geslaagd met **148 tests** (115 unit/architectuur + 33 gerichte HTTP-/browser-
+integratietests), nul fouten/skips/Checkstyle-overtredingen; **4:08 min.**
+Echte automatische/handmatige verversing, JS-loze eenheden, omhoog/omlaag/gelijk,
+ontbrekende waarden, bronisolatie, negatieve/grote exacte decimalen,
+503/verborgen responses en wissen bij 403 zijn getest. Geen nieuwe volledige
+opslag-/MQTT-/migratierun voor deze presentatieaanpassing.
+Log: `/tmp/opencode/home-monitor-dashboard-trends-verify.log`.
+
+Afzonderlijk goedgekeurd uitgerold naar `home-monitor-dev` op 13 december 2026,
+image `localhost/home-monitor:trends-b419ce253776`, zonder herbouw van de
+148-test-JAR. Bronmanifest en verpakte classes/resources gecontroleerd;
+schema/migraties V9, berekenings-/opslagbytecode en runtimeconfiguratie
+ongewijzigd. Versleutelde backup geïsoleerd hersteld en op inhoud vergeleken;
+shutdown `drained=true pending=0`. Alle 42.781 bestaande ruwe/afgeleide rijen,
+accounts/grants/reservaties/locks, migratiehistorie en backfillcheckpoint behouden.
+Negen nieuwe normale `living-room`-rijen bevestigd. Geen account-/rol-/grant-/
+credentialmutatie of live restore/downgrade; vorige V9-container gestopt bewaard.
+
+Read-only LAN-browsersmoke bevestigt beheer, loginteksten, assets, gedeelde
+sessie/logout, cookie-only API 401 en ADMIN-only 403 zonder meetdata op dashboard/
+historie/periodes. Live USER-pijlen/eenheden zijn wegens het bestaande ADMIN-only
+operatoraccount niet opnieuw geobserveerd; daarvoor geldt het disposable
+automatische/handmatige/JS-loze browserbewijs hierboven. Geen privacygevoelige
+captures of secrets in applicatielogs. LAN/MQTT, UID/GID en secrets behouden.
+Privé-uitrolrecord:
+`/home/pixy/.local/state/home-monitor/backups/deployment-trends-20261213T155741Z.json`.
+
+### Verversbeleid
 
 - Normaal **10 seconden na afronding** van het vorige verzoek. Geen intervalqueue,
   overlappende requests of catch-upburst. De HX-requesttimeout is 15 seconden;
@@ -75,6 +136,11 @@ Dat is de eerder goedgekeurde D2-consequentie; meld expliciet af op een onbeheer
 werkplek. Dashboard- en beheerlogout beëindigen beide interfaces.
 
 ## Leesbelasting
+
+Sinds #75 komen de negen afgeleide resultaten uit dezelfde opgeslagen rij:
+zie [opgeslagen luchtwaarden](stored-air-values.md). Geen runtimeherberekening
+of stille fallback; NULL-versie is **Nog niet berekend**, NULL-resultaat bij
+een verwerkte versie is **Niet berekenbaar**.
 
 `ReadLiveMeasurements` gebruikt alleen `ReadMeasurements.sources/latest`:
 één bestaande begrensde snapshot-query per gegevensrequest, geen N+1, totaalcount,

@@ -60,6 +60,10 @@ The old mutable `model.Bme680Measurement` is no longer used by ingestion.
 
 `store()` is insert-only through the domain port:
 
+Issue #75 adds stored, versioned derived columns without changing raw replay
+equality. Only the dedicated historical backfill may update those new columns;
+raw history stays immutable. See [stored air values and recovery](stored-air-values.md).
+
 - `STORED`: its independent transaction has committed, not merely flushed.
 - `DUPLICATE`: the named device/time unique constraint rejected an insert; that
   transaction rolled back, and a fresh transaction found identical committed

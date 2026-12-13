@@ -14,10 +14,18 @@ import lombok.Builder;
 @Builder(toBuilder = true)
 public record Measurement(String deviceId, String stationName, Instant measuredAt, Instant receivedAt,
 		BigDecimal temperature, BigDecimal humidity, BigDecimal airPressure,
-		BigDecimal gasResistance, BigDecimal batteryVoltage) {
+		BigDecimal gasResistance, BigDecimal batteryVoltage, AirProperties calculated) {
 	private static final BigDecimal MAX_VALUE = new BigDecimal("99999999999999.999999");
 	private static final Instant MAX_MEASURED_AT = Instant.ofEpochSecond(253402300799L);
 	private static final Instant MAX_RECEIVED_AT = MAX_MEASURED_AT.plusMillis(999);
+
+	/** Raw ingress does not accept client-supplied calculated results. */
+	public Measurement(String deviceId, String stationName, Instant measuredAt, Instant receivedAt,
+			BigDecimal temperature, BigDecimal humidity, BigDecimal airPressure,
+			BigDecimal gasResistance, BigDecimal batteryVoltage) {
+		this(deviceId, stationName, measuredAt, receivedAt, temperature, humidity, airPressure,
+				gasResistance, batteryVoltage, null);
+	}
 
 	public Measurement {
 		requireName(deviceId, "deviceId");

@@ -9,7 +9,7 @@
        th:attr="hx-get=${refreshPath}">
   <p data-live-status role="status" aria-live="polite">Automatisch verversen wordt voorbereid; zonder JavaScript gebruik je Vernieuwen.</p>
   <div id="live-values">
-  <section th:fragment="content" aria-labelledby="page-title">
+  <section th:fragment="content" aria-labelledby="page-title" th:attr="data-live-success=${calculatedAt}">
     <nav th:if="${deviceId != null or after != null}" class="breadcrumbs" aria-label="Kruimelpad">
       <a th:href="@{/dashboard}">Alle bronnen vanaf het begin</a>
     </nav>
@@ -18,13 +18,6 @@
       <a id="live-refresh" class="button"
          th:href="${refreshPath}">Vernieuwen</a>
     </div>
-    <p>Laatste geslaagde dashboardverversing:
-      <time data-live-success th:datetime="${calculatedAt}" th:text="${calculatedLabel}"></time>.
-      Berekend op dezelfde servertijd; tijden in Europe/Amsterdam (met UTC-offset).
-    </p>
-    <p class="notice">Live betekent opnieuw lezen van opgeslagen metingen, niet dat een bron online is.
-      Meetouderdom staat los van ververssucces en wordt berekend bij de getoonde verversing.
-      Dashboard en beheer delen één sessie; automatisch verversen houdt die actief. Meld expliciet af.</p>
     <section th:if="${readings.isEmpty()}" class="panel">
       <h2>Nog geen meetgegevens</h2>
       <p th:text="${after == null ? 'Er zijn nog geen opgeslagen bronnen.' : 'Op deze pagina zijn geen bronnen meer. Ga terug naar het begin.'}"></p>
@@ -34,16 +27,16 @@
         <h2><a th:id="${'source-' + reading.deviceId}" th:href="@{/dashboard/sources/{id}(id=${reading.deviceId})}" th:text="${reading.label}"></a></h2>
         <p>Bron-ID: <code th:text="${reading.deviceId}"></code></p>
         <nav class="section-nav" aria-label="Meetgegevens">
-          <a th:href="@{/dashboard/sources/{id}/history(id=${reading.deviceId})}">Historie</a>
+          <a th:href="@{/dashboard/sources/{id}/history(id=${reading.deviceId})}">Historische meetgegevens</a>
           <a th:href="@{/dashboard/sources/{id}/periods(id=${reading.deviceId})}">Periodeoverzicht</a>
         </nav>
-        <p class="badge" th:text="${reading.future ? 'Klokafwijking: meettijd ligt in de toekomst' : (reading.stale ? 'Verouderde meting' : 'Recente meting — geen verbindingsstatus')}"></p>
+        <p class="badge" th:text="${reading.future ? 'Klokafwijking: meettijd ligt in de toekomst' : (reading.stale ? 'Verouderde meting' : 'Recente meting')}"></p>
         <dl>
-          <dt>Temperatuur</dt><dd><span th:text="${reading.temperature}"></span> °C</dd>
-          <dt>Relatieve vochtigheid</dt><dd><span th:text="${reading.humidity}"></span> %</dd>
-          <dt>Druk</dt><dd><span th:text="${reading.pressure}"></span> hPa</dd>
-          <dt>Gasweerstand</dt><dd><span th:text="${reading.gas}"></span> kΩ</dd>
-          <dt>Batterij</dt><dd><span th:text="${reading.battery}"></span> V</dd>
+          <dt>Temperatuur</dt><dd><span data-reading="temperature" th:attr="data-value=${reading.temperature}" th:text="${reading.temperature}"></span> °C</dd>
+          <dt>Relatieve vochtigheid</dt><dd><span data-reading="humidity" th:attr="data-value=${reading.humidity}" th:text="${reading.humidity}"></span> %</dd>
+          <dt>Druk</dt><dd><span data-reading="pressure" th:attr="data-value=${reading.pressure}" th:text="${reading.pressure}"></span> hPa</dd>
+          <dt>Gasweerstand</dt><dd><span data-reading="gas" th:attr="data-value=${reading.gas}" th:text="${reading.gas}"></span> kΩ</dd>
+          <dt>Batterij</dt><dd><span data-reading="battery" th:attr="data-value=${reading.battery}" th:text="${reading.battery}"></span> V</dd>
           <dt>Gemeten op</dt><dd><time th:datetime="${reading.measuredAt}" th:text="${reading.measuredLabel}"></time></dd>
           <dt>Ontvangen op (dezelfde meetrij)</dt><dd><time th:datetime="${reading.receivedAt}" th:text="${reading.receivedLabel}"></time></dd>
           <dt>Meetouderdom bij verversing</dt><dd><span th:text="${reading.ageSeconds}"></span> s
@@ -51,20 +44,14 @@
         </dl>
         <section class="calculated-values" aria-label="Berekende luchtwaarden">
           <h3>Berekende luchtwaarden</h3>
-          <p class="help">Benaderingen uit dezelfde temperatuur, relatieve vochtigheid en gemeten luchtdruk;
-            dezelfde meettijd en meetouderdom als hierboven. Geen extra sensormetingen.</p>
           <dl>
-            <th:block th:each="value : ${reading.calculated}">
-              <dt th:text="${value.label + ' (' + value.unit + ')'}"></dt>
-              <dd th:text="${value.value}"></dd>
+            <th:block th:each="value, position : ${reading.calculated}">
+              <dt th:text="${value.label}"></dt>
+              <dd><span th:attr="data-reading=${'calculated-' + position.index},data-value=${value.value}" th:text="${value.value}"></span><span
+                  th:if="${value.value != 'Niet berekenbaar' and value.value != 'Nog niet berekend'}"
+                  class="unit" th:text="${' ' + value.unit}"></span></dd>
             </th:block>
           </dl>
-          <p class="help">Humidex is een index. WBGT is alleen een schaduwschatting zonder gemeten natuurlijke nattebol
-            of globe-/stralingsmeting,
-            geen officiële WBGT-meting of veiligheidsadvies. Verzadigingsgraad is niet relatieve vochtigheid.</p>
-          <p class="help">ASHRAE-model: ijsreferentie bij vorst (rijppunt onder 0 °C).
-            Rekenbereik −40 tot 60 °C en 300–1100 hPa gemeten luchtdruk.
-            Buiten bereik, bij een onoplosbare faseovergang of zonder eindig dauwpunt: niet berekenbaar.</p>
         </section>
       </article>
     </div>

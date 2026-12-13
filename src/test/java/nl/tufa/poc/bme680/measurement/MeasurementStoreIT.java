@@ -1,5 +1,6 @@
 package nl.tufa.poc.bme680.measurement;
 
+import static nl.tufa.poc.bme680.measurement.MeasurementSamples.persisted;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -104,7 +105,7 @@ class MeasurementStoreIT {
 			seedGrant = new MqttGrant(seedDevice.id(), "sensors/" + seedPrefix + "/measur", Permission.PUBLISH);
 			identities.addGrant(seedGrant);
 		}
-		assertEquals(4, database.flyway().migrate().migrationsExecuted);
+		assertEquals(5, database.flyway().migrate().migrationsExecuted);
 		reopenContext();
 	}
 
@@ -157,7 +158,7 @@ class MeasurementStoreIT {
 		var identities = context.getBean(MqttIdentityRepository.class);
 		assertEquals(seedDevice, identities.findByUsername(seedPrefix).orElseThrow());
 		assertEquals(List.of(seedGrant), identities.findGrants(seedDevice.id()));
-		assertEquals("8", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("9", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		database.flyway().validate();
 		assertEquals(5, probes.exactDecimalColumnCount());
@@ -179,7 +180,7 @@ class MeasurementStoreIT {
 		}
 		reopenContext();
 		for (var value : List.of(sample, lower, upperTime, lowerTime)) {
-			assertEquals(value, measurements.find(value.deviceId(), value.measuredAt()).orElseThrow());
+			assertEquals(persisted(value), measurements.find(value.deviceId(), value.measuredAt()).orElseThrow());
 		}
 		assertTrue(measurements.find(prefix + "ROOM", sample.measuredAt()).isEmpty());
 		assertTrue(measurements.find(sample.deviceId(), sample.measuredAt().plusSeconds(1)).isEmpty());
@@ -198,7 +199,7 @@ class MeasurementStoreIT {
 			var sample = withTimes(MeasurementSamples.reading(prefix), Instant.parse("2050-06-01T12:30:45Z"),
 					Instant.parse("2050-06-01T12:30:46.789Z"));
 			assertEquals(StoreResult.STORED, measurements.store(sample));
-			assertEquals(sample, measurements.find(sample.deviceId(), sample.measuredAt()).orElseThrow());
+			assertEquals(persisted(sample), measurements.find(sample.deviceId(), sample.measuredAt()).orElseThrow());
 			assertEquals("2050-06-01 12:30:45|2050-06-01 12:30:46.789", probes.storedTimes(prefix));
 			assertEquals("+09:00", probes.sessionTimeZone());
 		} finally {
@@ -217,7 +218,7 @@ class MeasurementStoreIT {
 		reopenContext();
 		assertEquals(StoreResult.DUPLICATE, measurements.store(replay));
 		assertEquals(StoreResult.CONFLICT, measurements.store(MeasurementSamples.withTemperature(sample, "18.294")));
-		assertEquals(sample, measurements.find(prefix, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), measurements.find(prefix, sample.measuredAt()).orElseThrow());
 		assertEquals(1, probes.countOwnedMeasurements(prefix + "%"));
 	}
 
@@ -266,7 +267,7 @@ class MeasurementStoreIT {
 		var sample = MeasurementSamples.reading(prefix);
 		assertEquals(StoreResult.STORED, measurements.store(sample));
 		assertThrows(DataAccessException.class, () -> probes.insert(prefix, "living-room", temperature, humidity, voltage));
-		assertEquals(sample, measurements.find(prefix, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), measurements.find(prefix, sample.measuredAt()).orElseThrow());
 	}
 
 	@Test
@@ -277,7 +278,7 @@ class MeasurementStoreIT {
 				"1970-01-01 00:00:00", "2026-12-01 17:40:20.934"));
 		assertThrows(DataAccessException.class, () -> probes.setTimes(prefix,
 				"2026-11-22 14:40:59", null));
-		assertEquals(sample, measurements.find(prefix, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), measurements.find(prefix, sample.measuredAt()).orElseThrow());
 	}
 
 	@Test
@@ -311,9 +312,9 @@ class MeasurementStoreIT {
 		var device = identities.save(new MqttIdentity(null, prefix, seedDevice.passwordHash(), true, Kind.DEVICE, prefix));
 		var newHash = new PasswordHash(new WebSecurity().passwordEncoder().encode("test-only-rotated-storage"));
 		identities.save(new MqttIdentity(device.id(), prefix, newHash, false, Kind.DEVICE, prefix, 2));
-		assertEquals(sample, measurements.find(prefix, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), measurements.find(prefix, sample.measuredAt()).orElseThrow());
 		context.getBean(IdentityConstraintProbeRepository.class).deleteMqttIdentities(prefix + "%");
-		assertEquals(sample, measurements.find(prefix, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), measurements.find(prefix, sample.measuredAt()).orElseThrow());
 	}
 
 	@Test

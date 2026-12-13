@@ -12,6 +12,44 @@
     let stopped = false;
     let resume = false;
     let focused = null;
+    let previous = null;
+
+    // Compare the displayed decimal precision exactly, including large compensated gas values.
+    function decimal(value) {
+        if (!/^-?\d+(\.\d{1,6})?$/.test(value || "")) return null;
+        const [whole, fraction = ""] = value.split(".");
+        return BigInt(whole + fraction.padEnd(6, "0"));
+    }
+
+    function key(element) {
+        return element.closest("[data-source]").dataset.source + ":" + element.dataset.reading;
+    }
+
+    function snapshot() {
+        return new Map(Array.from(values.querySelectorAll("[data-source] [data-reading]"),
+            element => [key(element), decimal(element.dataset.value)]));
+    }
+
+    function showTrends() {
+        if (!previous) return;
+        values.querySelectorAll("[data-source] [data-reading]").forEach(element => {
+            const before = previous.get(key(element));
+            const after = decimal(element.dataset.value);
+            if (before == null || after == null) return;
+            const direction = after > before ? "up" : after < before ? "down" : "equal";
+            const arrow = document.createElement("span");
+            arrow.className = "reading-trend";
+            arrow.dataset.direction = direction;
+            arrow.textContent = { up: "↑", down: "↓", equal: "→" }[direction];
+            arrow.setAttribute("role", "img");
+            const label = { up: "Gestegen", down: "Gedaald", equal: "Gelijk gebleven" }[direction]
+                + " sinds de vorige verversing";
+            arrow.setAttribute("aria-label", label);
+            arrow.title = label;
+            element.parentElement.append(arrow);
+        });
+        previous = null;
+    }
 
     function cancelTimer() {
         window.clearTimeout(timer);
@@ -29,6 +67,7 @@
 
     function stop(message, clearValues) {
         stopped = true;
+        previous = null;
         cancelTimer();
         status.textContent = message;
         if (clearValues) values.replaceChildren();
@@ -44,18 +83,27 @@
         active = event.detail.xhr;
     });
 
+    view.addEventListener("click", event => {
+        if (stopped || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey
+                || !event.target.closest("#live-refresh")) return;
+        event.preventDefault();
+        if (!active && !document.hidden) window.htmx.trigger(view, "dashboard-refresh");
+    });
+
     document.addEventListener("htmx:beforeSwap", event => {
         if (!view.contains(event.detail.elt)) return;
         // Override the shared admin error-swap handler: never replace last good data with an error.
         event.detail.shouldSwap = !stopped && !document.hidden && event.detail.xhr === active
             && event.detail.xhr.status === 200;
         if (event.detail.shouldSwap) {
+            previous = snapshot();
             const element = document.activeElement;
             focused = values.contains(element) ? element.id : null;
         }
     });
 
     view.addEventListener("htmx:afterSwap", () => {
+        showTrends();
         if (focused && document.activeElement === document.body) {
             (document.getElementById(focused) || document.getElementById("live-refresh"))?.focus();
         }
@@ -73,7 +121,7 @@
         }
         if (code === 200 && !document.hidden) {
             failures = 0;
-            status.textContent = "Automatisch verversen: 10 s na ieder afgerond verzoek. Geen verbindingsstatus.";
+            status.textContent = "Automatisch verversen: 10 s na ieder afgerond verzoek.";
         } else if (code !== 200) {
             failures = Math.min(failures + 1, 3);
             status.textContent = "Niet ververst. Getoonde waarden en ouderdom gelden op de eerdere berekentijd; "
@@ -102,6 +150,6 @@
         stop("Automatisch verversen gestopt.", false);
         window.htmx.trigger(view, "htmx:abort");
     });
-    status.textContent = "Automatisch verversen: 10 s na ieder afgerond verzoek. Geen verbindingsstatus.";
+    status.textContent = "Automatisch verversen: 10 s na ieder afgerond verzoek.";
     schedule(10000);
 })();

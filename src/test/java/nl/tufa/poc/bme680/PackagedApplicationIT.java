@@ -343,6 +343,7 @@ class PackagedApplicationIT {
 				assertEquals("success", response.body());
 				// No polling: a successful response must already be visible as a committed row.
 				var row = findMeasurement(sensor, timestamp).orElseThrow();
+				assertStoredCalculations(row);
 				snapshots.add(row);
 				assertEquals(LocalDateTime.ofInstant(Instant.ofEpochSecond(timestamp), ZoneOffset.UTC), row.getMeasuredAt());
 				assertTrue(!row.getReceivedAt().isBefore(before));
@@ -375,7 +376,18 @@ class PackagedApplicationIT {
 				() -> assertEquals(expected.getHumidity(), actual.getHumidity()),
 				() -> assertEquals(expected.getAirPressure(), actual.getAirPressure()),
 				() -> assertEquals(expected.getGasResistance(), actual.getGasResistance()),
-				() -> assertEquals(expected.getBatteryVoltage(), actual.getBatteryVoltage()));
+				() -> assertEquals(expected.getBatteryVoltage(), actual.getBatteryVoltage()),
+				() -> assertEquals(expected.getCalculated().toDomain(), actual.getCalculated().toDomain()));
+		assertStoredCalculations(actual);
+	}
+
+	private static void assertStoredCalculations(MeasurementEntity row) {
+		var raw = new nl.tufa.poc.bme680.measurement.domain.model.Measurement(
+				row.getDeviceId(), row.getStationName(), row.getMeasuredAt().toInstant(ZoneOffset.UTC),
+				row.getReceivedAt().toInstant(ZoneOffset.UTC), row.getTemperature(), row.getHumidity(),
+				row.getAirPressure(), row.getGasResistance(), row.getBatteryVoltage());
+		assertEquals(nl.tufa.poc.bme680.measurement.domain.model.AirProperties.from(raw).stored(),
+				row.getCalculated().toDomain());
 	}
 
 	private static HttpResponse<String> postMeasurement(HttpClient http, String api, String sensor, String payload)
@@ -401,6 +413,7 @@ class PackagedApplicationIT {
 		do {
 			var row = findMeasurement(device, timestamp);
 			if (row.isPresent()) {
+				assertStoredCalculations(row.get());
 				return row.get();
 			}
 			Thread.sleep(100);

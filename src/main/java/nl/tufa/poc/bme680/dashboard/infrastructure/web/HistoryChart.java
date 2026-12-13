@@ -47,7 +47,7 @@ public record HistoryChart(List<String> lines, List<Point> points, List<Range> r
 			throw new IllegalArgumentException("Chart exceeds point budget");
 		}
 		if (values.isEmpty()) {
-			return new HistoryChart(List.of(), List.of(), List.of(), "", "", "Geen metingen in dit tijdvak.", true);
+			return new HistoryChart(List.of(), List.of(), List.of(), "", "", "Geen metingen in dit rapportage venster.", true);
 		}
 		var lower = summary.minimum();
 		var upper = summary.maximum();
@@ -78,8 +78,7 @@ public record HistoryChart(List<String> lines, List<Point> points, List<Range> r
 		}
 		flush(lines, segment);
 		String text = summary.count() + " metingen; minimum " + exact(summary.minimum()) + ", maximum "
-				+ exact(summary.maximum()) + ", rekenkundig samplegemiddelde " + exact(summary.average()) + " " + metric.unit()
-				+ ". Iedere meting telt even zwaar. Ontbrekende metingen zijn niet geïnterpoleerd.";
+				+ exact(summary.maximum()) + ", gemiddelde " + exact(summary.average()) + " " + metric.unit() + ".";
 		return new HistoryChart(List.copyOf(lines), List.copyOf(points), List.copyOf(ranges),
 				exact(lower), exact(upper), text, false);
 	}

@@ -8,6 +8,7 @@ import java.util.Objects;
 
 import nl.tufa.poc.bme680.measurement.application.ReadMeasurements;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
+import nl.tufa.poc.bme680.measurement.domain.model.AirProperties;
 
 /** Presentation-independent freshness, using one clock reading per successful read. */
 public class ReadLiveMeasurements {
@@ -38,7 +39,8 @@ public class ReadLiveMeasurements {
 	private Reading describe(Measurement row, Instant now) {
 		boolean future = row.measuredAt().isAfter(now);
 		Duration age = future ? Duration.ZERO : Duration.between(row.measuredAt(), now);
-		return new Reading(row, age, age.compareTo(staleAfter) > 0, future, AirProperties.from(row));
+		return new Reading(row, age, age.compareTo(staleAfter) > 0, future,
+				row.calculated() == null ? AirProperties.builder().build() : row.calculated());
 	}
 
 	public record Reading(Measurement measurement, Duration age, boolean stale, boolean future, AirProperties calculated) { }
