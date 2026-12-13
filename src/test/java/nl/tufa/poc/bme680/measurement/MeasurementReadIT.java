@@ -19,6 +19,10 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.Map;
+import java.util.ArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
@@ -63,6 +67,7 @@ import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundExcep
 import nl.tufa.poc.bme680.measurement.application.MeasurementWindowLimitException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementAggregationLimitException;
 import nl.tufa.poc.bme680.measurement.application.ReadMeasurements;
+import nl.tufa.poc.bme680.measurement.application.StoreMeasurement;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
@@ -432,7 +437,7 @@ class MeasurementReadIT {
 
 	@Test
 	@Order(Integer.MAX_VALUE)
-	void testMillionRowQueryPlansAndBudgets() {
+	void testMillionRowQueryPlansAndBudgets() throws Exception {
 		largeFixture = true;
 		for (int offset = 0; offset < 1_000_000; offset += 1_000) {
 			probes.seedBatch(prefix, offset);
@@ -488,6 +493,120 @@ class MeasurementReadIT {
 				"History must actually use the source/time index, not just list it as a possible key");
 		assertTrue(sourcePlan.replaceAll("\\s+", "").contains("\"key\":\"uq_measurement_device_time\""),
 				"Source catalog must actually use the source/time index");
+		verifyReferenceTimingsAndMixedOperations(aggregationWindow,
+				Map.of("history", historyPlan.replace(prefix, "fixture"),
+						"sources", sourcePlan.replace(prefix, "fixture"),
+						"series50000", aggregationPlan.replace(prefix, "fixture")));
+	}
+
+	private void verifyReferenceTimingsAndMixedOperations(MeasurementWindow aggregationWindow, Map<String, String> plans) throws Exception {
+		var statistics = context.getBean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
+		var evidence = new DashboardQueryEvidence(statistics::getPrepareStatementCount);
+		var raw = new MeasurementWindow(prefix + "00", START, START.plusSeconds(600));
+		var history = new MeasurementWindow(prefix + "00", START, START.plusSeconds(200_000));
+		var periods = new MeasurementWindow(prefix + "00", START, START.plusSeconds(36_000));
+		var gap = Duration.ofMinutes(5);
+		evidence.serial("sources", 1, () -> assertEquals(20, reads.sources(prefix).sources().size()));
+		evidence.serial("latest", 1, () -> assertEquals(prefix + "00", reads.latest(prefix + "00").deviceId()));
+		evidence.serial("history200000", 2, () -> assertEquals(100, reads.history(history, null).measurements().size()));
+		evidence.serial("raw600", 2, () -> assertEquals(600, reads.series(raw, gap).samples().size()));
+		evidence.serial("series50000", 3, () -> assertEquals(50_000,
+				reads.series(aggregationWindow, gap).buckets().stream().mapToLong(bucket -> bucket.count()).sum()));
+		evidence.serial("periods600", 3, () -> assertEquals(600,
+				reads.periods(periods, MeasurementBucketPeriod.MINUTE, gap).buckets().size()));
+		var identities = context.getBean(MqttIdentityRepository.class);
+		var identity = identities.save(new MqttIdentity(null, prefix + "probe", new PasswordHash(
+				"{bcrypt}$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"),
+				true, MqttIdentity.Kind.DEVICE, prefix + "probe"));
+		var writer = new StoreMeasurement(writes);
+		var writeIndex = new AtomicInteger();
+		Runnable write = () -> assertEquals(MeasurementRepository.StoreResult.STORED,
+				writer.store(sample(prefix + "writer", writeIndex.incrementAndGet())));
+		Runnable identityLookup = () -> assertTrue(identities.findByUsername(identity.username()).orElseThrow().enabled());
+		evidence.serial("normalStore", null, write);
+		evidence.serial("identityLookup", null, identityLookup);
+		verifyReadSaturationDoesNotQueueOrBlockIndependentOperations(write, identityLookup, aggregationWindow);
+		var timings = new java.util.LinkedHashMap<String, List<Long>>();
+		for (String name : List.of("series50000", "periods600", "normalStore", "identityLookup")) {
+			timings.put(name, new ArrayList<>());
+		}
+		try (var executor = Executors.newFixedThreadPool(4)) {
+			for (int round = 0; round < DashboardQueryEvidence.OBSERVATIONS; round++) {
+				var ready = new CountDownLatch(4);
+				var start = new CountDownLatch(1);
+				var series = executor.submit(() -> alongside(ready, start, () -> reads.series(aggregationWindow, gap)));
+				var period = executor.submit(() -> alongside(ready, start,
+						() -> reads.periods(periods, MeasurementBucketPeriod.MINUTE, gap)));
+				var store = executor.submit(() -> alongside(ready, start, write));
+				var lookup = executor.submit(() -> alongside(ready, start, identityLookup));
+				try {
+					assertTrue(ready.await(10, TimeUnit.SECONDS));
+				} finally {
+					start.countDown();
+				}
+				timings.get("series50000").add(series.get(20, TimeUnit.SECONDS));
+				timings.get("periods600").add(period.get(20, TimeUnit.SECONDS));
+				timings.get("normalStore").add(store.get(20, TimeUnit.SECONDS));
+				timings.get("identityLookup").add(lookup.get(20, TimeUnit.SECONDS));
+			}
+		}
+		timings.forEach(evidence::mixed);
+		var observedPlans = new java.util.LinkedHashMap<>(plans);
+		var periodPlan = probes.explainAggregation(prefix + "00",
+				"2025-01-01 00:00:00", "2025-01-01 10:00:00", 60, 0,
+				"2025-01-01 10:00:00", "2025-01-01 10:00:00", "2025-01-01 10:00:00",
+				3600, 3600, 3600, 3600);
+		assertTrue(periodPlan.replaceAll("\\s+", "").contains("\"key\":\"uq_measurement_device_time\""));
+		observedPlans.put("periods600", periodPlan.replace(prefix, "fixture"));
+		evidence.write(Map.of("rows", 1_000_000, "sources", 20, "largestSourceRows", 200_001,
+				"aggregationSamples", 50_000, "explicitMinuteBuckets", 600,
+				"concurrentReadLimit", 2, "hikariMaximumPoolSize",
+				context.getBean(com.zaxxer.hikari.HikariDataSource.class).getMaximumPoolSize(),
+				"plans", observedPlans,
+				"admissionProof", "Two open real read transactions; third read rejected before SQL; store and identity lookup completed before release"));
+	}
+
+	private void verifyReadSaturationDoesNotQueueOrBlockIndependentOperations(Runnable write, Runnable identityLookup,
+			MeasurementWindow window) throws Exception {
+		var actual = context.getBean(SpringDataMeasurementRepository.class);
+		var intercepted = mock(SpringDataMeasurementRepository.class, delegatesTo(actual));
+		var entered = new CountDownLatch(2);
+		var release = new CountDownLatch(1);
+		doAnswer(invocation -> {
+			long count = actual.boundedSampleCount(invocation.getArgument(0), invocation.getArgument(1),
+					invocation.getArgument(2), invocation.getArgument(3));
+			entered.countDown();
+			assertTrue(release.await(10, TimeUnit.SECONDS));
+			return count;
+		}).when(intercepted).boundedSampleCount(anyString(), anyString(), anyString(), anyInt());
+		var reader = new ReadMeasurements(new JpaMeasurementReadRepositoryAdapter(intercepted,
+				context.getBean(PlatformTransactionManager.class)));
+		try (var executor = Executors.newFixedThreadPool(4)) {
+			var first = executor.submit(() -> reader.series(window, Duration.ofMinutes(5)));
+			var second = executor.submit(() -> reader.series(window, Duration.ofMinutes(5)));
+			try {
+				assertTrue(entered.await(10, TimeUnit.SECONDS));
+				var statistics = context.getBean(EntityManagerFactory.class).unwrap(SessionFactory.class).getStatistics();
+				long before = statistics.getPrepareStatementCount();
+				assertEquals(MeasurementReadException.Reason.CAPACITY,
+						assertThrows(MeasurementReadException.class, () -> reader.sources(prefix)).getReason());
+				assertEquals(before, statistics.getPrepareStatementCount(), "Third read must not execute SQL");
+				var store = executor.submit(write);
+				var identity = executor.submit(identityLookup);
+				store.get(10, TimeUnit.SECONDS);
+				identity.get(10, TimeUnit.SECONDS);
+			} finally {
+				release.countDown();
+			}
+			assertEquals(50_000, first.get(10, TimeUnit.SECONDS).buckets().stream().mapToLong(bucket -> bucket.count()).sum());
+			assertEquals(50_000, second.get(10, TimeUnit.SECONDS).buckets().stream().mapToLong(bucket -> bucket.count()).sum());
+		}
+	}
+
+	private static long alongside(CountDownLatch ready, CountDownLatch start, Runnable operation) throws InterruptedException {
+		ready.countDown();
+		assertTrue(start.await(10, TimeUnit.SECONDS));
+		return DashboardQueryEvidence.time(operation);
 	}
 
 	private <T> T bounded(Supplier<T> operation, int maximumQueries) {
