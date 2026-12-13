@@ -13,7 +13,7 @@ import jakarta.servlet.http.HttpServletResponse;
 public class AdminUiAssets implements WebMvcConfigurer {
 	@Override
 	public void addResourceHandlers(ResourceHandlerRegistry registry) {
-		registry.addResourceHandler("/admin/ui/assets/**").addResourceLocations("classpath:/static/admin/",
+		registry.addResourceHandler("/admin/ui/assets/**", "/dashboard/assets/**").addResourceLocations("classpath:/static/admin/",
 				"classpath:/META-INF/resources/webjars/htmx.org/2.0.8/dist/");
 	}
 
@@ -26,6 +26,6 @@ public class AdminUiAssets implements WebMvcConfigurer {
 				response.setHeader("Vary", "HX-Request");
 				return true;
 			}
-		}).addPathPatterns("/admin/ui", "/admin/ui/**");
+		}).addPathPatterns("/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**");
 	}
 }

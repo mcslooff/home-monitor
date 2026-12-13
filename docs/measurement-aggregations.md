@@ -12,7 +12,8 @@ driverlimieten blijven ongewijzigd. Deze D4-bijstelling is vastgelegd in het
 selectie binnen 600 samples past. Anders wordt vóór de resultaatquery de fijnste
 passende resolutie gekozen: minuut, 5/15 minuten, uur, 6 uur, dag, week, maand,
 kwartaal of jaar. De interne leesresultaten bevatten de vijf metrieken; de latere
-UI kiest één metriek per grafiek. Er zijn nog geen dashboardroutes of schermen.
+UI kiest één metriek per grafiek. #62 voegt zelf geen dashboardroutes of schermen
+toe; de [beveiligde basis uit #63](dashboard-security.md) is afzonderlijk werk.
 
 `ReadMeasurements.periods(window, period, gapThreshold)` ondersteunt expliciete
 minuut-/uur-/dag-/week-/maand-/kwartaal-/jaarselectie. Meer dan 600 intersecterende

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <th:block th:replace="~{browser/fragments/head :: metadata(${title}, '/dashboard')}"></th:block>
+</head>
+<body>
+<header class="site-header" th:fragment="navigation">
+  <a class="skip-link" href="#content">Naar inhoud</a>
+  <div class="header-inner">
+    <div class="header-top">
+      <a class="brand" th:href="@{/dashboard}">Home Monitor</a>
+      <div class="account">
+        <span th:text="${dashboardUsername}"></span>
+        <span class="badge">Metingen</span>
+        <form method="post" th:action="@{/dashboard/logout}">
+          <button type="submit">Afmelden</button>
+        </form>
+      </div>
+    </div>
+    <nav class="main-nav" aria-label="Dashboard">
+      <a th:href="@{/dashboard}" aria-current="page">Meetdashboard</a>
+      <a th:if="${canManage}" th:href="@{/admin/ui}">Beheer</a>
+    </nav>
+  </div>
+</header>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Meetdashboard')}"></head>
+<body hx-history="false">
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <section th:fragment="content" aria-labelledby="page-title">
+    <div class="page-heading">
+      <div><h1 id="page-title">Meetdashboard</h1><p>Beveiligde toegang tot je meetgegevens.</p></div>
+    </div>
+    <section class="panel">
+      <h2>Dashboardbasis beschikbaar</h2>
+      <p>Live meetwaarden, historische grafieken en periodeoverzichten worden in de volgende stappen toegevoegd.</p>
+      <p>Deze startpagina toont nog geen metingen of verbindingsstatus.</p>
+    </section>
+    <p class="muted">Dashboard en beheer delen één browsersessie. Afmelden geldt voor beide.
+      Automatisch verversen houdt een gedeelde sessie actief; meld expliciet af op een onbeheerde werkplek.</p>
+  </section>
+</main>
+</body>
+</html>

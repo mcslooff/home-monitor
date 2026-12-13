@@ -1,15 +1,7 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
 <head th:fragment="head(title)">
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0}'>
-  <meta name="_csrf" th:content="${_csrf.token}">
-  <meta name="_csrf_header" th:content="${_csrf.headerName}">
-  <title th:text="${title} + ' — Home Monitor'">Home Monitor</title>
-  <link rel="stylesheet" th:href="@{/admin/ui/assets/admin.css}">
-  <script defer th:src="@{/admin/ui/assets/htmx.min.js}"></script>
-  <script defer th:src="@{/admin/ui/assets/admin.js}"></script>
+  <th:block th:replace="~{browser/fragments/head :: metadata(${title}, '/admin/ui')}"></th:block>
 </head>
 <body>
 <header class="site-header" th:fragment="navigation(active)">
@@ -29,6 +21,7 @@
       <a th:href="@{/admin/ui}" th:attr="aria-current=${active == 'home' ? 'page' : null}">Beheeroverzicht</a>
       <a th:href="@{/admin/ui/users}" th:attr="aria-current=${active == 'users' ? 'page' : null}">Gebruikers en HTTP-clients</a>
       <a th:href="@{/admin/ui/mqtt-identities}" th:attr="aria-current=${active == 'mqtt' ? 'page' : null}">MQTT-accounts</a>
+      <a th:if="${canViewDashboard}" th:href="@{/dashboard}">Meetdashboard</a>
     </nav>
   </div>
 </header>

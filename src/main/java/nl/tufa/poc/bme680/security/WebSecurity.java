@@ -15,6 +15,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.security.web.savedrequest.NullRequestCache;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,6 +32,8 @@ public class WebSecurity {
 		var provider = new DaoAuthenticationProvider(users);
 		provider.setPasswordEncoder(encoder);
 		http.authenticationProvider(provider)
+				.securityContext(security -> security.securityContextRepository(new NullSecurityContextRepository()))
+				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
 				// JSON is not a CORS-safelisted content type. These endpoints also
 				// require JSON content type; simple browser submissions remain CSRF-protected.
 				.csrf(csrf -> csrf.ignoringRequestMatchers(WebSecurity::isJsonMutation))

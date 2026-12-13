@@ -4,6 +4,11 @@ De vaste beheerinterface-smoke draait met Java/JUnit in Maven `verify` en de
 bestaande CI. Geen aparte Node-/SPA-build en geen live installatie of accounts.
 De applicatiecode, broker en het toegangsbeleid veranderen niet.
 
+Dit document beschrijft de oorspronkelijke #47-baseline. De
+[dashboardsecurity-uitbreiding uit #63](dashboard-security.md) voegt een derde
+vaste browsercase toe en controleert de nieuwe rootcookie/gedeelde login;
+de historische #47-test- en uitrolresultaten hieronder blijven afzonderlijk bewijs.
+
 ## Installeren en uitvoeren
 
 Playwright Java is test-only vastgezet op **1.57.0** in `pom.xml`. Die versie

@@ -2,14 +2,17 @@
 
 Onderdeel van [roadmap 4 / #59](https://github.com/mcslooff/home-monitor/issues/59).
 **Status: D1–D5 goedgekeurd door de eigenaar op 12 december 2026;
-niet geïmplementeerd.** D1 vereist uitsluitend USER; D3 omvat zeven
+gefaseerd geïmplementeerd.** D1 vereist uitsluitend USER; D3 omvat zeven
 periodetypen en één rekenkundig samplegemiddelde waarbij elke meting even zwaar telt.
 Dit akkoord autoriseert geen implementatie van vervolgissues of deployment.
+Leeslaag en aggregaties horen bij #61/#62; de
+[beveiligde USER-/gedeelde-sessiebasis uit #63](dashboard-security.md) is nu
+beschikbaar in de code. Live-/historische schermen volgen in #64/#65; geen uitrol.
 
 Bronreview: `main` op `8ae9c8b`, na de beheerder-handoff uit #48.
 Dit document wijzigt geen applicatiecode, accounts, gegevens, configuratie of
 deployment. Het [beheercontract](admin-ui-contract.md) blijft de historische
-roadmap-3-afspraak; alleen een later goedgekeurd D2 mag het sessiepad wijzigen.
+roadmap-3-afspraak; het goedgekeurde D2 wijzigt het sessiepad in #63.
 
 ## 1. Basis, scope en ontbrekende onderdelen
 
@@ -21,6 +24,10 @@ roadmap-3-afspraak; alleen een later goedgekeurd D2 mag het sessiepad wijzigen.
 | [BrowserSecurity](../src/main/java/nl/tufa/poc/bme680/security/BrowserSecurity.java) en [BrowserSessionFilter](../src/main/java/nl/tufa/poc/bme680/security/BrowserSessionFilter.java) | ADMIN-browserchain, CSRF, controle van account-ID/status/rollen/revisie bij ieder verzoek |
 | [WebSecurity](../src/main/java/nl/tufa/poc/bme680/security/WebSecurity.java) | Stateless Basic voor beheer en SENSOR-ingestie; overige routes geweigerd |
 | [application.yml](../src/main/resources/application.yml) | Eén servletsession, cookiepad `/admin/ui`, idle 30 minuten; gedeelde DB-pool met begrensde connect-/socket-/statementtijd |
+
+Deze tabel inventariseert de basis op de genoemde #60-reviewbaseline, niet de
+actuele implementatiestand: #61/#62 voegden de leeslaag/aggregaties toe; #63
+voegt de USER-dashboardchain toe en deelt de cookie op `/`.
 
 Het dashboard leest uitsluitend gecommitte metingen. Live betekent opnieuw
 ophalen, niet een browser-MQTT-client, pushstream of bewijs van online-status.
@@ -112,9 +119,10 @@ tweede securitychain of twee gelijknamige cookies biedt die isolatie niet.
   `HX-Redirect`, geen geneste loginpagina of automatische POST-replay.
   CSP/escaping en geredigeerde foutmeldingen blijven van kracht.
 
-Dit verruimt bewust de cookieverzending binnen dezelfde vertrouwde origin, niet
-het API-authenticatiecontract. Het huidige cookiepad blijft bij deze
-documentatiewijziging intact; de goedgekeurde verandering hoort bij #63.
+Dit verruimt bewust de cookieverzending op dezelfde vertrouwde host, niet het
+API-authenticatiecontract. Cookies zijn niet poortgebonden; beoordeel daarom ook
+andere apps met een root-JSESSIONID op dezelfde host. De goedgekeurde verandering
+is geïmplementeerd in #63, zonder de bestaande devinstallatie te wijzigen.
 
 ## 4. Schermen, routes en responses
 

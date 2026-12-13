@@ -48,6 +48,16 @@ class BrowserSessionFilterTest {
 	}
 
 	@Test
+	void testUnavailableStoreDoesNotUseCachedDashboardUserRights() throws Exception {
+		request.setRequestURI("/dashboard");
+		authenticate(new HttpUser(5L, "reader", hash, true, Set.of(Role.USER)));
+		when(users.findById(5L)).thenThrow(new DataAccessResourceFailureException("test failure"));
+		new BrowserSessionFilter(users, responses).doFilter(request, response, chain);
+		verify(chain, never()).doFilter(request, response);
+		verify(responses).error(request, response, 503, "Accountcontrole is tijdelijk niet beschikbaar.");
+	}
+
+	@Test
 	void testSameNameWithDifferentIdCannotReuseDeletedAccountSession() throws Exception {
 		authenticate(new HttpUser(5L, "admin", hash, true, Set.of(Role.ADMIN)));
 		var session = (MockHttpSession) request.getSession();

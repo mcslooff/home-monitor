@@ -3,7 +3,7 @@ package nl.tufa.poc.bme680;
 /** Never put Playwright call logs, DOM values or exception causes in CI reports. */
 final class BrowserSmokeChecks {
 	enum Step {
-		SETUP, LOGIN, HTTP_ACCOUNT, MQTT_CREATE, MQTT_ROTATE, HISTORY, LOGOUT, FALLBACK, CLEANUP
+		SETUP, LOGIN, HTTP_ACCOUNT, MQTT_CREATE, MQTT_ROTATE, HISTORY, LOGOUT, FALLBACK, DASHBOARD, CLEANUP
 	}
 
 	@FunctionalInterface

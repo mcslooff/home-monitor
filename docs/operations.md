@@ -145,12 +145,22 @@ evenals [MQTT-beheer](mqtt-admin-ui.md) en
 [gebruikers-/HTTP-accountbeheer](http-user-admin-ui.md). De
 bestaande JSON-API's blijven stateless Basic met hun bestaande 401/403-contract;
 een browsercookie verleent geen API-toegang.
+De [nieuwe dashboardbasis uit #63](dashboard-security.md) onder `/dashboard`
+vereist **USER**; ADMIN-only niet. Beheer blijft ADMIN-only. Er worden geen rollen
+automatisch toegevoegd. De beschrijving hieronder betreft de nieuwe code;
+de bestaande devinstallatie verandert pas na een afzonderlijke uitrolopdracht.
 
 - Formulierlogin gebruikt CSRF, een nieuw sessie-ID na login en 30 minuten
-  idle-timeout. POST-afmelden invalideert de sessie en verwijdert de cookie.
+  idle-timeout zonder sessieverzoeken. Dashboard en beheer delen één login;
+  POST-afmelden op één plek invalideert beide en verwijdert de cookie.
+  Toekomstige dashboardpolling houdt dus ook een gedeelde ADMIN-login actief.
   Een restart verwijdert alle in-memory logins. Geen remember-me of sessieopslag
   in MariaDB; dit is één applicatie-instantie, geen gedeelde sessiecluster.
-- De cookie is HttpOnly, SameSite=Lax en beperkt tot `/admin/ui`. Bij directe
+- De cookie is HttpOnly, SameSite=Lax en heeft nu pad `/`. Het oude `/admin/ui`-
+  pad wordt expliciet geëxpireerd bij UI-verzoeken. Cookie-only geeft ook op
+  het rootpad geen API-authenticatie; Basic- en browserrollen worden niet gemengd.
+  Controleer cookiepad-overrides en mogelijke `JSESSIONID`-botsingen met andere
+  apps op dezelfde host (cookies zijn niet poortgebonden). Bij directe
   HTTPS-requests markeert de servletcontainer hem Secure. Bij TLS-terminatie
   vóór de app configureer expliciet `SERVER_SERVLET_SESSION_COOKIE_SECURE=true`
   en beoordeel de vertrouwde proxyconfiguratie; vertrouw niet willekeurig
@@ -174,7 +184,7 @@ een browsercookie verleent geen API-toegang.
   Wachtwoorden/hashes staan niet in viewmodellen, meldingen, URLs of logging;
   maak geen screenshots/traces/netwerkcaptures van echte loginformulieren.
 - HTMX 2.0.8 is een vastgezette WebJar, bereikbaar via de eigen app onder
-  `/admin/ui/assets/`. CSP staat geen inline scripts/eval of externe CDN's toe.
+  `/admin/ui/assets/` en `/dashboard/assets/`. CSP staat geen inline scripts/eval of externe CDN's toe.
   JavaScript mag uit: gewone login-, logout- en navigatieformulieren blijven werken.
 
 Maak vóór een geautoriseerde schema-upgrade een coherente backup volgens dit
@@ -184,6 +194,8 @@ niet bij accountmutaties: meng oude en nieuwe schrijvers niet. Een eventuele
 rollback vereist stoppen van de nieuwe app (waardoor logins vervallen) en een
 expliciete beoordeling van schema-/schrijvercompatibiliteit; V6 niet blind droppen.
 Deze codewijziging autoriseert geen uitrol of live migratie.
+Een rollback naar de oude cookie-inrichting vereist ook browseropruiming van
+root- én oud cookiepad; zie [cookie-overgang en rollback](dashboard-security.md#rootcookie-en-overgang-vanaf-adminui).
 
 ### Dagelijks browserbeheer
 
