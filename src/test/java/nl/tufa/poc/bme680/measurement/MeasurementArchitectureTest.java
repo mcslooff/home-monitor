@@ -33,9 +33,10 @@ class MeasurementArchitectureTest {
 	@Test
 	void testApplicationDoesNotDependOnSpringPersistenceOrWeb() {
 		var application = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-				.importPackages("nl.tufa.poc.bme680.measurement.application");
+				.importPackages("nl.tufa.poc.bme680.measurement.application", "nl.tufa.poc.bme680.dashboard.application");
 		var allowed = JavaClass.Predicates.resideInAnyPackage("java..",
-				"nl.tufa.poc.bme680.measurement.application..", "nl.tufa.poc.bme680.measurement.domain..")
+				"nl.tufa.poc.bme680.measurement.application..", "nl.tufa.poc.bme680.measurement.domain..",
+				"nl.tufa.poc.bme680.dashboard.application..")
 				.or(DescribedPredicate.describe("Lombok generated-code marker",
 						(JavaClass dependency) -> dependency.getName().equals("lombok.Generated")));
 		classes().should().onlyDependOnClassesThat(allowed).check(application);

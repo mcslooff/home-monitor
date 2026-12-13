@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +47,8 @@ import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataHttpUser
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.SpringDataMqttIdentityRepository;
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
+import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
+import nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Execution(ExecutionMode.SAME_THREAD)
@@ -106,6 +111,8 @@ class AdminBrowserIT {
 					if (application != null) {
 						try {
 							// Only this suite's generated data, also with an explicitly supplied test database.
+							application.getBean(nl.tufa.poc.bme680.measurement.infrastructure.persistence.MeasurementConstraintProbeRepository.class)
+									.deleteOwnedMeasurements(prefix + "%");
 							var probes = application.getBean(IdentityConstraintProbeRepository.class);
 							probes.deleteGrants(prefix + "%");
 							probes.deleteMqttReservations(prefix + "%");
@@ -127,6 +134,136 @@ class AdminBrowserIT {
 				}
 			}
 		});
+	}
+
+	@Test
+	@Timeout(180)
+	void testLiveSourceRefreshPreservesFocusAndManualFallbackWithoutJavascript() {
+		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
+			String name = prefix + "liveuser";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			var service = application.getBean(UserAdministrationService.class);
+			var account = service.create(name, secret, true, Set.of(Role.USER));
+			var repository = application.getBean(MeasurementRepository.class);
+			for (boolean javascript : new boolean[]{true, false}) {
+				String id = prefix + (javascript ? "livejs" : "liveplain");
+				Instant time = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+				repository.store(browserReading(id, "Initial_reading", time.minusSeconds(301), time));
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.navigate(base + "/dashboard/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					page.navigate(base + "/dashboard/sources/" + id);
+					heading(page, "Initial_reading").waitFor();
+					assertTrue(page.content().contains("Verouderde meting"));
+					if (javascript) {
+						page.clock().install();
+						page.locator("#live-refresh").focus();
+					}
+					repository.store(browserReading(id, "Updated_reading", time.minusSeconds(5), time));
+					repository.store(browserReading(id, "Late_backlog", time.minusSeconds(600), time.plusSeconds(1)));
+					if (javascript) {
+						page.waitForResponse(response -> response.url().endsWith("/dashboard/sources/" + id)
+										&& response.request().headerValue("HX-Request") != null,
+								() -> page.clock().runFor(10000));
+					} else {
+						link(page, "Vernieuwen").click();
+					}
+					heading(page, "Updated_reading").waitFor();
+					assertFalse(page.content().contains("Late_backlog"));
+					assertTrue(page.content().contains("Recente meting"));
+					assertNoCredentials(page.content());
+					if (javascript) {
+						assertEquals("live-refresh", page.evaluate("document.activeElement.id"));
+					}
+					page.setViewportSize(390, 844);
+					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+					if (javascript) {
+						long actor = application.getBean(nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository.class)
+								.findByUsername(username).orElseThrow().id();
+						service.setEnabled(actor, account.id(), false);
+						page.waitForResponse(response -> response.url().endsWith("/dashboard/sources/" + id)
+										&& response.status() == 401, () -> page.clock().runFor(10000));
+						heading(page, "Aanmelden op het dashboard").waitFor();
+						assertEquals(0, page.locator("[data-source]").count());
+						service.setEnabled(actor, account.id(), true);
+					} else {
+						button(page, "Afmelden").click();
+						heading(page, "Aanmelden op het dashboard").waitFor();
+					}
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(90)
+	void testDashboardPollingPolicyHasOneInflightBackoffVisibilityAndAuthorizationStop() {
+		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
+			try (var context = browser.newContext()) {
+				var page = context.newPage();
+				page.clock().install();
+				page.clock().pauseAt("2030-01-01T00:00:00Z");
+				page.setContent("<main id='content'><div data-live-view><p data-live-status></p>"
+						+ "<div id='live-values'>original-success</div></div></main>");
+				loadScript(page, "/dashboard-polling-fixture.js");
+				loadScript(page, "/static/admin/admin.js");
+				loadScript(page, "/static/admin/dashboard.js");
+				page.clock().runFor(9999);
+				assertEquals(0, ((Number) page.evaluate("window.pollCount")).intValue());
+				page.clock().runFor(1);
+				assertEquals(1, ((Number) page.evaluate("window.pollCount")).intValue());
+				page.clock().runFor(200000);
+				assertEquals(1, ((Number) page.evaluate("window.pollCount")).intValue());
+				for (int delay : new int[]{20000, 40000, 80000, 80000}) {
+					page.evaluate(delay == 20000 ? "window.completePoll(0)" : "window.completePoll(503)");
+					assertEquals(false, page.evaluate("window.lastSwap"));
+					assertEquals("original-success", page.locator("#live-values").textContent());
+					assertTrue(page.locator("[data-live-status]").textContent().contains("Niet ververst"));
+					int count = ((Number) page.evaluate("window.pollCount")).intValue();
+					page.clock().runFor(delay - 1);
+					assertEquals(count, ((Number) page.evaluate("window.pollCount")).intValue());
+					page.clock().runFor(1);
+					assertEquals(count + 1, ((Number) page.evaluate("window.pollCount")).intValue());
+				}
+				page.evaluate("window.completePoll(200)");
+				assertEquals("new-success", page.locator("#live-values").textContent());
+				int count = ((Number) page.evaluate("window.pollCount")).intValue();
+				page.clock().runFor(9999);
+				assertEquals(count, ((Number) page.evaluate("window.pollCount")).intValue());
+				page.clock().runFor(1);
+				assertEquals(count + 1, ((Number) page.evaluate("window.pollCount")).intValue());
+				page.evaluate("window.hideDashboard(true)");
+				page.evaluate("window.completePoll(200)");
+				assertEquals(false, page.evaluate("window.lastSwap"));
+				page.clock().runFor(300000);
+				assertEquals(count + 1, ((Number) page.evaluate("window.pollCount")).intValue());
+				page.evaluate("window.hideDashboard(false)");
+				page.clock().runFor(1);
+				assertEquals(count + 2, ((Number) page.evaluate("window.pollCount")).intValue());
+				page.evaluate("window.completePoll(403)");
+				assertEquals("", page.locator("#live-values").textContent());
+				page.clock().runFor(300000);
+				page.evaluate("window.hideDashboard(true); window.hideDashboard(false)");
+				page.clock().runFor(300000);
+				assertEquals(count + 2, ((Number) page.evaluate("window.pollCount")).intValue());
+			}
+		});
+	}
+
+	private void loadScript(Page page, String resource) throws Exception {
+		try (var stream = getClass().getResourceAsStream(resource)) {
+			page.addScriptTag(new Page.AddScriptTagOptions().setContent(new String(stream.readAllBytes(), StandardCharsets.UTF_8)));
+		}
+	}
+
+	private Measurement browserReading(String id, String label, Instant measuredAt, Instant receivedAt) {
+		return new Measurement(id, label, measuredAt, receivedAt, new BigDecimal("21.125"),
+				new BigDecimal("45.5"), new BigDecimal("1013.25"), new BigDecimal("12.34"), new BigDecimal("3.3"));
 	}
 
 	@Test

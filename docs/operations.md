@@ -149,11 +149,20 @@ De [nieuwe dashboardbasis uit #63](dashboard-security.md) onder `/dashboard`
 vereist **USER**; ADMIN-only niet. Beheer blijft ADMIN-only. Er worden geen rollen
 automatisch toegevoegd. De beschrijving hieronder betreft de nieuwe code;
 de bestaande devinstallatie verandert pas na een afzonderlijke uitrolopdracht.
+Het [bronoverzicht en brondetail uit #64](dashboard-live.md) tonen nieuwste
+gecommitte metingen, niet de verbindingsstatus. Tijdlabels zijn Europe/Amsterdam
+met offset. Ververssucces en meetouderdom blijven afzonderlijk zichtbaar.
+Een fout laat eventueel vorige waarden staan met “Niet ververst”; dat is geen
+nieuwe succesvolle meting of dashboardrefresh. Zonder JS gebruik je Vernieuwen.
+De #64-werkversie is op 13 december 2026 afzonderlijk goedgekeurd lokaal
+uitgerold; zie [deploymentbewijs en grenzen](dashboard-live.md#afzonderlijk-goedgekeurde-lokale-deployment).
 
 - Formulierlogin gebruikt CSRF, een nieuw sessie-ID na login en 30 minuten
   idle-timeout zonder sessieverzoeken. Dashboard en beheer delen één login;
   POST-afmelden op één plek invalideert beide en verwijdert de cookie.
-  Toekomstige dashboardpolling houdt dus ook een gedeelde ADMIN-login actief.
+  Zichtbare dashboardpolling houdt dus ook een gedeelde ADMIN-login actief.
+  Normaal 10 seconden na afronding, tijdelijk foutbackoff 20/40/80 seconden;
+  verborgen tabs pauzeren en autorisatiefouten stoppen. Meld expliciet af.
   Een restart verwijdert alle in-memory logins. Geen remember-me of sessieopslag
   in MariaDB; dit is één applicatie-instantie, geen gedeelde sessiecluster.
 - De cookie is HttpOnly, SameSite=Lax en heeft nu pad `/`. Het oude `/admin/ui`-

@@ -33,6 +33,7 @@ small, .muted, .help { color: var(--muted); }
 .main-nav a[aria-current="page"] { color: #104795; background: #e9f1ff; }
 main { padding-top: 2rem; padding-bottom: 4rem; }
 .page-heading { justify-content: space-between; margin-bottom: 1.5rem; }
+.page-heading > div { min-width: 0; overflow-wrap: anywhere; }
 .page-heading p { margin-bottom: 0; }
 .breadcrumbs { margin-bottom: 1.25rem; color: var(--muted); font-size: .9rem; }
 .breadcrumbs ol { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0; }
@@ -40,6 +41,9 @@ main { padding-top: 2rem; padding-bottom: 4rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1.25rem; }
 .panel { background: white; border: 1px solid var(--border); border-radius: .75rem; padding: 1.5rem; margin-bottom: 1.25rem; }
 .grid > .panel { margin-bottom: 0; }
+.grid > .panel { min-width: 0; overflow-wrap: anywhere; }
+.grid .badge { white-space: normal; }
+.live-pagination { margin-top: 1.5rem; }
 .account-summary { margin-bottom: 1.25rem; }
 .section-nav { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
 .section-nav a { padding-block: .5rem; }

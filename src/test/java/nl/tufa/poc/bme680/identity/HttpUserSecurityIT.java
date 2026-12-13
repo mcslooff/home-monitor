@@ -797,6 +797,10 @@ class HttpUserSecurityIT {
 				}
 				mvc.perform(get("/dashboard/data").session(session).header("HX-Request", Boolean.toString(htmx)))
 						.andExpect(status().is(reader ? 404 : 403));
+				mvc.perform(get("/dashboard/sources/unknown").session(session).header("HX-Request", Boolean.toString(htmx)))
+						.andExpect(status().is(reader ? 404 : 403));
+				mvc.perform(get("/dashboard/sources/invalid!").session(session).header("HX-Request", Boolean.toString(htmx)))
+						.andExpect(status().is(reader ? 400 : 403));
 			}
 			mvc.perform(get("/admin/ui").session(session)).andExpect(status().is(manager ? 200 : 403));
 			if (reader) {
@@ -811,7 +815,7 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
 				.andExpect(content().string(containsString("name=\"_csrf\"")))
 				.andExpect(content().string(containsString("hx-history=\"false\"")));
-		for (String asset : java.util.List.of("admin.css", "admin.js", "htmx.min.js")) {
+		for (String asset : java.util.List.of("admin.css", "admin.js", "htmx.min.js", "dashboard.js")) {
 			mvc.perform(get("/dashboard/assets/" + asset)).andExpect(status().isOk());
 		}
 	}
@@ -925,7 +929,7 @@ class HttpUserSecurityIT {
 				assertFalse(html.contains(password));
 				assertFalse(html.contains("Hikari"));
 				assertFalse(html.contains("SQL"));
-				assertFalse(html.contains("Dashboardbasis beschikbaar"));
+				assertFalse(html.contains("data-live-success"));
 			}
 		} finally {
 			context.close();
@@ -937,6 +941,63 @@ class HttpUserSecurityIT {
 		var account = context.getBean(UserAdministrationService.class).create(name, password, true, roles);
 		dashboardAccounts.add(account.id());
 		return account;
+	}
+
+	@Test
+	void testLiveOverviewPagesLatestByMeasurementTimeAndUsesSameRowForAllValues() throws Exception {
+		var account = dashboardAccount(prefix + "liveviewer", "test-live-page-secret", Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), "test-live-page-secret", new MockHttpSession());
+		var repository = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
+		var time = java.time.Instant.parse("2026-12-12T12:00:00Z");
+		String first = prefix + "live000";
+		for (int index = 0; index < 101; index++) {
+			repository.store(liveRow(prefix + "live%03d".formatted(index), "Latest", time, time, "21.125"));
+		}
+		repository.store(liveRow(first, "Backlog", time.minusSeconds(10), time.plusSeconds(100), "10"));
+		for (boolean htmx : new boolean[]{true, false}) {
+			var page = mvc.perform(get("/dashboard").param("after", prefix + "live").session(session)
+							.header("HX-Request", Boolean.toString(htmx)))
+					.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+					.andExpect(header().string("Vary", "HX-Request")).andReturn();
+			String html = page.getResponse().getContentAsString();
+			assertEquals(100, ((List<?>) page.getModelAndView().getModel().get("readings")).size());
+			assertTrue(html.contains("after=" + prefix + "live099"));
+			assertFalse(html.contains(prefix + "live100"));
+			assertFalse(html.contains("Backlog"));
+			assertTrue(html.contains("21.12"));
+			assertTrue(html.contains("kΩ"));
+			assertTrue(html.contains("Europe/Amsterdam"));
+			assertEquals(!htmx, html.contains("data-live-view"));
+			var detail = mvc.perform(get("/dashboard/sources/" + first).session(session)
+							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			assertTrue(detail.contains("Latest"));
+			assertFalse(detail.contains("Backlog"));
+			assertTrue(detail.contains("2026-12-12T12:00:00Z"));
+		}
+		var second = mvc.perform(get("/dashboard").param("after", prefix + "live099").session(session))
+				.andExpect(status().isOk()).andReturn();
+		assertTrue(second.getResponse().getContentAsString().contains(prefix + "live100"));
+		mvc.perform(get("/dashboard").param("after", "z".repeat(64)).session(session))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Nog geen meetgegevens")))
+				.andExpect(content().string(containsString("data-live-success")));
+		String futureId = prefix + "future";
+		var futureTime = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(60);
+		repository.store(liveRow(futureId, "Future_clock", futureTime, futureTime.minusSeconds(60), "22"));
+		mvc.perform(get("/dashboard/sources/" + futureId).session(session))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Klokafwijking")))
+				.andExpect(content().string(containsString("begrensd op 0")));
+		mvc.perform(get("/dashboard").param("after", "<private-invalid>").session(session))
+				.andExpect(status().isBadRequest()).andExpect(content().string(not(containsString("<private-invalid>"))));
+		mvc.perform(get("/dashboard/sources/" + first)).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get("/dashboard/sources/" + first).header("HX-Request", "true"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"));
+	}
+
+	private nl.tufa.poc.bme680.measurement.domain.model.Measurement liveRow(String id, String label,
+			java.time.Instant measuredAt, java.time.Instant receivedAt, String temperature) {
+		return new nl.tufa.poc.bme680.measurement.domain.model.Measurement(id, label, measuredAt, receivedAt,
+				new java.math.BigDecimal(temperature), new java.math.BigDecimal("45"),
+				new java.math.BigDecimal("1013.25"), new java.math.BigDecimal("12"), new java.math.BigDecimal("3.3"));
 	}
 
 	private long administratorId() {

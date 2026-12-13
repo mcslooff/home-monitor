@@ -1,0 +1,36 @@
+package nl.tufa.poc.bme680.dashboard.infrastructure.web;
+
+import java.io.IOException;
+
+import org.springframework.web.bind.ServletRequestBindingException;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import nl.tufa.poc.bme680.measurement.application.MeasurementReadException;
+import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundException;
+import nl.tufa.poc.bme680.security.BrowserResponses;
+
+@ControllerAdvice(assignableTypes = DashboardUiController.class)
+@RequiredArgsConstructor
+public class DashboardUiErrors {
+	private final BrowserResponses responses;
+
+	@ExceptionHandler({IllegalArgumentException.class, ServletRequestBindingException.class})
+	public void invalid(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		responses.error(request, response, 400, "De bron of paginacursor is ongeldig. Open het bronoverzicht opnieuw.");
+	}
+
+	@ExceptionHandler(MeasurementSourceNotFoundException.class)
+	public void missing(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		responses.error(request, response, 404, "Voor deze bron zijn geen meetgegevens gevonden.");
+	}
+
+	@ExceptionHandler(MeasurementReadException.class)
+	public void unavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		responses.error(request, response, 503, "Meetgegevens zijn tijdelijk niet beschikbaar. "
+				+ "Er is geen geslaagde verversing. Probeer het later opnieuw.");
+	}
+}

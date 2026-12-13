@@ -79,12 +79,15 @@ De [gebruikers-/HTTP-schermen uit #46](docs/http-user-admin-ui.md) onder
 wachtwoordreset, vergrendelen/inschakelen en verwijderen. Bevestigingen tonen
 sessie- en HTTP-clientgevolgen; wachtwoorden worden nooit teruggevuld of opnieuw
 getoond. Eigen lock/delete/demote en het verwijderen van de laatste actieve
-beheerder blijven door de backend geblokkeerd. Het meetdashboard volgt apart.
+beheerder blijven door de backend geblokkeerd.
 
 De [dashboardbasis uit #63](docs/dashboard-security.md) biedt `/dashboard`
 met login/logout en volledige-pagina-/HTMX-startpagina, uitsluitend voor USER.
 ADMIN alleen geeft geen meettoegang; USER+ADMIN kan beide interfaces gebruiken.
-Live meetwaarden, grafieken en periodeoverzichten volgen in #64/#65.
+Het [live bronoverzicht uit #64](docs/dashboard-live.md) toont laatste meetwaarden,
+meet-/ontvangsttijden, ouderdom/stale en klokafwijking. Eén begrensde pollingloop
+per zichtbare pagina; zonder JavaScript handmatig verversen. Grafieken en
+periodeoverzichten volgen in #65. Nieuwe code is geen opdracht voor uitrol.
 
 Browserlogin gebruikt één gedeelde in-memory sessie (30 minuten zonder
 sessieverzoeken) met CSRF, sessiefixatiebescherming en een HttpOnly/SameSite=Lax-
@@ -459,6 +462,7 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    De eigenaar heeft D1–D5 goedgekeurd, met minuut-/uur-/dag-/week-/maand-/
    kwartaal-/jaaroverzichten en één samplegemiddelde: elke meting telt even zwaar.
    De lees-/aggregatielaag en beveiligde USER-dashboardbasis zijn geïmplementeerd;
-   de meetwaardenschermen uit #64/#65 volgen nog. Dit autoriseert geen uitrol.
+   actuele bronwaarden en begrensde polling uit #64 zijn beschikbaar in de code;
+   historische schermen uit #65 volgen nog. Dit autoriseert geen uitrol.
 5. **Meer bronnen aansluiten.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
 6. **Bronnen vergelijken.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.

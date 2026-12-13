@@ -4,18 +4,55 @@
 <body hx-history="false">
 <header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
 <main id="content" tabindex="-1">
+  <div data-live-view hx-trigger="dashboard-refresh" hx-target="#live-values" hx-swap="innerHTML"
+       hx-sync="this:drop" hx-request='{"timeout":15000}'
+       th:attr="hx-get=${refreshPath}">
+  <p data-live-status role="status" aria-live="polite">Automatisch verversen wordt voorbereid; zonder JavaScript gebruik je Vernieuwen.</p>
+  <div id="live-values">
   <section th:fragment="content" aria-labelledby="page-title">
+    <nav th:if="${deviceId != null or after != null}" class="breadcrumbs" aria-label="Kruimelpad">
+      <a th:href="@{/dashboard}">Alle bronnen vanaf het begin</a>
+    </nav>
     <div class="page-heading">
-      <div><h1 id="page-title">Meetdashboard</h1><p>Beveiligde toegang tot je meetgegevens.</p></div>
+      <div><h1 id="page-title">Meetdashboard</h1><p th:text="${deviceId == null ? 'Bronoverzicht — maximaal 100 bronnen per pagina' : 'Actuele waarden van bron ' + deviceId}"></p></div>
+      <a id="live-refresh" class="button"
+         th:href="${refreshPath}">Vernieuwen</a>
     </div>
-    <section class="panel">
-      <h2>Dashboardbasis beschikbaar</h2>
-      <p>Live meetwaarden, historische grafieken en periodeoverzichten worden in de volgende stappen toegevoegd.</p>
-      <p>Deze startpagina toont nog geen metingen of verbindingsstatus.</p>
+    <p>Laatste geslaagde dashboardverversing:
+      <time data-live-success th:datetime="${calculatedAt}" th:text="${calculatedLabel}"></time>.
+      Berekend op dezelfde servertijd; tijden in Europe/Amsterdam (met UTC-offset).
+    </p>
+    <p class="notice">Live betekent opnieuw lezen van opgeslagen metingen, niet dat een bron online is.
+      Meetouderdom staat los van ververssucces en wordt berekend bij de getoonde verversing.
+      Dashboard en beheer delen één sessie; automatisch verversen houdt die actief. Meld expliciet af.</p>
+    <section th:if="${readings.isEmpty()}" class="panel">
+      <h2>Nog geen meetgegevens</h2>
+      <p th:text="${after == null ? 'Er zijn nog geen opgeslagen bronnen.' : 'Op deze pagina zijn geen bronnen meer. Ga terug naar het begin.'}"></p>
     </section>
-    <p class="muted">Dashboard en beheer delen één browsersessie. Afmelden geldt voor beide.
-      Automatisch verversen houdt een gedeelde sessie actief; meld expliciet af op een onbeheerde werkplek.</p>
+    <div class="grid">
+      <article class="panel" th:each="reading : ${readings}" th:attr="data-source=${reading.deviceId}">
+        <h2><a th:id="${'source-' + reading.deviceId}" th:href="@{/dashboard/sources/{id}(id=${reading.deviceId})}" th:text="${reading.label}"></a></h2>
+        <p>Bron-ID: <code th:text="${reading.deviceId}"></code></p>
+        <p class="badge" th:text="${reading.future ? 'Klokafwijking: meettijd ligt in de toekomst' : (reading.stale ? 'Verouderde meting' : 'Recente meting — geen verbindingsstatus')}"></p>
+        <dl>
+          <dt>Temperatuur</dt><dd><span th:text="${reading.temperature}"></span> °C</dd>
+          <dt>Relatieve vochtigheid</dt><dd><span th:text="${reading.humidity}"></span> %</dd>
+          <dt>Druk</dt><dd><span th:text="${reading.pressure}"></span> hPa</dd>
+          <dt>Gasweerstand</dt><dd><span th:text="${reading.gas}"></span> kΩ</dd>
+          <dt>Batterij</dt><dd><span th:text="${reading.battery}"></span> V</dd>
+          <dt>Gemeten op</dt><dd><time th:datetime="${reading.measuredAt}" th:text="${reading.measuredLabel}"></time></dd>
+          <dt>Ontvangen op (dezelfde meetrij)</dt><dd><time th:datetime="${reading.receivedAt}" th:text="${reading.receivedLabel}"></time></dd>
+          <dt>Meetouderdom bij verversing</dt><dd><span th:text="${reading.ageSeconds}"></span> s
+            <span th:if="${reading.future}">(begrensd op 0; controleer de bronklok)</span></dd>
+        </dl>
+      </article>
+    </div>
+    <nav class="actions live-pagination" aria-label="Bronpagina's">
+      <a th:if="${nextAfter != null}" id="live-next" class="button" th:href="@{/dashboard(after=${nextAfter})}">Volgende bronnen</a>
+    </nav>
   </section>
+  </div>
+  </div>
 </main>
 </body>
 </html>
