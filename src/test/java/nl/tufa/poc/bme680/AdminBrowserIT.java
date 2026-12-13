@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -37,6 +38,8 @@ import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Route;
+import com.microsoft.playwright.PlaywrightException;
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.options.SameSiteAttribute;
 import com.microsoft.playwright.options.Cookie;
@@ -160,11 +163,13 @@ class AdminBrowserIT {
 					page.navigate(base + "/dashboard/sources/" + id);
 					heading(page, "Initial_reading").waitFor();
 					assertTrue(page.content().contains("Verouderde meting"));
+					assertEquals(8, page.locator("[data-source] .calculated-values dd").count());
 					if (javascript) {
 						page.clock().install();
 						page.locator("#live-refresh").focus();
 					}
-					repository.store(browserReading(id, "Updated_reading", time.minusSeconds(5), time));
+					repository.store(browserReading(id, "Updated_reading", time.minusSeconds(5), time).toBuilder()
+							.temperature(new BigDecimal("30")).humidity(new BigDecimal("50")).build());
 					repository.store(browserReading(id, "Late_backlog", time.minusSeconds(600), time.plusSeconds(1)));
 					if (javascript) {
 						page.waitForResponse(response -> response.url().endsWith("/dashboard/sources/" + id)
@@ -176,6 +181,8 @@ class AdminBrowserIT {
 					heading(page, "Updated_reading").waitFor();
 					assertFalse(page.content().contains("Late_backlog"));
 					assertTrue(page.content().contains("Recente meting"));
+					assertEquals("64.21", page.locator("[data-source] .calculated-values dd").nth(2).textContent());
+					assertEquals("36.24", page.locator("[data-source] .calculated-values dd").nth(5).textContent());
 					assertNoCredentials(page.content());
 					if (javascript) {
 						assertEquals("live-refresh", page.evaluate("document.activeElement.id"));
@@ -251,6 +258,109 @@ class AdminBrowserIT {
 				page.evaluate("window.hideDashboard(true); window.hideDashboard(false)");
 				page.clock().runFor(300000);
 				assertEquals(count + 2, ((Number) page.evaluate("window.pollCount")).intValue());
+			}
+		});
+	}
+
+	@Test
+	@Timeout(180)
+	void testHistoricalFiltersTablePeriodsAndOlderResponsesWithAndWithoutJavascript() {
+		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
+			String name = prefix + "historyuser";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			String id = prefix + "history";
+			Instant time = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(7200);
+			var repository = application.getBean(MeasurementRepository.class);
+			for (int index = 0; index < 105; index++) {
+				repository.store(browserReading(id, "History_fixture", time.plusSeconds(index), time.plusSeconds(index + 1)));
+			}
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.navigate(base + "/dashboard/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					page.navigate(base + "/dashboard/sources/" + id);
+					link(page, "Historie").click();
+					heading(page, "Historische meetgegevens").waitFor();
+					assertEquals(100, page.locator("section[aria-labelledby='table-title'] tbody tr").count());
+					if (javascript) {
+						page.evaluate("window.historyFlowMarker = 1");
+					}
+					page.locator("#history-metric").selectOption("humidity");
+					if (javascript) {
+						page.waitForResponse(response -> response.url().contains("/history?")
+										&& response.request().headerValue("HX-Request") != null,
+								() -> button(page, "Tijdvak toepassen").click());
+					} else {
+						button(page, "Tijdvak toepassen").click();
+					}
+					heading(page, "Relatieve vochtigheid (%)").waitFor();
+					assertTrue(page.url().contains("metric=humidity"));
+					assertFalse(page.url().contains("range="));
+					if (javascript) {
+						assertEquals(1, ((Number) page.evaluate("window.historyFlowMarker")).intValue());
+						assertEquals("history-submit", page.evaluate("document.activeElement.id"));
+						var held = new AtomicReference<Route>();
+						page.route("**/history?**", route -> {
+							if (route.request().url().contains("metric=temperature")) {
+								held.set(route);
+							} else {
+								route.resume();
+							}
+						});
+						page.locator("#history-metric").selectOption("temperature");
+						page.waitForRequest(request -> request.url().contains("metric=temperature"),
+								() -> button(page, "Tijdvak toepassen").click());
+						page.locator("#history-metric").selectOption("air_pressure");
+						page.waitForResponse(response -> response.url().contains("metric=air_pressure"),
+								() -> button(page, "Tijdvak toepassen").click());
+						heading(page, "Druk (hPa)").waitFor();
+						assertTrue(held.get() != null);
+						try {
+							held.get().fulfill(new Route.FulfillOptions().setStatus(200).setContentType("text/html")
+									.setBody("<section id='history-view'><h1>Outdated selection</h1></section>"));
+						} catch (PlaywrightException cancelled) {
+							// hx-sync correctly aborts the older request; its route may already be gone.
+						}
+						assertEquals(0, heading(page, "Outdated selection").count());
+						assertTrue(page.url().contains("metric=air_pressure"));
+						page.unroute("**/history?**");
+					}
+					link(page, "Volgende 100 meetrijen").click();
+					page.waitForCondition(() -> page.locator("section[aria-labelledby='table-title'] tbody tr").count() == 5);
+					assertTrue(page.url().contains("cursor="));
+					assertEquals(0, link(page, "Volgende 100 meetrijen").count());
+					link(page, "Periodeoverzicht").click();
+					heading(page, "Periodeoverzicht").waitFor();
+					assertFalse(page.url().contains("cursor="));
+					page.locator("#history-period").selectOption("month");
+					button(page, "Tijdvak toepassen").click();
+					page.waitForCondition(() -> page.url().contains("period=month"));
+					assertTrue(page.content().contains("Gedeeltelijke periode"));
+					assertTrue(page.content().contains("Samplegemiddelde"));
+					assertTrue(page.content().contains("Gasweerstand"));
+					page.setViewportSize(390, 844);
+					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+					assertNoCredentials(page.content());
+					page.locator("#history-from").fill("2020-01-01T00:00:00Z");
+					page.locator("#history-to").fill("2020-01-02T00:00:00Z");
+					button(page, "Tijdvak toepassen").click();
+					page.getByText("Geen metingen in dit tijdvak.", new Page.GetByTextOptions().setExact(true)).waitFor();
+					assertEquals(0, page.locator("svg").count());
+					page.locator("#history-from").fill("2020-01-01T00:00:00");
+					button(page, "Tijdvak toepassen").click();
+					heading(page, "Controleer je invoer").waitFor();
+					assertEquals(0, page.locator("svg").count());
+					link(page, "Terug naar dashboard").click();
+					heading(page, "Meetdashboard").waitFor();
+					button(page, "Afmelden").click();
+					heading(page, "Aanmelden op het dashboard").waitFor();
+				}
 			}
 		});
 	}

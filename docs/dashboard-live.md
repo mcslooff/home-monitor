@@ -17,6 +17,12 @@ goedgekeurde lokale deployment staat onderaan.
   laatst **gemeten** rij. Een later ontvangen oudere meting zet de kaart niet terug.
   Temperatuur °C, vochtigheid %, druk hPa en gasweerstand kΩ hebben twee decimalen;
   batterij V drie, HALF_EVEN, pas bij presentatie.
+- De afzonderlijk goedgekeurde [berekende luchtwaarden](calculated-air-values.md)
+  voegen acht modelbenaderingen toe op actuele kaarten/detail, met dezelfde
+  bronrij/meetouderdom. Geen extra queries of opgeslagen velden. Humidex is een
+  index en WBGT een schaduwschatting, geen veiligheidsmeting. Deze aanvulling
+  is na de oorspronkelijke #65-uitrol afzonderlijk goedgekeurd lokaal
+  gedeployd; zie het gekoppelde deploymentbewijs.
 - Meet- en ontvangsttijd, berekentijd en laatste geslaagde dashboardverversing
   zijn zichtbaar in **Europe/Amsterdam**, met UTC-offset. Het `datetime`-attribuut
   bewaart de UTC-Instant. Ontvangsttijd is geen “laatste contact”.
@@ -32,8 +38,9 @@ goedgekeurde lokale deployment staat onderaan.
   geeft veilige 503, niet leeg succes of een nieuwe succestijd.
 - Zonder JavaScript werken dezelfde pagina's, bronlinks, paginering en
   **Vernieuwen** als gewone GET. Geen data-/accountmutaties.
-- Historische grafieken en periodeoverzichten volgen in #65. Geen dode links
-  naar die nog niet beschikbare schermen.
+- [Historische grafieken en periodeoverzichten uit #65](dashboard-history.md)
+  zijn bereikbaar via de bronkaarten/-details. De oorspronkelijke #64-baseline
+  bevatte deze nog niet; historische schermen pollen niet.
 
 ## Polling en fouten
 

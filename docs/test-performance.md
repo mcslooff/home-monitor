@@ -37,7 +37,7 @@ performance benchmark below.
 ## Spring context reuse
 
 `AdminBrowserIT` shares one in-process application and one pinned Chromium
-process across five cases, each with fresh browser contexts. It borrows the
+process across six cases, each with fresh browser contexts. It borrows the
 shared database server rather than starting a container per case. Browser
 installation is explicit and outside the measured Maven verification run.
 See [admin UI verification](admin-ui-verification.md) for reproduction and limits.
@@ -48,6 +48,11 @@ Two #64 cases add a disposable live-reading refresh (also without JavaScript)
 and a credential-free virtual-clock polling-policy harness; see
 [live dashboard verification](dashboard-live.md). They reuse the same browser
 process and application/database fixture.
+The #65 case adds historical filters, SVG/table pagination and period selection,
+including an older response racing a newer filter, mobile and no-JavaScript
+fallback. The combined chart/table read is also exercised on the existing
+million-row fixture without adding a database container or relaxing read budgets;
+see [historical dashboard verification](dashboard-history.md).
 
 Repository tests keep a class-level context and still clean their owned rows
 after each test. Fresh contexts remain where they are part of the assertion:

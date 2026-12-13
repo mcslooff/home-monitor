@@ -10,6 +10,8 @@ of verbindingsstatus. Live en historische schermen volgen in #64/#65.
 Dit beschrijft de #63-baseline; de latere
 [live bronwaarden uit #64](dashboard-live.md) voegen meetinhoud en begrensde
 polling toe, maar geen verbindingsstatus of verdere toegangsrechten.
+De [historische schermen uit #65](dashboard-history.md) gebruiken dezelfde
+USER-bevoegdheid/sessie; hun filters en tabelpaginering zijn uitsluitend GET.
 Geen nieuwe API, schema-/account-/grant-/brokerwijziging. De afzonderlijk
 goedgekeurde lokale uitrol staat hieronder vermeld.
 

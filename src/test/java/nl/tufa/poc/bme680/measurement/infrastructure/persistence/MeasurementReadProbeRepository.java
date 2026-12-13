@@ -63,4 +63,11 @@ public interface MeasurementReadProbeRepository extends Repository<MeasurementEn
 			@Param("cut1") String cut1, @Param("cut2") String cut2, @Param("cut3") String cut3,
 			@Param("offset0") int offset0, @Param("offset1") int offset1,
 			@Param("offset2") int offset2, @Param("offset3") int offset3);
+
+	@Query(value = "EXPLAIN FORMAT=JSON " + SpringDataMeasurementRepository.CHART_STATISTICS_SQL, nativeQuery = true)
+	String explainChart(@Param("deviceId") String deviceId, @Param("from") String from,
+			@Param("to") String to, @Param("seconds") int seconds, @Param("calendarCode") int calendarCode,
+			@Param("cut1") String cut1, @Param("cut2") String cut2, @Param("cut3") String cut3,
+			@Param("offset0") int offset0, @Param("offset1") int offset1,
+			@Param("offset2") int offset2, @Param("offset3") int offset3, @Param("gapSeconds") long gapSeconds);
 }

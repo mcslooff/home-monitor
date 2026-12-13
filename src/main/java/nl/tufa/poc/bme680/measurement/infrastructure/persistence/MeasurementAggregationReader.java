@@ -27,6 +27,15 @@ final class MeasurementAggregationReader {
 	private final SpringDataMeasurementRepository measurements;
 
 	MeasurementSeries aggregate(MeasurementWindow window, MeasurementBucketPeriod period, Duration gap, long sampleCount) {
+		return aggregate(window, period, gap, sampleCount, false);
+	}
+
+	MeasurementSeries chart(MeasurementWindow window, MeasurementBucketPeriod period, Duration gap, long sampleCount) {
+		return aggregate(window, period, gap, sampleCount, true);
+	}
+
+	private MeasurementSeries aggregate(MeasurementWindow window, MeasurementBucketPeriod period, Duration gap,
+			long sampleCount, boolean combined) {
 		var spans = period.spans(window);
 		var rules = MeasurementBucketPeriod.DISPLAY_ZONE.getRules();
 		var offsets = new int[4];
@@ -47,18 +56,30 @@ final class MeasurementAggregationReader {
 		if (transition != null && transition.getInstant().isBefore(window.to())) {
 			throw new IllegalStateException("Unsupported number of timezone transitions");
 		}
-		var projections = sampleCount == 0 ? List.<MeasurementBucketProjection>of() : measurements.aggregate(window.deviceId(),
-				JpaMeasurementReadRepositoryAdapter.lowerBound(window.from()),
-				JpaMeasurementReadRepositoryAdapter.lowerBound(window.to()), period.getSeconds(), period.getCalendarCode(),
-				cuts[0], cuts[1], cuts[2], offsets[0], offsets[1], offsets[2], offsets[3]);
+		var gapKeys = new HashSet<Long>();
+		List<? extends MeasurementBucketProjection> projections;
+		if (sampleCount == 0) {
+			projections = List.of();
+		} else if (combined) {
+			var chart = measurements.chartStatistics(window.deviceId(),
+					JpaMeasurementReadRepositoryAdapter.lowerBound(window.from()),
+					JpaMeasurementReadRepositoryAdapter.lowerBound(window.to()), period.getSeconds(), period.getCalendarCode(),
+					cuts[0], cuts[1], cuts[2], offsets[0], offsets[1], offsets[2], offsets[3], gap.getSeconds());
+			projections = chart;
+			chart.stream().filter(row -> row.getGapWithin() != 0).forEach(row -> gapKeys.add(row.getBucketKey()));
+		} else {
+			projections = measurements.aggregate(window.deviceId(),
+					JpaMeasurementReadRepositoryAdapter.lowerBound(window.from()),
+					JpaMeasurementReadRepositoryAdapter.lowerBound(window.to()), period.getSeconds(), period.getCalendarCode(),
+					cuts[0], cuts[1], cuts[2], offsets[0], offsets[1], offsets[2], offsets[3]);
+		}
 		var rows = new HashMap<Long, MeasurementBucketProjection>();
 		for (var row : projections) {
 			if (rows.put(row.getBucketKey(), row) != null) {
 				throw new IllegalStateException("Duplicate aggregate bucket");
 			}
 		}
-		var gapKeys = new HashSet<Long>();
-		if (projections.stream().anyMatch(row -> row.getSampleCount() > 1)) {
+		if (!combined && projections.stream().anyMatch(row -> row.getSampleCount() > 1)) {
 			var gaps = measurements.gaps(window.deviceId(),
 					JpaMeasurementReadRepositoryAdapter.lowerBound(window.from()),
 					JpaMeasurementReadRepositoryAdapter.lowerBound(window.to()), period.getSeconds(), period.getCalendarCode(),

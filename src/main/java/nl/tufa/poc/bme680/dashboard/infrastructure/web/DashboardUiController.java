@@ -1,11 +1,7 @@
 package nl.tufa.poc.bme680.dashboard.infrastructure.web;
 
-import java.security.Principal;
-
-import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,17 +17,6 @@ import nl.tufa.poc.bme680.security.BrowserResponses;
 @RequiredArgsConstructor
 public class DashboardUiController {
 	private final ReadLiveMeasurements measurements;
-
-	@ModelAttribute("dashboardUsername")
-	public String username(Principal principal) {
-		return principal == null ? "" : principal.getName();
-	}
-
-	@ModelAttribute("canManage")
-	public boolean canManage(Authentication authentication) {
-		return authentication != null && authentication.getAuthorities().stream()
-				.anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
-	}
 
 	@GetMapping({"", "/"})
 	public String home(@RequestParam(required = false) String after, Model model, HttpServletRequest request) {

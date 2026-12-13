@@ -375,6 +375,9 @@ class MeasurementReadIT {
 		var raw = bounded(() -> reads.series(window, Duration.ofMinutes(5)), 2);
 		assertEquals(MeasurementBucketPeriod.RAW, raw.resolution());
 		assertEquals(600, raw.samples().size());
+		var rawView = bounded(() -> reads.historyView(window, null, Duration.ofMinutes(5)), 2);
+		assertEquals(raw, rawView.series());
+		assertEquals(100, rawView.history().measurements().size());
 		writes.store(temperature(sample(prefix, 600), "9999"));
 		var downsampled = bounded(() -> reads.series(window, Duration.ofMinutes(5)), 3);
 		assertEquals(MeasurementBucketPeriod.MINUTE, downsampled.resolution());
@@ -382,6 +385,29 @@ class MeasurementReadIT {
 		assertEquals(601, downsampled.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
 		assertEquals(new BigDecimal("9999.000000"), downsampled.buckets().getLast()
 				.statistics().get(MeasurementMetric.TEMPERATURE).maximum());
+		var view = bounded(() -> reads.historyView(window, null, Duration.ofMinutes(5)), 3);
+		assertEquals(downsampled, view.series());
+		assertEquals(100, view.history().measurements().size());
+		var next = bounded(() -> reads.historyView(window, view.history().nextCursor(), Duration.ofMinutes(5)), 3);
+		assertEquals(downsampled, next.series());
+		assertEquals(START.plusSeconds(100), next.history().measurements().getFirst().measuredAt());
+	}
+
+	@Test
+	void testCombinedChartRetainsInternalGapsAndEmptyVersusMissingSource() {
+		for (int index = 0; index < 601; index++) {
+			writes.store(sample(prefix, index * 2));
+		}
+		var window = new MeasurementWindow(prefix, START, START.plusSeconds(1202));
+		var combined = bounded(() -> reads.historyView(window, null, Duration.ofSeconds(1)), 3);
+		assertEquals(reads.series(window, Duration.ofSeconds(1)), combined.series());
+		assertTrue(combined.series().buckets().stream().anyMatch(bucket -> bucket.gapWithin()));
+		var empty = bounded(() -> reads.historyView(
+				new MeasurementWindow(prefix, START.plusSeconds(2000), START.plusSeconds(3000)), null, Duration.ofMinutes(5)), 2);
+		assertTrue(empty.series().samples().isEmpty());
+		assertTrue(empty.history().measurements().isEmpty());
+		assertThrows(MeasurementSourceNotFoundException.class, () -> reads.historyView(
+				new MeasurementWindow(prefix + "unknown", START, START.plusSeconds(1)), null, Duration.ofMinutes(5)));
 	}
 
 	@Test
@@ -430,6 +456,10 @@ class MeasurementReadIT {
 			assertThrows(MeasurementAggregationLimitException.class,
 					() -> reads.periods(tooLarge, MeasurementBucketPeriod.DAY, Duration.ofMinutes(5)));
 			assertEquals(1, statistics.getPrepareStatementCount() - before, "Reject before aggregate SQL");
+			before = statistics.getPrepareStatementCount();
+			assertThrows(MeasurementAggregationLimitException.class,
+					() -> reads.historyView(tooLarge, null, Duration.ofMinutes(5)));
+			assertEquals(1, statistics.getPrepareStatementCount() - before, "Combined view must reject before chart/table SQL");
 		}
 		var aggregationPlan = probes.explainAggregation(prefix + "00",
 				"2025-01-01 00:00:00", "2025-01-01 13:53:20", 300, 0,
@@ -441,6 +471,14 @@ class MeasurementReadIT {
 		assertTrue(aggregated.buckets().size() <= 600);
 		assertEquals(50_000, aggregated.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
 		assertTrue(aggregated.buckets().stream().noneMatch(bucket -> bucket.gapWithin()));
+		var combined = bounded(() -> reads.historyView(aggregationWindow, null, Duration.ofMinutes(5)), 3);
+		assertEquals(aggregated, combined.series());
+		assertEquals(100, combined.history().measurements().size());
+		assertTrue(probes.explainChart(prefix + "00",
+				"2025-01-01 00:00:00", "2025-01-01 13:53:20", 300, 0,
+				"2025-01-01 13:53:20", "2025-01-01 13:53:20", "2025-01-01 13:53:20",
+				3600, 3600, 3600, 3600, 300).replaceAll("\\s+", "")
+				.contains("\"key\":\"uq_measurement_device_time\""));
 		var periods = bounded(() -> reads.periods(aggregationWindow, MeasurementBucketPeriod.DAY, Duration.ofMinutes(5)), 3);
 		assertEquals(50_000, periods.buckets().stream().mapToLong(bucket -> bucket.count()).sum());
 		var historyPlan = probes.explainHistory(prefix + "00");

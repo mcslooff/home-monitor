@@ -8,7 +8,8 @@ Dit akkoord autoriseert geen implementatie van vervolgissues of deployment.
 Leeslaag en aggregaties horen bij #61/#62; de
 [beveiligde USER-/gedeelde-sessiebasis uit #63](dashboard-security.md) is nu
 beschikbaar in de code. [Actuele bronwaarden uit #64](dashboard-live.md) volgen
-hetzelfde contract; historische schermen volgen in #65. Geen impliciete uitrol.
+hetzelfde contract; [historische schermen uit #65](dashboard-history.md) sluiten
+daarop aan. Geen impliciete uitrol.
 
 Bronreview: `main` op `8ae9c8b`, na de beheerder-handoff uit #48.
 Dit document wijzigt geen applicatiecode, accounts, gegevens, configuratie of

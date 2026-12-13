@@ -5,6 +5,11 @@
 periodeoverzichten**; historiepagina's behouden 200.000. SQL-/transactie- en
 driverlimieten blijven ongewijzigd. Deze D4-bijstelling is vastgelegd in het
 [dashboardcontract](dashboard-contract.md). Geen nieuwe index of migratie.
+Dit beschrijft de #62-baseline. [De historische UI uit #65](dashboard-history.md)
+voegt een gecombineerde grafiek/tabel-read toe binnen hetzelfde sample-/querybudget:
+smalle gapberekening en statistieken samen in één repository-statement, zodat de
+ruwe tabelpagina in dezelfde snapshot nog binnen drie queries past.
+Het bestaande losse series-/periodepad hieronder blijft behouden.
 
 ## Leesmodel en uitvoering
 

@@ -10,6 +10,7 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSourcePage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryView;
 
 /** Each call owns one bounded read-only snapshot, independent of ingestion transactions. */
 public interface MeasurementReadRepository {
@@ -28,4 +29,7 @@ public interface MeasurementReadRepository {
 	MeasurementSeries series(MeasurementWindow window, Duration gapThreshold);
 
 	MeasurementSeries periods(MeasurementWindow window, MeasurementBucketPeriod period, Duration gapThreshold);
+
+	/** Combined chart/table shares the 50,000-sample chart budget and at most three statements. */
+	MeasurementHistoryView historyView(MeasurementWindow window, MeasurementHistoryCursor cursor, Duration gapThreshold);
 }

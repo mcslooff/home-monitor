@@ -38,10 +38,10 @@ public class ReadLiveMeasurements {
 	private Reading describe(Measurement row, Instant now) {
 		boolean future = row.measuredAt().isAfter(now);
 		Duration age = future ? Duration.ZERO : Duration.between(row.measuredAt(), now);
-		return new Reading(row, age, age.compareTo(staleAfter) > 0, future);
+		return new Reading(row, age, age.compareTo(staleAfter) > 0, future, AirProperties.from(row));
 	}
 
-	public record Reading(Measurement measurement, Duration age, boolean stale, boolean future) { }
+	public record Reading(Measurement measurement, Duration age, boolean stale, boolean future, AirProperties calculated) { }
 
 	public record Page(List<Reading> readings, String nextAfter, Instant calculatedAt) {
 		public Page {

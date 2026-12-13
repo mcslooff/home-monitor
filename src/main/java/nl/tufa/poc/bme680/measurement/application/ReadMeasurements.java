@@ -15,6 +15,7 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketLimitException;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryView;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementReadRepository;
 
 /** Two concurrent data calls, no queue/retries; a permit precedes repository/connection access. */
@@ -53,6 +54,15 @@ public class ReadMeasurements {
 		validateGap(gapThreshold);
 		Objects.requireNonNull(period, "period").spans(window);
 		return read(() -> repository.periods(window, period, gapThreshold));
+	}
+
+	public MeasurementHistoryView historyView(MeasurementWindow window, MeasurementHistoryCursor cursor, Duration gapThreshold) {
+		validateGap(gapThreshold);
+		Objects.requireNonNull(window, "window");
+		if (cursor != null && !window.equals(cursor.window())) {
+			throw new IllegalArgumentException("History cursor does not match the selected source/window");
+		}
+		return read(() -> repository.historyView(window, cursor, gapThreshold));
 	}
 
 	private static void validateGap(Duration gapThreshold) {
