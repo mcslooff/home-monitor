@@ -63,6 +63,10 @@ class ReadLiveMeasurementsTest {
 		assertEquals("13-12-2026 10:59:48.000 +01:00", view.measuredLabel());
 		assertEquals(now.toString(), view.receivedAt());
 		assertEquals(new BigDecimal("21.125000"), row.temperature());
+		assertEquals(8, view.calculated().size());
+		assertEquals("Humidex", view.calculated().get(5).label());
+		assertEquals("index", view.calculated().get(5).unit());
+		assertEquals("kJ/kg droge lucht", view.calculated().get(2).unit());
 	}
 
 	@Test

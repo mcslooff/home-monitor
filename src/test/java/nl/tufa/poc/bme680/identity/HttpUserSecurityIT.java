@@ -815,7 +815,7 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
 				.andExpect(content().string(containsString("name=\"_csrf\"")))
 				.andExpect(content().string(containsString("hx-history=\"false\"")));
-		for (String asset : java.util.List.of("admin.css", "admin.js", "htmx.min.js", "dashboard.js")) {
+		for (String asset : java.util.List.of("admin.css", "admin.js", "htmx.min.js", "dashboard.js", "history.js")) {
 			mvc.perform(get("/dashboard/assets/" + asset)).andExpect(status().isOk());
 		}
 	}
@@ -998,6 +998,112 @@ class HttpUserSecurityIT {
 		return new nl.tufa.poc.bme680.measurement.domain.model.Measurement(id, label, measuredAt, receivedAt,
 				new java.math.BigDecimal(temperature), new java.math.BigDecimal("45"),
 				new java.math.BigDecimal("1013.25"), new java.math.BigDecimal("12"), new java.math.BigDecimal("3.3"));
+	}
+
+	@Test
+	void testHistoricalGraphAndTableShareFiltersAndCursorWhilePeriodsKeepDstOffsets() throws Exception {
+		var account = dashboardAccount(prefix + "historyviewer", "test-history-page-secret", Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), "test-history-page-secret", new MockHttpSession());
+		var repository = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
+		String id = prefix + "history";
+		var time = java.time.Instant.parse("2026-10-25T00:30:00Z");
+		for (int index = 0; index < 105; index++) {
+			repository.store(liveRow(id, "History_snapshot", time.plusSeconds(index), time.plusSeconds(index + 1), "21.125"));
+		}
+		repository.store(liveRow(id, "Second_autumn_hour", time.plusSeconds(3600), time.plusSeconds(3601), "99"));
+		String path = "/dashboard/sources/" + id;
+		for (boolean htmx : new boolean[]{true, false}) {
+			var result = mvc.perform(get(path + "/history").session(session).header("HX-Request", Boolean.toString(htmx))
+							.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-25T03:00:00Z"))
+					.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+					.andExpect(header().string("Vary", "HX-Request")).andReturn();
+			String html = result.getResponse().getContentAsString();
+			assertEquals(!htmx, html.contains("<html"));
+			assertFalse(html.contains("data-live-view"));
+			assertTrue(html.contains("<svg"));
+			assertTrue(html.contains("21.125000"));
+			assertTrue(html.contains("106 metingen"));
+			assertTrue(html.contains("+02:00"));
+			var view = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryView) result.getModelAndView().getModel().get("history");
+			assertEquals(100, view.samples().size());
+			assertEquals(1, view.chart().lines().size()); // The isolated later point must not connect across the gap.
+			var next = mvc.perform(get(java.net.URI.create(view.links().nextPage())).session(session)
+							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn();
+			var nextView = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryView) next.getModelAndView().getModel().get("history");
+			assertEquals(6, nextView.samples().size());
+			assertEquals(view.chart(), nextView.chart());
+			assertEquals(time.plusSeconds(100).toString(), nextView.samples().getFirst().instant());
+			assertTrue(next.getResponse().getContentAsString().contains("+01:00"));
+			var periods = mvc.perform(get(path + "/periods").session(session).header("HX-Request", Boolean.toString(htmx))
+							.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-25T03:00:00Z").param("period", "hour"))
+					.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			assertTrue(periods.contains("Samplegemiddelde"));
+			assertTrue(periods.contains("+02:00"));
+			assertTrue(periods.contains("+01:00"));
+			assertTrue(periods.contains("Gasweerstand"));
+			assertTrue(periods.contains("Geen metingen; ontbrekende waarden zijn niet nul."));
+		}
+		mvc.perform(get(path + "/history").session(session).param("metric", "humidity"))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Relatieve vochtigheid (%)")));
+		mvc.perform(get(path + "/history").session(session).param("from", "2026-10-26T00:00:00Z").param("to", "2026-10-27T00:00:00Z"))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Geen metingen in dit tijdvak.")));
+		mvc.perform(get(path + "/history").session(session).param("metric", "humidity", "temperature"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(get(path + "/history").session(session).param("from", "2026-10-25T02:30:00").param("to", time.toString()))
+				.andExpect(status().isBadRequest());
+		mvc.perform(get(path + "/periods").session(session).param("period", "minute"))
+				.andExpect(status().isBadRequest()).andExpect(content().string(containsString("korter tijdvak")));
+		mvc.perform(get("/dashboard/sources/" + prefix + "unknown/history").session(session))
+				.andExpect(status().isNotFound());
+		mvc.perform(get(path + "/history")).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get(path + "/periods").header("HX-Request", "true"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"));
+		var administrator = browserLogin(admin, adminPassword, new MockHttpSession());
+		mvc.perform(get(path + "/history").session(administrator)).andExpect(status().isForbidden())
+				.andExpect(content().string(not(containsString("<svg"))));
+		mvc.perform(post(path + "/history").session(session).with(csrf())).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void testCalculatedLiveValuesUseOneLatestRowAndHandleUnsupportedInputsWithoutHidingRawMeasurements() throws Exception {
+		var account = dashboardAccount(prefix + "airviewer", "test-air-page-secret", Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), "test-air-page-secret", new MockHttpSession());
+		var repository = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
+		var time = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(600);
+		String id = prefix + "derived-row";
+		var row = liveRow(id, "Air_values", time, time.plusSeconds(1), "20")
+				.toBuilder().humidity(new java.math.BigDecimal("50")).build();
+		repository.store(row);
+		repository.store(row.toBuilder().measuredAt(time.minusSeconds(1)).receivedAt(time.plusSeconds(100))
+				.temperature(new java.math.BigDecimal("30")).airPressure(new java.math.BigDecimal("800")).build());
+		for (boolean htmx : new boolean[]{true, false}) {
+			for (String path : List.of("/dashboard?after=" + prefix + "derived", "/dashboard/sources/" + id)) {
+				var result = mvc.perform(get(java.net.URI.create(path)).session(session).header("HX-Request", Boolean.toString(htmx)))
+						.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn();
+				var readings = (List<?>) result.getModelAndView().getModel().get("readings");
+				var view = readings.stream().map(nl.tufa.poc.bme680.dashboard.infrastructure.web.LiveReadingView.class::cast)
+						.filter(reading -> reading.deviceId().equals(id)).findFirst().orElseThrow();
+				assertTrue(view.stale());
+				assertEquals(time.toString(), view.measuredAt());
+				assertEquals(8, view.calculated().size());
+				assertEquals("13.78", view.calculated().get(0).value());
+				assertEquals("38.55", view.calculated().get(2).value());
+				assertEquals("20.94", view.calculated().get(5).value());
+				assertEquals("49.42", view.calculated().get(7).value());
+				String html = result.getResponse().getContentAsString();
+				assertTrue(html.contains("Humidex (index)"));
+				assertTrue(html.contains("kJ/kg droge lucht"));
+				assertTrue(html.contains("g/m³"));
+				assertTrue(html.contains("WBGT-schaduwschatting"));
+				assertFalse(html.contains("Humidex (°C)"));
+				assertFalse(html.contains("test-air-page-secret"));
+			}
+		}
+		repository.store(row.toBuilder().measuredAt(time.plusSeconds(1)).temperature(new java.math.BigDecimal("61")).build());
+		mvc.perform(get("/dashboard/sources/" + id).session(session)).andExpect(status().isOk())
+				.andExpect(content().string(containsString("61.00")))
+				.andExpect(content().string(containsString("Niet berekenbaar")));
+		assertEquals(row, repository.find(id, time).orElseThrow());
 	}
 
 	private long administratorId() {

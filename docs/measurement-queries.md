@@ -11,7 +11,10 @@ afzonderlijk goedgekeurde limiet van 50.000 samples voor reeksen/periodes en de
 bijbehorende verificatie; onderstaande resultaten blijven het historische
 #61-bewijs voor bron-/latest-/historiequeries.
 De [beveiligde startpagina uit #63](dashboard-security.md) staat los van deze
-interne leeslaag; meetwaardenschermen worden in #64/#65 aangesloten.
+interne leeslaag; [#64](dashboard-live.md) sluit actuele waarden aan en
+[#65](dashboard-history.md) historie/periodes. De gecombineerde grafiek/tabel-
+use-case uit #65 deelt één snapshot en maximaal drie queries; het grafiekbudget
+is daar 50.000 samples, terwijl deze zelfstandige historiepagina 200.000 behoudt.
 
 ## Use-case en modellen
 

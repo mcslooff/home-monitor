@@ -44,6 +44,17 @@ main { padding-top: 2rem; padding-bottom: 4rem; }
 .grid > .panel { min-width: 0; overflow-wrap: anywhere; }
 .grid .badge { white-space: normal; }
 .live-pagination { margin-top: 1.5rem; }
+.calculated-values { border-top: 1px solid var(--border); margin-top: 1.25rem; padding-top: 1rem; }
+.calculated-values dl { margin-block: 1rem; }
+.history-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+.history-filters > div { min-width: 0; flex: 1 1 12rem; }
+.chart-scroll { overflow-x: auto; }
+.history-chart { display: block; width: 100%; min-width: 40rem; font-size: 12px; }
+.chart-axis { stroke: #526277; stroke-width: 1; }
+.chart-line { fill: none; stroke: #145ac1; stroke-width: 2; }
+.chart-point { fill: #145ac1; }
+.chart-range { stroke: #9c2525; stroke-width: 2; }
+#history-view { overflow-wrap: anywhere; min-width: 0; }
 .account-summary { margin-bottom: 1.25rem; }
 .section-nav { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
 .section-nav a { padding-block: .5rem; }

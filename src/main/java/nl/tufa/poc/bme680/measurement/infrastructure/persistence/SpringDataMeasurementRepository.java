@@ -75,7 +75,7 @@ public interface SpringDataMeasurementRepository extends JpaRepository<Measureme
 			)
 			""";
 
-	String BUCKET_STATISTICS_SQL = BUCKET_KEYS_SQL + """
+	String BUCKET_STATISTICS_FIELDS = """
 			SELECT bucketKey, COUNT(*) AS sampleCount,
 				DATE_FORMAT(MIN(measured_at), '%Y-%m-%d %H:%i:%s') AS firstAt,
 				DATE_FORMAT(MAX(measured_at), '%Y-%m-%d %H:%i:%s') AS lastAt,
@@ -84,8 +84,10 @@ public interface SpringDataMeasurementRepository extends JpaRepository<Measureme
 				MIN(air_pressure) AS pressureMin, MAX(air_pressure) AS pressureMax, SUM(air_pressure) AS pressureSum,
 				MIN(gas_resistance) AS gasMin, MAX(gas_resistance) AS gasMax, SUM(gas_resistance) AS gasSum,
 				MIN(battery_voltage) AS batteryMin, MAX(battery_voltage) AS batteryMax, SUM(battery_voltage) AS batterySum
-			FROM keyed GROUP BY bucketKey ORDER BY bucketKey LIMIT 601
 			""";
+
+	String BUCKET_STATISTICS_SQL = BUCKET_KEYS_SQL + BUCKET_STATISTICS_FIELDS
+			+ " FROM keyed GROUP BY bucketKey ORDER BY bucketKey LIMIT 601";
 
 	@Query(value = BUCKET_STATISTICS_SQL, nativeQuery = true)
 	List<MeasurementBucketProjection> aggregate(@Param("deviceId") String deviceId, @Param("from") String from,
@@ -108,6 +110,32 @@ public interface SpringDataMeasurementRepository extends JpaRepository<Measureme
 
 	@Query(value = BUCKET_GAPS_SQL, nativeQuery = true)
 	List<MeasurementGapProjection> gaps(@Param("deviceId") String deviceId, @Param("from") String from,
+			@Param("to") String to, @Param("seconds") int seconds, @Param("calendarCode") int calendarCode,
+			@Param("cut1") String cut1, @Param("cut2") String cut2, @Param("cut3") String cut3,
+			@Param("offset0") int offset0, @Param("offset1") int offset1,
+			@Param("offset2") int offset2, @Param("offset3") int offset3, @Param("gapSeconds") long gapSeconds);
+
+	// Keep the window-function input narrow even when statistics and gaps share a statement.
+	// The separate raw-table query then fits within the same three-statement read budget.
+	String CHART_STATISTICS_SQL = BUCKET_KEYS_SQL + """
+			, spaced AS (
+				SELECT bucketKey, measured_at,
+					LAG(measured_at) OVER (PARTITION BY bucketKey ORDER BY measured_at) AS previousTime
+				FROM keyed
+			), gap_flags AS (
+				SELECT bucketKey, MAX(CASE WHEN TIMESTAMPDIFF(SECOND, previousTime, measured_at) > :gapSeconds
+					THEN 1 ELSE 0 END) AS gapWithin FROM spaced GROUP BY bucketKey
+			), statistics AS (
+			""" + BUCKET_STATISTICS_FIELDS + """
+				FROM keyed GROUP BY bucketKey
+			)
+			SELECT statistics.*, gap_flags.gapWithin FROM statistics
+			JOIN gap_flags ON statistics.bucketKey = gap_flags.bucketKey
+			ORDER BY statistics.bucketKey LIMIT 601
+			""";
+
+	@Query(value = CHART_STATISTICS_SQL, nativeQuery = true)
+	List<MeasurementChartProjection> chartStatistics(@Param("deviceId") String deviceId, @Param("from") String from,
 			@Param("to") String to, @Param("seconds") int seconds, @Param("calendarCode") int calendarCode,
 			@Param("cut1") String cut1, @Param("cut2") String cut2, @Param("cut3") String cut3,
 			@Param("offset0") int offset0, @Param("offset1") int offset1,

@@ -33,6 +33,10 @@
       <article class="panel" th:each="reading : ${readings}" th:attr="data-source=${reading.deviceId}">
         <h2><a th:id="${'source-' + reading.deviceId}" th:href="@{/dashboard/sources/{id}(id=${reading.deviceId})}" th:text="${reading.label}"></a></h2>
         <p>Bron-ID: <code th:text="${reading.deviceId}"></code></p>
+        <nav class="section-nav" aria-label="Meetgegevens">
+          <a th:href="@{/dashboard/sources/{id}/history(id=${reading.deviceId})}">Historie</a>
+          <a th:href="@{/dashboard/sources/{id}/periods(id=${reading.deviceId})}">Periodeoverzicht</a>
+        </nav>
         <p class="badge" th:text="${reading.future ? 'Klokafwijking: meettijd ligt in de toekomst' : (reading.stale ? 'Verouderde meting' : 'Recente meting — geen verbindingsstatus')}"></p>
         <dl>
           <dt>Temperatuur</dt><dd><span th:text="${reading.temperature}"></span> °C</dd>
@@ -45,6 +49,23 @@
           <dt>Meetouderdom bij verversing</dt><dd><span th:text="${reading.ageSeconds}"></span> s
             <span th:if="${reading.future}">(begrensd op 0; controleer de bronklok)</span></dd>
         </dl>
+        <section class="calculated-values" aria-label="Berekende luchtwaarden">
+          <h3>Berekende luchtwaarden</h3>
+          <p class="help">Benaderingen uit dezelfde temperatuur, relatieve vochtigheid en gemeten luchtdruk;
+            dezelfde meettijd en meetouderdom als hierboven. Geen extra sensormetingen.</p>
+          <dl>
+            <th:block th:each="value : ${reading.calculated}">
+              <dt th:text="${value.label + ' (' + value.unit + ')'}"></dt>
+              <dd th:text="${value.value}"></dd>
+            </th:block>
+          </dl>
+          <p class="help">Humidex is een index. WBGT is alleen een schaduwschatting zonder gemeten natuurlijke nattebol
+            of globe-/stralingsmeting,
+            geen officiële WBGT-meting of veiligheidsadvies. Verzadigingsgraad is niet relatieve vochtigheid.</p>
+          <p class="help">ASHRAE-model: ijsreferentie bij vorst (rijppunt onder 0 °C).
+            Rekenbereik −40 tot 60 °C en 300–1100 hPa gemeten luchtdruk.
+            Buiten bereik, bij een onoplosbare faseovergang of zonder eindig dauwpunt: niet berekenbaar.</p>
+        </section>
       </article>
     </div>
     <nav class="actions live-pagination" aria-label="Bronpagina's">

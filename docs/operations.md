@@ -156,6 +156,19 @@ Een fout laat eventueel vorige waarden staan met “Niet ververst”; dat is gee
 nieuwe succesvolle meting of dashboardrefresh. Zonder JS gebruik je Vernieuwen.
 De #64-werkversie is op 13 december 2026 afzonderlijk goedgekeurd lokaal
 uitgerold; zie [deploymentbewijs en grenzen](dashboard-live.md#afzonderlijk-goedgekeurde-lokale-deployment).
+De [historische schermen uit #65](dashboard-history.md) zijn bereikbaar vanuit
+een bron via Historie/Periodeoverzicht. Gebruik expliciete offsets of UTC bij
+aangepaste tijden; presets zijn verstreken tijd. Grafieken/tabel delen het
+50.000-samplebudget; bij 400 een korter venster kiezen, geen limieten verruimen.
+Leeg is niet nul en verversfout is geen succes. Historie pollt niet. De #65-
+werkversie is op 13 december 2026 afzonderlijk goedgekeurd lokaal uitgerold;
+zie [deploymentbewijs en grenzen](dashboard-history.md#afzonderlijk-goedgekeurde-lokale-deployment).
+Live accounts/rollen wijzigen is geen onderdeel van deze bediening.
+De latere [berekende luchtwaarden](calculated-air-values.md) zijn op
+13 december 2026 afzonderlijk goedgekeurd lokaal uitgerold. Ze gebruiken
+uitsluitend de actuele bronrij en hebben hetzelfde
+stale-/foutlabel. “Niet berekenbaar” verandert de bronmeting niet. Gebruik
+Humidex/WBGT niet als gekalibreerde hitteveiligheidsmeting; zie de modelgrenzen.
 
 - Formulierlogin gebruikt CSRF, een nieuw sessie-ID na login en 30 minuten
   idle-timeout zonder sessieverzoeken. Dashboard en beheer delen één login;

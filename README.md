@@ -86,8 +86,14 @@ met login/logout en volledige-pagina-/HTMX-startpagina, uitsluitend voor USER.
 ADMIN alleen geeft geen meettoegang; USER+ADMIN kan beide interfaces gebruiken.
 Het [live bronoverzicht uit #64](docs/dashboard-live.md) toont laatste meetwaarden,
 meet-/ontvangsttijden, ouderdom/stale en klokafwijking. Eén begrensde pollingloop
-per zichtbare pagina; zonder JavaScript handmatig verversen. Grafieken en
-periodeoverzichten volgen in #65. Nieuwe code is geen opdracht voor uitrol.
+per zichtbare pagina; zonder JavaScript handmatig verversen.
+[Historie en periodeoverzichten uit #65](docs/dashboard-history.md) bieden
+begrensde SVG-grafieken, tijdvak-/metriekfilters, een gepagineerde meettabel
+en zeven periodekeuzes. Nieuwe code is geen opdracht voor uitrol.
+Actuele kaarten/detail hebben daarnaast acht [berekende luchtwaarden](docs/calculated-air-values.md),
+waaronder nattebol/dauwpunt, enthalpie en
+absolute vochtigheid. Humidex is een index; WBGT een indicatieve schaduwschatting.
+Deze aanvulling is afzonderlijk goedgekeurd lokaal uitgerold en verandert opslag of historische statistieken niet.
 
 Browserlogin gebruikt één gedeelde in-memory sessie (30 minuten zonder
 sessieverzoeken) met CSRF, sessiefixatiebescherming en een HttpOnly/SameSite=Lax-
@@ -463,6 +469,7 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    kwartaal-/jaaroverzichten en één samplegemiddelde: elke meting telt even zwaar.
    De lees-/aggregatielaag en beveiligde USER-dashboardbasis zijn geïmplementeerd;
    actuele bronwaarden en begrensde polling uit #64 zijn beschikbaar in de code;
-   historische schermen uit #65 volgen nog. Dit autoriseert geen uitrol.
+   historische grafieken/filters/periodeoverzichten uit #65 zijn beschikbaar in
+   de code. Verificatie/hardening en overdracht volgen in #66/#67; geen impliciete uitrol.
 5. **Meer bronnen aansluiten.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
 6. **Bronnen vergelijken.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.

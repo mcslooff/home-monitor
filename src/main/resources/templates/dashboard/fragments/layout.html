@@ -3,6 +3,7 @@
 <head th:fragment="head(title)">
   <th:block th:replace="~{browser/fragments/head :: metadata(${title}, '/dashboard')}"></th:block>
   <script defer th:src="@{/dashboard/assets/dashboard.js}"></script>
+  <script defer th:src="@{/dashboard/assets/history.js}"></script>
 </head>
 <body>
 <header class="site-header" th:fragment="navigation">

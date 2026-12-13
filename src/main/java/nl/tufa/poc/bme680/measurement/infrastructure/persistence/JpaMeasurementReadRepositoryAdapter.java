@@ -26,6 +26,7 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSourcePage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryView;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementReadRepository;
 
 @Repository
@@ -85,6 +86,32 @@ public class JpaMeasurementReadRepositoryAdapter implements MeasurementReadRepos
 		return snapshot(() -> {
 			long count = checkedCount(window, MAX_AGGREGATION_SAMPLES);
 			return new MeasurementAggregationReader(measurements).aggregate(window, period, gapThreshold, count);
+		});
+	}
+
+	@Override
+	public MeasurementHistoryView historyView(MeasurementWindow window, MeasurementHistoryCursor cursor, Duration gapThreshold) {
+		return snapshot(() -> {
+			long count = checkedCount(window, MAX_AGGREGATION_SAMPLES);
+			MeasurementSeries series;
+			List<Measurement> rows;
+			if (count <= MeasurementBucketPeriod.MAX_POINTS) {
+				var samples = count == 0 ? List.<Measurement>of() : measurements.history(window.deviceId(),
+						lowerBound(window.from()), lowerBound(window.to()), null, MeasurementBucketPeriod.MAX_POINTS)
+						.stream().map(MeasurementPersistenceMapper::toDomain).toList();
+				series = new MeasurementSeries(window, MeasurementBucketPeriod.RAW, gapThreshold, samples, List.of());
+				rows = samples.stream().filter(row -> cursor == null || row.measuredAt().isAfter(cursor.after()))
+						.limit(PAGE_SIZE + 1).toList();
+			} else {
+				series = new MeasurementAggregationReader(measurements).chart(window,
+						MeasurementBucketPeriod.automatic(window), gapThreshold, count);
+				rows = measurements.history(window.deviceId(), lowerBound(window.from()), lowerBound(window.to()),
+						cursor == null ? null : lowerBound(cursor.after()), PAGE_SIZE + 1)
+						.stream().map(MeasurementPersistenceMapper::toDomain).toList();
+			}
+			var page = rows.stream().limit(PAGE_SIZE).toList();
+			var next = rows.size() > PAGE_SIZE ? new MeasurementHistoryCursor(window, page.getLast().measuredAt()) : null;
+			return new MeasurementHistoryView(series, new MeasurementHistoryPage(page, next));
 		});
 	}
 
