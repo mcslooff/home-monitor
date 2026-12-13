@@ -1,5 +1,6 @@
 package nl.tufa.poc.bme680.measurement;
 
+import static nl.tufa.poc.bme680.measurement.MeasurementSamples.persisted;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -114,7 +115,7 @@ class StorageFailureRecoveryIT {
 			assertElapsedBelow(start, Duration.ofSeconds(5));
 		}
 		assertEquals(StoreResult.STORED, context.getBean(StoreMeasurement.class).store(sample));
-		assertEquals(sample, repository.find(device, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), repository.find(device, sample.measuredAt()).orElseThrow());
 	}
 
 	@Test
@@ -155,7 +156,7 @@ class StorageFailureRecoveryIT {
 		assertEquals(StoreResult.DUPLICATE, storage.storeMqtt(sample));
 		assertEquals(2, attempts.get());
 		assertEquals(1, probes.countOwnedMeasurements(device));
-		assertEquals(sample, repository.find(device, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), repository.find(device, sample.measuredAt()).orElseThrow());
 	}
 
 	@Test
@@ -195,7 +196,7 @@ class StorageFailureRecoveryIT {
 		}
 		assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
 		assertEquals(StoreResult.STORED, context.getBean(StoreMeasurement.class).storeMqtt(sample));
-		assertEquals(sample, repository.find(device, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), repository.find(device, sample.measuredAt()).orElseThrow());
 		assertEquals(1, probes.countOwnedMeasurements(device));
 	}
 
@@ -224,7 +225,7 @@ class StorageFailureRecoveryIT {
 		}
 		assertTrue(repository.find(device, sample.measuredAt()).isEmpty(), "Failed attempts must not be reported or cached as stored");
 		assertEquals(StoreResult.STORED, storage.storeMqtt(sample));
-		assertEquals(sample, repository.find(device, sample.measuredAt()).orElseThrow());
+		assertEquals(persisted(sample), repository.find(device, sample.measuredAt()).orElseThrow());
 		assertEquals(StoreResult.DUPLICATE, storage.storeMqtt(sample));
 	}
 

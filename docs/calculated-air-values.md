@@ -3,8 +3,11 @@
 Op 13 december 2026 heeft de eigenaar gekozen voor **alleen actuele bronkaarten
 en brondetail**, niet voor historische grafieken of periodegemiddelden.
 Dit is een aanvulling op [het live dashboard](dashboard-live.md).
-Geen nieuwe opgeslagen velden, ingestievalidatie, API, dependency, DB-query,
-rolwijziging. De oorspronkelijke #65-deployment bevatte deze aanvulling nog niet;
+De oorspronkelijke #74-versie rekende uitsluitend tijdens lezen. #75 verplaatst
+de berekening naar opslag, voegt gascompensatie toe en vult historische rijen aan:
+zie [opgeslagen luchtwaarden](stored-air-values.md) voor schema, versie en herstel.
+Geen nieuwe ingestievalidatie, API, dependency, DB-query of rolwijziging.
+De oorspronkelijke #65-deployment bevatte deze aanvulling nog niet;
 de later afzonderlijk goedgekeurde lokale uitrol staat onderaan.
 
 ## Betekenis en invoer
@@ -45,6 +48,7 @@ Er wordt geen standaard zeeniveaudruk in de plaats van de gemeten druk gebruikt.
 | Humidex, **index** | `T + (5/9) (e/100 − 10)` met modeldampdruk in hPa; geen echte temperatuur |
 | WBGT-schaduwschatting, °C | `0,7 T_w + 0,3 T`, met berekende thermodynamische nattebol en luchttemperatuur |
 | Verzadigingsgraad, % | `100 W/W_s`; niet hetzelfde als relatieve vochtigheid |
+| Gecompenseerde gasweerstand, kΩ (#75) | `R_gas × exp(0,03 × AH)` met ongeronde AH in g/m³; empirisch, geen calibratie |
 
 De WBGT-schaduwschatting veronderstelt dat straling/globetemperatuur en
 natuurlijke nattebol voldoende door lucht-/thermodynamische natteboltemperatuur
@@ -69,19 +73,20 @@ vochtigheidsvloer. Bij 100% RH vallen modelnattebol en dauwpunt samen met T,
 is VPD 0 en verzadigingsgraad 100%.
 
 Transcendente functies werken met eindige doubles uit de volledige bronprecisie;
-resultaten worden als BigDecimal doorgegeven en pas op het scherm op twee
-decimalen afgerond (HALF_EVEN). Die schermprecisie is geen nauwkeurigheidsclaim.
+resultaten worden als BigDecimal doorgegeven. Sinds #75: eerst zes decimalen
+HALF_EVEN voor opslag, daarna twee op het scherm. Geen nauwkeurigheidsclaim.
 
 ## Grenzen en verificatie
 
-Alleen `ReadLiveMeasurements` berekent de waarden. Historische metriekfilters,
+Sinds #75 rekent alleen het gedeelde opslag-/backfillmodel; `ReadLiveMeasurements`
+leest opgeslagen resultaten zonder fallback. Historische metriekfilters,
 SVG's en periodeoverzichten behouden hun vijf oorspronkelijke metrieken.
 Niet-lineaire afgeleide gemiddelden mogen later niet uit gemiddelde T/RH/P
 worden geconstrueerd: daarvoor is een afzonderlijk contract en sampleberekening
 nodig. USER-only, dezelfde polling/fout-/sessiegrenzen en bestaande querybudgetten
 blijven behouden. Hoogstens 100 bronrijen per overzicht; geen extra DB-werk.
 
-`mvn -B clean verify`: **199 tests geslaagd** (111 unit/architectuur + 88
+Historisch bewijs van #74: `mvn -B clean verify`: **199 tests geslaagd** (111 unit/architectuur + 88
 integratie), nul fouten/skips/Checkstyle-overtredingen; **9:52 min.**
 
 - Zes rekenmodelcases: onafhankelijke 20/30 °C-referenties voor alle acht

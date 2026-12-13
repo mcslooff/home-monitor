@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Objects;
 
 import nl.tufa.poc.bme680.measurement.application.ReadMeasurements;
-import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryPage;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
 
 public class ReadHistoricalMeasurements {
@@ -28,11 +27,10 @@ public class ReadHistoricalMeasurements {
 		Instant now = clock.instant();
 		var selection = HistorySelection.parse(source, parameters, now, periods);
 		if (periods) {
-			return new Page(selection, measurements.periods(selection.window(), selection.period(), gap), null, now);
+			return new Page(selection, measurements.periods(selection.window(), selection.period(), gap), now);
 		}
-		var result = measurements.historyView(selection.window(), selection.cursor(), gap);
-		return new Page(selection, result.series(), result.history(), now);
+		return new Page(selection, measurements.series(selection.window(), gap), now);
 	}
 
-	public record Page(HistorySelection selection, MeasurementSeries series, MeasurementHistoryPage history, Instant calculatedAt) { }
+	public record Page(HistorySelection selection, MeasurementSeries series, Instant calculatedAt) { }
 }

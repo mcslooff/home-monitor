@@ -16,7 +16,7 @@ window.htmx = {
         }
     }
 };
-window.completePoll = code => {
+window.completePoll = (code, html) => {
     const view = document.querySelector("[data-live-view]");
     const values = document.getElementById("live-values");
     const xhr = window.pending;
@@ -25,7 +25,8 @@ window.completePoll = code => {
     values.dispatchEvent(new CustomEvent("htmx:beforeSwap", { bubbles: true, detail: swap }));
     window.lastSwap = swap.shouldSwap;
     if (swap.shouldSwap) {
-        values.textContent = "new-success";
+        if (html === undefined) values.textContent = "new-success";
+        else values.innerHTML = html;
         values.dispatchEvent(new CustomEvent("htmx:afterSwap", { bubbles: true, detail: { elt: values, xhr } }));
     }
     window.pending = null;

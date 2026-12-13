@@ -1,5 +1,6 @@
 package nl.tufa.poc.bme680.measurement;
 
+import static nl.tufa.poc.bme680.measurement.MeasurementSamples.persisted;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -145,10 +146,10 @@ class MeasurementReadIT {
 		writes.store(lower);
 		writes.store(sample(upper.deviceId(), 1).toBuilder().stationName("late-label")
 				.receivedAt(upper.receivedAt().plusSeconds(1000)).build());
-		assertEquals(upper, reads.latest(upper.deviceId()));
-		assertEquals(lower, reads.latest(lower.deviceId()));
+		assertEquals(persisted(upper), reads.latest(upper.deviceId()));
+		assertEquals(persisted(lower), reads.latest(lower.deviceId()));
 		var page = reads.sources(prefix);
-		assertEquals(List.of(upper, lower), page.sources().stream()
+		assertEquals(List.of(persisted(upper), persisted(lower)), page.sources().stream()
 				.filter(row -> row.deviceId().startsWith(prefix)).toList());
 		assertNull(page.nextAfter());
 		assertThrows(MeasurementSourceNotFoundException.class, () -> reads.latest(prefix + "ROOM"));
@@ -158,8 +159,8 @@ class MeasurementReadIT {
 				false, MqttIdentity.Kind.DEVICE, upper.deviceId()));
 		assertNotNull(device.id());
 		context.getBean(IdentityConstraintProbeRepository.class).deleteMqttIdentities(prefix + "%");
-		assertEquals(upper, reads.latest(upper.deviceId()));
-		assertEquals(upper, writes.find(upper.deviceId(), upper.measuredAt()).orElseThrow());
+		assertEquals(persisted(upper), reads.latest(upper.deviceId()));
+		assertEquals(persisted(upper), writes.find(upper.deviceId(), upper.measuredAt()).orElseThrow());
 	}
 
 	@Test
@@ -200,7 +201,7 @@ class MeasurementReadIT {
 		writes.store(sample(prefix, 0));
 		writes.store(sample(prefix, 1));
 		var fractional = new MeasurementWindow(prefix, START.plusNanos(1), START.plusSeconds(1).plusNanos(1));
-		assertEquals(List.of(sample(prefix, 1)), reads.history(fractional, null).measurements());
+		assertEquals(List.of(persisted(sample(prefix, 1))), reads.history(fractional, null).measurements());
 		assertTrue(bounded(() -> reads.history(
 				new MeasurementWindow(prefix, START.plusSeconds(2), START.plusSeconds(3)), null), 3).measurements().isEmpty());
 		assertThrows(MeasurementSourceNotFoundException.class, () -> reads.history(
@@ -219,8 +220,8 @@ class MeasurementReadIT {
 					"spring.jpa.properties.hibernate.jdbc.time_zone=Pacific/Honolulu",
 					"measurement.earliest-timestamp=2026-01-01T00:00:00Z");
 			context.getBean(MeasurementConstraintProbeRepository.class).setSessionTimeZone("+09:00");
-			assertEquals(old, reads.latest(prefix));
-			assertEquals(List.of(old), reads.history(
+			assertEquals(persisted(old), reads.latest(prefix));
+			assertEquals(List.of(persisted(old)), reads.history(
 					new MeasurementWindow(prefix, START, START.plusSeconds(1)), null).measurements());
 			assertEquals(old.temperature(), reads.periods(new MeasurementWindow(prefix, START, START.plusSeconds(1)),
 					MeasurementBucketPeriod.DAY, Duration.ofMinutes(5)).buckets().getFirst()
@@ -238,7 +239,7 @@ class MeasurementReadIT {
 		var maximum = Instant.ofEpochSecond(253402300799L);
 		var last = sample(prefix, 0).toBuilder().measuredAt(maximum).receivedAt(maximum.plusMillis(999)).build();
 		writes.store(last);
-		assertEquals(List.of(last), reads.history(
+		assertEquals(List.of(persisted(last)), reads.history(
 				new MeasurementWindow(prefix, maximum, maximum.plusSeconds(1)), null).measurements());
 		assertTrue(reads.history(new MeasurementWindow(prefix, maximum.plusNanos(1), maximum.plusSeconds(1)),
 				null).measurements().isEmpty());
@@ -265,8 +266,8 @@ class MeasurementReadIT {
 			var reader = new ReadMeasurements(new JpaMeasurementReadRepositoryAdapter(intercepted,
 					context.getBean(PlatformTransactionManager.class)));
 			var window = new MeasurementWindow(prefix, START, START.plusSeconds(3));
-			assertEquals(List.of(sample(prefix, 0)), reader.history(window, null).measurements());
-			assertEquals(List.of(sample(prefix, 0), sample(prefix, 1)), reads.history(window, null).measurements());
+			assertEquals(List.of(persisted(sample(prefix, 0))), reader.history(window, null).measurements());
+			assertEquals(List.of(persisted(sample(prefix, 0)), persisted(sample(prefix, 1))), reads.history(window, null).measurements());
 			assertEquals(2, reader.periods(window, MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5))
 					.buckets().getFirst().count());
 			assertEquals(3, reads.periods(window, MeasurementBucketPeriod.MINUTE, Duration.ofMinutes(5))
@@ -426,7 +427,7 @@ class MeasurementReadIT {
 			open();
 		}
 		writes.store(sample(prefix, 0));
-		assertEquals(sample(prefix, 0), reads.latest(prefix));
+		assertEquals(persisted(sample(prefix, 0)), reads.latest(prefix));
 	}
 
 	@Test

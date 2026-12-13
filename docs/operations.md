@@ -3,6 +3,10 @@
 Dit runbook hoort bij roadmapstappen 1–3: identitybeheer, duurzame
 meetgegevensopslag en de beheerinterface met de ene ingebouwde broker.
 Het introduceert geen nieuwe releaseomgeving of automatische deployment.
+De opslaguitbreiding uit #75 heeft een eigen
+[onderhoudsvenster-, backfill- en herstelplan](stored-air-values.md#uitrol-en-herstel-afzonderlijke-autorisatie-vereist).
+Deze versie vereist V9 plus een afgeronde Java-backfill vóór ingress; geen oude
+writers tijdens migratie of ongemerkt hervatten van een oude binary met ingestie.
 Lees ook de API-/configuratiereferentie in [README](../README.md) en de
 [fase-2-verificatie en handoff](measurement-storage-handoff.md) en de
 [beheerder-handoff met goedkeuringsplan](admin-ui-handoff.md).

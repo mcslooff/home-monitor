@@ -6,8 +6,7 @@
 <main id="content" tabindex="-1">
 <div id="history-shell">
 <div id="request-feedback" role="alert" hidden>
-  Niet ververst. Eerdere gegevens en hun berekentijd zijn niet vernieuwd; ze horen bij het eerder geslaagde tijdvak.
-  Controleer de filters en probeer handmatig opnieuw.
+  Niet ververst. De getoonde gegevens horen bij de vorige filterkeuze. Probeer opnieuw.
 </div>
 <section id="history-view" th:fragment="content" aria-labelledby="history-title">
   <nav class="breadcrumbs" aria-label="Kruimelpad">
@@ -18,79 +17,74 @@
   <p>Bron-ID: <code th:text="${history.selection.window.deviceId}"></code>. Tijden: Europe/Amsterdam met UTC-offset.</p>
   <nav class="section-nav" aria-label="Meetweergave">
     <a th:href="${history.links.source}">Actuele waarden</a>
-    <a th:href="${history.links.history}">Historie</a>
+    <a th:href="${history.links.history}">Historische meetgegevens</a>
     <a th:href="${history.links.periods}">Periodeoverzicht</a>
-    <a th:href="${history.links.canonical}">Deelbare URL met vaste grenzen</a>
+    <a th:href="${history.links.canonical}">Vaste link</a>
   </nav>
   <section class="panel" aria-labelledby="filter-title">
-    <h2 id="filter-title">Tijdvak en metriek</h2>
+    <h2 id="filter-title">Filters</h2>
     <form method="get" class="history-filters" th:action="${history.links.action}"
           th:attr="hx-get=${history.links.action}" hx-target="#history-view" hx-swap="outerHTML"
           hx-push-url="true" hx-sync="#history-shell:replace">
-      <div><label for="preset-metric">Metriek</label>
+      <div><label for="preset-metric">Meetwaarde</label>
         <select id="preset-metric" name="metric">
           <option th:each="option : ${metrics}" th:value="${option.key()}" th:text="${option.label + ' (' + option.unit + ')'}"
                   th:selected="${option.metric == history.selection.metric}"></option>
         </select>
       </div>
-      <div><label for="history-range">Verstreken tijd</label>
+      <div><label for="history-range">Rapportage venster</label>
         <select id="history-range" name="range">
           <option value="1h">1 uur</option><option value="24h" selected>24 uur</option>
           <option value="7d">7 dagen (7 × 24 uur)</option><option value="30d">30 dagen (30 × 24 uur)</option>
         </select>
       </div>
-      <div th:if="${periodMode}"><label for="preset-period">Periode</label>
+      <div th:if="${periodMode}"><label for="preset-period">Aggregatie niveau</label>
         <select id="preset-period" name="period">
           <option th:each="option : ${periodOptions}" th:value="${option.key}" th:text="${option.label}"
                   th:selected="${option.value == history.selection.period}"></option>
         </select>
       </div>
-      <button id="preset-submit" type="submit">Preset toepassen</button>
+      <button id="preset-submit" type="submit">Toepassen</button>
     </form>
     <hr>
     <form method="get" class="form-stack" th:action="${history.links.action}"
           th:attr="hx-get=${history.links.action}" hx-target="#history-view" hx-swap="outerHTML"
           hx-push-url="true" hx-sync="#history-shell:replace">
-      <div><label for="history-metric">Metriek voor aangepast tijdvak</label>
+      <div><label for="history-metric">Meetwaarde</label>
         <select id="history-metric" name="metric">
           <option th:each="option : ${metrics}" th:value="${option.key()}" th:text="${option.label + ' (' + option.unit + ')'}"
                   th:selected="${option.metric == history.selection.metric}"></option>
         </select>
       </div>
-      <div><label for="history-from">Van, inclusief (ISO-8601 met UTC-offset)</label>
+      <div><label for="history-from">Van (inclusief)</label>
         <input id="history-from" name="from" type="text" required maxlength="64" th:value="${history.selection.window.from}"
                aria-describedby="range-help"></div>
-      <div><label for="history-to">Tot, exclusief (ISO-8601 met UTC-offset)</label>
+      <div><label for="history-to">Tot (exclusief)</label>
         <input id="history-to" name="to" type="text" required maxlength="64" th:value="${history.selection.window.to}"
                aria-describedby="range-help"></div>
-      <div th:if="${periodMode}"><label for="history-period">Periode voor aangepast tijdvak</label>
+      <div th:if="${periodMode}"><label for="history-period">Aggregatie niveau</label>
         <select id="history-period" name="period">
           <option th:each="option : ${periodOptions}" th:value="${option.key}" th:text="${option.label}"
                   th:selected="${option.value == history.selection.period}"></option>
         </select>
       </div>
-      <p class="help" id="range-help">Bijvoorbeeld 2026-10-25T02:30:00+02:00 of 2026-10-25T02:30:00+01:00:
-        twee verschillende tijdstippen bij wintertijd. Z is UTC; andere offsets moeten bij Europe/Amsterdam passen.
-        Geen offsetloze of niet-bestaande lokale tijden.
-        Maximaal 366 verstreken dagen, 50.000 onderliggende metingen en 600 punten/periodes.</p>
-      <button id="history-submit" type="submit">Tijdvak toepassen</button>
+      <p class="help" id="range-help">Gebruik ISO-8601 met UTC-offset, bijvoorbeeld 2026-10-25T02:30:00+02:00.
+        Maximaal 366 dagen en 50.000 metingen.</p>
+      <button id="history-submit" type="submit">Toepassen</button>
     </form>
   </section>
-  <nav class="actions" aria-label="Tijdvaknavigatie">
-    <a th:if="${history.links.previous != null}" th:href="${history.links.previous}">Ouder tijdvak</a>
-    <a th:if="${history.links.nextWindow != null}" th:href="${history.links.nextWindow}">Nieuwer tijdvak</a>
+  <nav class="actions" aria-label="Rapportage venster navigatie">
+    <a th:if="${history.links.previous != null}" th:href="${history.links.previous}">Vorig rapportage venster</a>
+    <a th:if="${history.links.nextWindow != null}" th:href="${history.links.nextWindow}">Volgend rapportage venster</a>
   </nav>
-  <p>Geselecteerd halfopen tijdvak:
+  <p>Rapportage venster:
     <time th:datetime="${history.selection.window.from}" th:text="${T(nl.tufa.poc.bme680.dashboard.infrastructure.web.LiveReadingView).time(history.selection.window.from)}"></time>
     tot <time th:datetime="${history.selection.window.to}" th:text="${T(nl.tufa.poc.bme680.dashboard.infrastructure.web.LiveReadingView).time(history.selection.window.to)}"></time>.
-    Resolutie: <strong th:text="${history.resolution}"></strong>. Berekend op <span th:text="${history.calculatedLabel}"></span>.
-    Geen automatische verversing van historie.
+    <span th:text="${periodMode ? 'Aggregatie niveau: ' : 'Grafiekinterval: '}"></span><strong th:text="${history.resolution}"></strong>.
   </p>
   <section class="panel" aria-labelledby="chart-title">
     <h2 id="chart-title" th:text="${history.metric.label + ' (' + history.metric.unit + ')'}"></h2>
     <p id="chart-description" th:text="${history.chart.summary}"></p>
-    <p>Ruwe punten zijn gemeten waarden. Geaggregeerde punten zijn samplegemiddelden;
-      verticale bereikmarkeringen behouden minimum en maximum. Gaten worden niet met nullen of interpolatie gevuld.</p>
     <div th:unless="${history.chart.empty}" class="chart-scroll" tabindex="0" role="region" aria-label="Grafiek, horizontaal schuifbaar">
       <svg class="history-chart" viewBox="0 0 900 325" role="img" aria-labelledby="chart-title chart-description"
            xmlns="http://www.w3.org/2000/svg">
@@ -106,30 +100,8 @@
       </svg>
     </div>
   </section>
-  <section th:unless="${periodMode}" class="panel" aria-labelledby="table-title">
-    <h2 id="table-title">Opgeslagen meetrijen</h2>
-    <p>Maximaal 100 rijen per pagina, oplopend op meettijd. Waarden exact op zes decimalen.
-      De grafiek bestrijkt het hele geselecteerde tijdvak, niet alleen deze tabelpagina.</p>
-    <div class="table-wrap">
-      <table>
-        <caption th:text="${history.metric.label + ' (' + history.metric.unit + ') — Europe/Amsterdam'}"></caption>
-        <thead><tr><th scope="col">Gemeten op</th><th scope="col">Ontvangen op</th><th scope="col">Naamsnapshot</th><th scope="col">Waarde</th></tr></thead>
-        <tbody>
-          <tr th:each="row : ${history.samples}"><td><time th:datetime="${row.instant}" th:text="${row.measuredAt}"></time></td>
-            <td th:text="${row.receivedAt}"></td><td th:text="${row.label}"></td><td th:text="${row.value}"></td></tr>
-          <tr th:if="${history.samples.isEmpty()}"><td colspan="4">Geen meetrijen op deze pagina.</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <a th:if="${history.links.nextPage != null}" id="history-next" class="button" th:href="${history.links.nextPage}"
-       th:attr="hx-get=${history.links.nextPage}" hx-target="#history-view" hx-swap="outerHTML"
-       hx-push-url="true" hx-sync="#history-shell:replace">Volgende 100 meetrijen</a>
-  </section>
   <section th:if="${periodMode}" aria-labelledby="period-table-title">
     <h2 id="period-table-title">Statistieken per periode</h2>
-    <p>Elke meting telt even zwaar in het rekenkundig samplegemiddelde, ongeacht meetfrequentie.
-      Gemiddelde pas na berekening afgerond op zes decimalen (HALF_EVEN).
-      “Gedeeltelijk” betekent dat het tijdvak een kalenderperiode doorsnijdt; geen volledigheidspercentage of verbruikstotaal.</p>
     <section th:each="period : ${history.periods}" class="panel">
       <h3 th:text="${period.label}"></h3>
       <p><span th:text="${period.from}"></span> tot <span th:text="${period.to}"></span> (exclusief).</p>
@@ -138,8 +110,8 @@
       <p th:if="${period.count == 0}">Geen metingen; ontbrekende waarden zijn niet nul.</p>
       <p th:if="${period.gap}">Meetgat in of vóór deze periode; geen continue meetdekking.</p>
       <div class="table-wrap"><table>
-        <caption>Alle vijf metrieken, met eenheden</caption>
-        <thead><tr><th scope="col">Metriek</th><th scope="col">Minimum</th><th scope="col">Maximum</th><th scope="col">Samplegemiddelde</th></tr></thead>
+        <caption>Meetwaarden per periode</caption>
+        <thead><tr><th scope="col">Meetwaarde</th><th scope="col">Minimum</th><th scope="col">Maximum</th><th scope="col">Gemiddelde</th></tr></thead>
         <tbody><tr th:each="stat : ${period.statistics}">
           <th scope="row" th:text="${stat.label + ' (' + stat.unit + ')'}"></th>
           <td th:text="${stat.minimum}"></td><td th:text="${stat.maximum}"></td><td th:text="${stat.average}"></td>

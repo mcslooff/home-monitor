@@ -630,7 +630,8 @@ class MqttAccountSecurityIT {
 		assertTrue(identities.isDeviceIdReserved(reading.deviceId()));
 		assertFalse(identities.isUsernameReserved(prefix + "retired"));
 		assertFalse(identities.isDeviceIdReserved(prefix + "retired"));
-		assertEquals(reading, measurements.find(reading.deviceId(), reading.measuredAt()).orElseThrow());
+		assertEquals(nl.tufa.poc.bme680.measurement.MeasurementSamples.persisted(reading),
+				measurements.find(reading.deviceId(), reading.measuredAt()).orElseThrow());
 		assertThrows(MqttManagementException.class, () -> administration.createService(device.identity().username()));
 		administration.delete(later.identity().id());
 		assertFalse(identities.hasDeviceHistory(later.identity().deviceId()));

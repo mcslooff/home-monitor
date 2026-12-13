@@ -6,7 +6,6 @@
   <span class="brand">Home Monitor</span>
   <section class="panel">
     <h1>Aanmelden op het dashboard</h1>
-    <p>Gebruik je HTTP-account met de rol USER om metingen te bekijken.</p>
     <p th:if="${param.error}" role="alert">Aanmelden mislukt. Controleer je inloggegevens.</p>
     <form class="form-stack" method="post" th:action="@{/dashboard/login}">
       <div><label for="username">Gebruikersnaam</label>
@@ -16,8 +15,6 @@
       <button class="primary" type="submit">Aanmelden</button>
     </form>
   </section>
-  <p class="help">Alleen actieve accounts met USER hebben meettoegang. ADMIN alleen geeft geen meettoegang.</p>
-  <p class="help">Dashboard en beheer delen één login. Afmelden geldt voor beide interfaces.</p>
 </main>
 </body>
 </html>

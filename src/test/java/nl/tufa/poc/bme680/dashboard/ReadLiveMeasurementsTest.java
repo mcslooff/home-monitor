@@ -21,6 +21,7 @@ import nl.tufa.poc.bme680.dashboard.infrastructure.web.LiveReadingView;
 import nl.tufa.poc.bme680.measurement.application.ReadMeasurements;
 import nl.tufa.poc.bme680.measurement.application.MeasurementReadException;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
+import nl.tufa.poc.bme680.measurement.domain.model.AirProperties;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSourcePage;
 
 class ReadLiveMeasurementsTest {
@@ -63,10 +64,26 @@ class ReadLiveMeasurementsTest {
 		assertEquals("13-12-2026 10:59:48.000 +01:00", view.measuredLabel());
 		assertEquals(now.toString(), view.receivedAt());
 		assertEquals(new BigDecimal("21.125000"), row.temperature());
-		assertEquals(8, view.calculated().size());
+		assertEquals(9, view.calculated().size());
 		assertEquals("Humidex", view.calculated().get(5).label());
 		assertEquals("index", view.calculated().get(5).unit());
 		assertEquals("kJ/kg droge lucht", view.calculated().get(2).unit());
+		assertTrue(view.calculated().stream().allMatch(value -> value.value().equals("Nog niet berekend")));
+	}
+
+	@Test
+	void testDashboardUsesStoredValuesEvenWhenTheyDifferFromCurrentFormulaAndNeverFillsNulls() {
+		when(clock.instant()).thenReturn(now);
+		var stored = AirProperties.builder().version(1).enthalpy(new BigDecimal("123.456789"))
+				.compensatedGasResistance(new BigDecimal("987.654321")).build();
+		when(reads.latest("room")).thenReturn(row(now, now).toBuilder().calculated(stored).build());
+		var reading = new ReadLiveMeasurements(reads, clock, Duration.ofMinutes(5)).source("room").readings().getFirst();
+		assertEquals(stored, reading.calculated());
+		var view = LiveReadingView.from(reading);
+		assertEquals("123.46", view.calculated().get(2).value());
+		assertEquals("987.65", view.calculated().get(8).value());
+		assertEquals("Niet berekenbaar", view.calculated().getFirst().value());
+		verify(reads).latest("room");
 	}
 
 	@Test

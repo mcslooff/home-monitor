@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
+import nl.tufa.poc.bme680.measurement.domain.model.AirProperties;
 
 final class MeasurementPersistenceMapper {
 	private MeasurementPersistenceMapper() {
@@ -20,6 +21,7 @@ final class MeasurementPersistenceMapper {
 				.airPressure(measurement.airPressure())
 				.gasResistance(measurement.gasResistance())
 				.batteryVoltage(measurement.batteryVoltage())
+				.calculated(StoredAirProperties.from(AirProperties.from(measurement).stored()))
 				.build();
 	}
 
@@ -34,6 +36,7 @@ final class MeasurementPersistenceMapper {
 				.airPressure(entity.getAirPressure())
 				.gasResistance(entity.getGasResistance())
 				.batteryVoltage(entity.getBatteryVoltage())
+				.calculated(entity.getCalculated() == null ? null : entity.getCalculated().toDomain())
 				.build();
 	}
 }

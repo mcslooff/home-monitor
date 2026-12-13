@@ -966,7 +966,10 @@ class HttpUserSecurityIT {
 			assertFalse(html.contains("Backlog"));
 			assertTrue(html.contains("21.12"));
 			assertTrue(html.contains("kΩ"));
-			assertTrue(html.contains("Europe/Amsterdam"));
+			assertFalse(html.contains("Laatste geslaagde dashboardverversing:"));
+			assertFalse(html.contains("Live betekent opnieuw lezen"));
+			assertFalse(html.contains("Benaderingen uit dezelfde temperatuur"));
+			assertFalse(html.contains("ASHRAE-model:"));
 			assertEquals(!htmx, html.contains("data-live-view"));
 			var detail = mvc.perform(get("/dashboard/sources/" + first).session(session)
 							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
@@ -1001,7 +1004,7 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
-	void testHistoricalGraphAndTableShareFiltersAndCursorWhilePeriodsKeepDstOffsets() throws Exception {
+	void testHistoricalGraphHasNoRowsWhilePeriodsKeepStatisticsAndDstOffsets() throws Exception {
 		var account = dashboardAccount(prefix + "historyviewer", "test-history-page-secret", Set.of(Role.USER));
 		var session = browserLogin("/dashboard", account.username(), "test-history-page-secret", new MockHttpSession());
 		var repository = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
@@ -1025,19 +1028,21 @@ class HttpUserSecurityIT {
 			assertTrue(html.contains("106 metingen"));
 			assertTrue(html.contains("+02:00"));
 			var view = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryView) result.getModelAndView().getModel().get("history");
-			assertEquals(100, view.samples().size());
 			assertEquals(1, view.chart().lines().size()); // The isolated later point must not connect across the gap.
-			var next = mvc.perform(get(java.net.URI.create(view.links().nextPage())).session(session)
-							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn();
-			var nextView = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryView) next.getModelAndView().getModel().get("history");
-			assertEquals(6, nextView.samples().size());
-			assertEquals(view.chart(), nextView.chart());
-			assertEquals(time.plusSeconds(100).toString(), nextView.samples().getFirst().instant());
-			assertTrue(next.getResponse().getContentAsString().contains("+01:00"));
+			assertFalse(html.contains("<table"));
+			assertFalse(html.contains("history-next"));
+			assertFalse(html.contains("History_snapshot"));
+			assertFalse(html.contains("Verstreken tijd"));
+			assertTrue(html.contains("Rapportage venster"));
+			assertTrue(html.contains("Meetwaarde"));
+			assertTrue(html.contains("+01:00"));
 			var periods = mvc.perform(get(path + "/periods").session(session).header("HX-Request", Boolean.toString(htmx))
 							.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-25T03:00:00Z").param("period", "hour"))
 					.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-			assertTrue(periods.contains("Samplegemiddelde"));
+			assertTrue(periods.contains("Gemiddelde"));
+			assertTrue(periods.contains("Aggregatie niveau"));
+			assertFalse(periods.contains("Verstreken tijd"));
+			assertFalse(periods.contains("Samplegemiddelde"));
 			assertTrue(periods.contains("+02:00"));
 			assertTrue(periods.contains("+01:00"));
 			assertTrue(periods.contains("Gasweerstand"));
@@ -1046,13 +1051,13 @@ class HttpUserSecurityIT {
 		mvc.perform(get(path + "/history").session(session).param("metric", "humidity"))
 				.andExpect(status().isOk()).andExpect(content().string(containsString("Relatieve vochtigheid (%)")));
 		mvc.perform(get(path + "/history").session(session).param("from", "2026-10-26T00:00:00Z").param("to", "2026-10-27T00:00:00Z"))
-				.andExpect(status().isOk()).andExpect(content().string(containsString("Geen metingen in dit tijdvak.")));
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Geen metingen in dit rapportage venster.")));
 		mvc.perform(get(path + "/history").session(session).param("metric", "humidity", "temperature"))
 				.andExpect(status().isBadRequest());
 		mvc.perform(get(path + "/history").session(session).param("from", "2026-10-25T02:30:00").param("to", time.toString()))
 				.andExpect(status().isBadRequest());
 		mvc.perform(get(path + "/periods").session(session).param("period", "minute"))
-				.andExpect(status().isBadRequest()).andExpect(content().string(containsString("korter tijdvak")));
+				.andExpect(status().isBadRequest()).andExpect(content().string(containsString("korter rapportage venster")));
 		mvc.perform(get("/dashboard/sources/" + prefix + "unknown/history").session(session))
 				.andExpect(status().isNotFound());
 		mvc.perform(get(path + "/history")).andExpect(redirectedUrl("/dashboard/login"));
@@ -1062,6 +1067,19 @@ class HttpUserSecurityIT {
 		mvc.perform(get(path + "/history").session(administrator)).andExpect(status().isForbidden())
 				.andExpect(content().string(not(containsString("<svg"))));
 		mvc.perform(post(path + "/history").session(session).with(csrf())).andExpect(status().isForbidden());
+	}
+
+	@Test
+	void testLoginPagesUseConciseHeadingsWithoutRemovedExplanatoryText() throws Exception {
+		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("<h1>Aanmelden op het dashboard</h1>")))
+				.andExpect(content().string(not(containsString("Gebruik je HTTP-account"))))
+				.andExpect(content().string(not(containsString("Alleen actieve accounts met USER"))))
+				.andExpect(content().string(not(containsString("Dashboard en beheer delen"))));
+		mvc.perform(get("/admin/ui/login")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("<h1>Beheer aanmelden</h1>")))
+				.andExpect(content().string(not(containsString("Gebruik je beheerdersaccount"))))
+				.andExpect(content().string(not(containsString("Alleen actieve beheerders"))));
 	}
 
 	@Test
@@ -1085,16 +1103,23 @@ class HttpUserSecurityIT {
 						.filter(reading -> reading.deviceId().equals(id)).findFirst().orElseThrow();
 				assertTrue(view.stale());
 				assertEquals(time.toString(), view.measuredAt());
-				assertEquals(8, view.calculated().size());
+				assertEquals(9, view.calculated().size());
 				assertEquals("13.78", view.calculated().get(0).value());
 				assertEquals("38.55", view.calculated().get(2).value());
 				assertEquals("20.94", view.calculated().get(5).value());
 				assertEquals("49.42", view.calculated().get(7).value());
 				String html = result.getResponse().getContentAsString();
-				assertTrue(html.contains("Humidex (index)"));
-				assertTrue(html.contains("kJ/kg droge lucht"));
+				assertTrue(html.contains("<dt>Humidex</dt>"));
+				assertFalse(html.contains("Humidex (index)"));
+				assertTrue(html.contains("class=\"unit\"> index</span>"));
+				assertTrue(html.contains("class=\"unit\"> kJ/kg droge lucht</span>"));
 				assertTrue(html.contains("g/m³"));
 				assertTrue(html.contains("WBGT-schaduwschatting"));
+				assertTrue(html.contains("Gecompenseerde gasweerstand"));
+				assertEquals("kΩ", view.calculated().get(8).unit());
+				assertEquals(nl.tufa.poc.bme680.measurement.domain.model.AirProperties.from(row).stored()
+						.compensatedGasResistance().setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString(),
+						view.calculated().get(8).value());
 				assertFalse(html.contains("Humidex (°C)"));
 				assertFalse(html.contains("test-air-page-secret"));
 			}
@@ -1103,7 +1128,7 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/dashboard/sources/" + id).session(session)).andExpect(status().isOk())
 				.andExpect(content().string(containsString("61.00")))
 				.andExpect(content().string(containsString("Niet berekenbaar")));
-		assertEquals(row, repository.find(id, time).orElseThrow());
+		assertEquals(nl.tufa.poc.bme680.measurement.MeasurementSamples.persisted(row), repository.find(id, time).orElseThrow());
 	}
 
 	private long administratorId() {

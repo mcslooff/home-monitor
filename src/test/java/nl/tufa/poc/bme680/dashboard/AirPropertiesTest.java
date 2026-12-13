@@ -11,7 +11,7 @@ import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
 
-import nl.tufa.poc.bme680.dashboard.application.AirProperties;
+import nl.tufa.poc.bme680.measurement.domain.model.AirProperties;
 import nl.tufa.poc.bme680.measurement.domain.model.Measurement;
 
 class AirPropertiesTest {
@@ -82,11 +82,33 @@ class AirPropertiesTest {
 		for (String temperature : java.util.List.of("-273.15", "-40.01", "60.01", "99999999999999.999999")) {
 			var missing = AirProperties.from(row(temperature, "50", "1013.25"));
 			assertTrue(values(missing).stream().allMatch(java.util.Objects::isNull));
+			assertEquals(1, missing.version());
+			assertNull(missing.compensatedGasResistance());
 		}
 		for (String pressure : java.util.List.of("0.000001", "299.99", "1100.01", "99999999999999.999999")) {
 			var missing = AirProperties.from(row("20", "50", pressure));
 			assertTrue(values(missing).stream().allMatch(java.util.Objects::isNull));
 		}
+	}
+
+	@Test
+	void testGasCompensationUsesUnroundedHumidityAndHandlesZeroAndMaximumRawResistance() {
+		var row = row("20", "50", "1013.25").toBuilder().gasResistance(new BigDecimal("100")).build();
+		var result = AirProperties.from(row);
+		assertEquals(row.gasResistance().multiply(BigDecimal.valueOf(Math.exp(
+				0.03 * result.absoluteHumidity().doubleValue()))).setScale(6, java.math.RoundingMode.HALF_EVEN),
+				result.stored().compensatedGasResistance());
+		// Independent fixed reference: exp(0.03 * 8.643374929713517) * 100.
+		close(129.6024170575, result.stored().compensatedGasResistance(), 0.000001);
+		var dry = row.toBuilder().humidity(BigDecimal.ZERO).build();
+		assertEquals(dry.gasResistance(), AirProperties.from(dry).stored().compensatedGasResistance());
+		var maximum = row("60", "100", "300").toBuilder()
+				.gasResistance(new BigDecimal("99999999999999.999999")).build();
+		var compensated = AirProperties.from(maximum).stored().compensatedGasResistance();
+		assertTrue(compensated.compareTo(new BigDecimal("100000000000000")) > 0);
+		assertTrue(compensated.compareTo(new BigDecimal("1000000000000000000")) < 0);
+		assertEquals(6, compensated.scale());
+		assertTrue(compensated.precision() <= 24);
 	}
 
 	@Test

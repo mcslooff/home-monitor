@@ -163,7 +163,10 @@ class AdminBrowserIT {
 					page.navigate(base + "/dashboard/sources/" + id);
 					heading(page, "Initial_reading").waitFor();
 					assertTrue(page.content().contains("Verouderde meting"));
-					assertEquals(8, page.locator("[data-source] .calculated-values dd").count());
+					assertEquals(9, page.locator("[data-source] .calculated-values dd").count());
+					assertEquals(0, page.locator(".reading-trend").count());
+					assertEquals("Humidex", page.locator(".calculated-values dt").nth(5).textContent());
+					assertEquals(" index", page.locator(".calculated-values dd .unit").nth(5).textContent());
 					if (javascript) {
 						page.clock().install();
 						page.locator("#live-refresh").focus();
@@ -181,11 +184,25 @@ class AdminBrowserIT {
 					heading(page, "Updated_reading").waitFor();
 					assertFalse(page.content().contains("Late_backlog"));
 					assertTrue(page.content().contains("Recente meting"));
-					assertEquals("64.21", page.locator("[data-source] .calculated-values dd").nth(2).textContent());
-					assertEquals("36.24", page.locator("[data-source] .calculated-values dd").nth(5).textContent());
+					assertFalse(page.content().contains("Geen verbindingsstatus."));
+					assertFalse(page.content().contains("Recente meting — geen verbindingsstatus"));
+					assertEquals("64.21", page.locator("[data-reading='calculated-2']").textContent());
+					assertEquals("36.24", page.locator("[data-reading='calculated-5']").textContent());
 					assertNoCredentials(page.content());
 					if (javascript) {
 						assertEquals("live-refresh", page.evaluate("document.activeElement.id"));
+						assertEquals("up", page.locator("[data-reading='temperature'] ~ .reading-trend").getAttribute("data-direction"));
+						assertEquals("up", page.locator("[data-reading='calculated-2'] ~ .reading-trend").getAttribute("data-direction"));
+						assertEquals("equal", page.locator("[data-reading='gas'] ~ .reading-trend").getAttribute("data-direction"));
+						repository.store(browserReading(id, "Lower_reading", time.minusSeconds(1), time).toBuilder()
+								.temperature(new BigDecimal("20")).build());
+						page.waitForResponse(response -> response.url().endsWith("/dashboard/sources/" + id)
+										&& response.request().headerValue("HX-Request") != null,
+								() -> link(page, "Vernieuwen").click());
+						heading(page, "Lower_reading").waitFor();
+						assertEquals("down", page.locator("[data-reading='temperature'] ~ .reading-trend").getAttribute("data-direction"));
+					} else {
+						assertEquals(0, page.locator(".reading-trend").count());
 					}
 					page.setViewportSize(390, 844);
 					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
@@ -205,6 +222,59 @@ class AdminBrowserIT {
 				}
 			}
 		});
+	}
+
+	@Test
+	@Timeout(90)
+	void testTrendsCompareOnlySuccessfulVisibleRefreshesAndKeepExactDecimalsAndSourceIdentity() {
+		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
+			try (var context = browser.newContext()) {
+				var page = context.newPage();
+				page.clock().install();
+				page.clock().pauseAt("2030-01-01T00:00:00Z");
+				String initial = trendReading("A", "temperature", "-1.00")
+						+ trendReading("A", "gas", "9999999999999999.98")
+						+ trendReading("A", "calculated-0", "Niet berekenbaar");
+				page.setContent("<div data-live-view><p data-live-status></p><div id='live-values'>" + initial + "</div></div>");
+				loadScript(page, "/dashboard-polling-fixture.js");
+				loadScript(page, "/static/admin/dashboard.js");
+				page.clock().runFor(10000);
+				String changed = trendReading("A", "temperature", "-0.99")
+						+ trendReading("A", "gas", "9999999999999999.99")
+						+ trendReading("A", "calculated-0", "10.00")
+						+ trendReading("B", "temperature", "20.00");
+				page.evaluate("html => window.completePoll(200, html)", changed);
+				assertEquals(2, page.locator(".reading-trend[data-direction='up']").count());
+				assertEquals(0, page.locator("[data-source='B'] .reading-trend").count());
+				assertEquals(0, page.locator("[data-reading='calculated-0'] ~ .reading-trend").count());
+				assertEquals("Gestegen sinds de vorige verversing",
+						page.locator(".reading-trend").first().getAttribute("aria-label"));
+				page.clock().runFor(10000);
+				page.evaluate("window.completePoll(503)");
+				assertEquals(2, page.locator(".reading-trend[data-direction='up']").count());
+				page.clock().runFor(20000);
+				page.evaluate("window.hideDashboard(true)");
+				page.evaluate("html => window.completePoll(200, html)", initial);
+				assertEquals(2, page.locator(".reading-trend[data-direction='up']").count());
+				page.evaluate("window.hideDashboard(false)");
+				page.clock().runFor(1);
+				String next = trendReading("A", "temperature", "-0.99")
+						+ trendReading("A", "gas", "9999999999999999.98")
+						+ trendReading("A", "calculated-0", "Niet berekenbaar");
+				page.evaluate("html => window.completePoll(200, html)", next);
+				assertEquals(1, page.locator(".reading-trend[data-direction='equal']").count());
+				assertEquals(1, page.locator(".reading-trend[data-direction='down']").count());
+				assertEquals(0, page.locator("[data-reading='calculated-0'] ~ .reading-trend").count());
+				page.clock().runFor(10000);
+				page.evaluate("window.completePoll(403)");
+				assertEquals(0, page.locator("[data-source], .reading-trend").count());
+			}
+		});
+	}
+
+	private static String trendReading(String source, String metric, String value) {
+		return "<article data-source='" + source + "'><dl><dd><span data-reading='" + metric
+				+ "' data-value='" + value + "'>" + value + "</span></dd></dl></article>";
 	}
 
 	@Test
@@ -264,7 +334,7 @@ class AdminBrowserIT {
 
 	@Test
 	@Timeout(180)
-	void testHistoricalFiltersTablePeriodsAndOlderResponsesWithAndWithoutJavascript() {
+	void testHistoricalFiltersGraphOnlyPeriodsAndOlderResponsesWithAndWithoutJavascript() {
 		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
 			String name = prefix + "historyuser";
 			String secret = UUID.randomUUID().toString();
@@ -285,9 +355,11 @@ class AdminBrowserIT {
 					button(page, "Aanmelden").click();
 					heading(page, "Meetdashboard").waitFor();
 					page.navigate(base + "/dashboard/sources/" + id);
-					link(page, "Historie").click();
+					link(page, "Historische meetgegevens").click();
 					heading(page, "Historische meetgegevens").waitFor();
-					assertEquals(100, page.locator("section[aria-labelledby='table-title'] tbody tr").count());
+					assertEquals(0, page.locator("#history-view table, #history-next").count());
+					assertEquals(1, page.getByLabel("Rapportage venster", new Page.GetByLabelOptions().setExact(true)).count());
+					assertEquals(0, page.getByLabel("Verstreken tijd").count());
 					if (javascript) {
 						page.evaluate("window.historyFlowMarker = 1");
 					}
@@ -295,9 +367,9 @@ class AdminBrowserIT {
 					if (javascript) {
 						page.waitForResponse(response -> response.url().contains("/history?")
 										&& response.request().headerValue("HX-Request") != null,
-								() -> button(page, "Tijdvak toepassen").click());
+								() -> page.locator("#history-submit").click());
 					} else {
-						button(page, "Tijdvak toepassen").click();
+						page.locator("#history-submit").click();
 					}
 					heading(page, "Relatieve vochtigheid (%)").waitFor();
 					assertTrue(page.url().contains("metric=humidity"));
@@ -315,10 +387,10 @@ class AdminBrowserIT {
 						});
 						page.locator("#history-metric").selectOption("temperature");
 						page.waitForRequest(request -> request.url().contains("metric=temperature"),
-								() -> button(page, "Tijdvak toepassen").click());
+								() -> page.locator("#history-submit").click());
 						page.locator("#history-metric").selectOption("air_pressure");
 						page.waitForResponse(response -> response.url().contains("metric=air_pressure"),
-								() -> button(page, "Tijdvak toepassen").click());
+								() -> page.locator("#history-submit").click());
 						heading(page, "Druk (hPa)").waitFor();
 						assertTrue(held.get() != null);
 						try {
@@ -331,29 +403,27 @@ class AdminBrowserIT {
 						assertTrue(page.url().contains("metric=air_pressure"));
 						page.unroute("**/history?**");
 					}
-					link(page, "Volgende 100 meetrijen").click();
-					page.waitForCondition(() -> page.locator("section[aria-labelledby='table-title'] tbody tr").count() == 5);
-					assertTrue(page.url().contains("cursor="));
-					assertEquals(0, link(page, "Volgende 100 meetrijen").count());
+					assertEquals(0, page.locator("#history-view table, #history-next").count());
 					link(page, "Periodeoverzicht").click();
 					heading(page, "Periodeoverzicht").waitFor();
 					assertFalse(page.url().contains("cursor="));
 					page.locator("#history-period").selectOption("month");
-					button(page, "Tijdvak toepassen").click();
+					assertEquals(2, page.getByLabel("Aggregatie niveau", new Page.GetByLabelOptions().setExact(true)).count());
+					page.locator("#history-submit").click();
 					page.waitForCondition(() -> page.url().contains("period=month"));
 					assertTrue(page.content().contains("Gedeeltelijke periode"));
-					assertTrue(page.content().contains("Samplegemiddelde"));
+					assertTrue(page.content().contains("Gemiddelde"));
 					assertTrue(page.content().contains("Gasweerstand"));
 					page.setViewportSize(390, 844);
 					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
 					assertNoCredentials(page.content());
 					page.locator("#history-from").fill("2020-01-01T00:00:00Z");
 					page.locator("#history-to").fill("2020-01-02T00:00:00Z");
-					button(page, "Tijdvak toepassen").click();
-					page.getByText("Geen metingen in dit tijdvak.", new Page.GetByTextOptions().setExact(true)).waitFor();
+					page.locator("#history-submit").click();
+					page.getByText("Geen metingen in dit rapportage venster.", new Page.GetByTextOptions().setExact(true)).waitFor();
 					assertEquals(0, page.locator("svg").count());
 					page.locator("#history-from").fill("2020-01-01T00:00:00");
-					button(page, "Tijdvak toepassen").click();
+					page.locator("#history-submit").click();
 					heading(page, "Controleer je invoer").waitFor();
 					assertEquals(0, page.locator("svg").count());
 					link(page, "Terug naar dashboard").click();
@@ -415,7 +485,7 @@ class AdminBrowserIT {
 					button(page, "Afmelden").click();
 					heading(page, "Aanmelden op het dashboard").waitFor();
 					page.navigate(base + "/admin/ui");
-					heading(page, "Aanmelden").waitFor();
+					heading(page, "Beheer aanmelden").waitFor();
 					assertTrue(page.url().endsWith("/admin/ui/login"), "Dashboard logout must also end administration login");
 					assertTrue(context.cookies().stream().noneMatch(cookie ->
 							cookie.name.equals("JSESSIONID") && cookie.value.equals(oldSession)),
@@ -615,11 +685,11 @@ class AdminBrowserIT {
 			// A refused POST refresh is an error page without navigation; navigate to an ordinary protected GET first.
 			page.navigate(base + "/admin/ui");
 			button(page, "Afmelden").click();
-			heading(page, "Aanmelden").waitFor();
+			heading(page, "Beheer aanmelden").waitFor();
 			page.goBack();
-			heading(page, "Aanmelden").waitFor();
+			heading(page, "Beheer aanmelden").waitFor();
 			page.reload();
-			heading(page, "Aanmelden").waitFor();
+			heading(page, "Beheer aanmelden").waitFor();
 			assertNoCredentials(page.content());
 		});
 	}

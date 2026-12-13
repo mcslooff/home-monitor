@@ -1,4 +1,4 @@
-# Historische grafieken, tijdvakfilters en periodeoverzichten (#65)
+# Historische meetgegevens en periodeoverzicht
 
 Onderdeel van [roadmap 4](https://github.com/mcslooff/home-monitor/issues/59),
 na [actuele bronwaarden](dashboard-live.md). Het
@@ -8,18 +8,45 @@ broker-/account-/grant-/schemawijziging of publiek ondersteunde data-API.
 De code autoriseert op zichzelf geen uitrol; de later afzonderlijk goedgekeurde
 lokale deployment staat onderaan.
 
+## Verschil voor de gebruiker
+
+Beide schermen gebruiken hetzelfde rapportage venster en dezelfde vijf ruwe
+meetwaarden: temperatuur, relatieve vochtigheid, druk, gasweerstand en batterij.
+De negen berekende lucht-/gaswaarden blijven alleen op actuele kaarten/detail.
+
+- **Historische meetgegevens:** verloop van één gekozen meetwaarde in een
+  grafiek. Tot 600 metingen zijn het losse meetpunten; bij meer metingen kiest
+  het systeem automatisch het fijnste passende grafiekinterval. Inclusief
+  minimum, maximum, gemiddelde en zichtbare meetgaten. Geen tabel of paginering
+  met individuele meetrijen, ontvangsttijden of naamsnapshots.
+- **Periodeoverzicht:** de gebruiker kiest zelf het **Aggregatie niveau**
+  (minuut, uur, dag, week, maand, kwartaal of jaar). De grafiek volgt dat niveau;
+  daarnaast staan per periode aantal metingen en minimum/maximum/gemiddelde
+  voor **alle vijf** meetwaarden. Die expliciete periodestatistieken en vrije
+  aggregatiekeuze biedt het historische scherm niet.
+
+Het historische scherm biedt dus fijnere, automatisch passende detailweergave
+van één verloop; het periodeoverzicht biedt vergelijkbare cijfers per gekozen
+periode. Geen verschil in brongegevens of toegangsrechten.
+
+Na de tekstopschoning heten de filters overal **Rapportage venster**,
+**Meetwaarde** en, uitsluitend bij periodes, **Aggregatie niveau**.
+Verwijderde toelichtingen en aanmeldteksten blijven als contract/bedieningsuitleg
+in documentatie, niet als lange schermteksten. De beheerlogin heet
+**Beheer aanmelden**. Deze opschoning is afzonderlijk goedgekeurd lokaal uitgerold;
+zie het deploymentbewijs hieronder.
+
 ## Routes en filters
 
-- Vanuit iedere bronkaart of brondetail: **Historie** →
+- Vanuit iedere bronkaart of brondetail: **Historische meetgegevens** →
   `/dashboard/sources/{deviceId}/history`, **Periodeoverzicht** →
   `/dashboard/sources/{deviceId}/periods`. Bronkeuze gaat via het bronoverzicht;
-  het historische scherm toont de stabiele bron-ID. De ruwe tabel bewaart de
-  naamsnapshot per meetrij, niet een achteraf op alle historie toegepast label.
-- Kies één metriek: `temperature`, `humidity`, `air_pressure`,
+  het historische scherm toont de stabiele bron-ID.
+- Kies één meetwaarde: `temperature`, `humidity`, `air_pressure`,
   `gas_resistance` of `battery_voltage`. Eenheden zijn °C, %, hPa, kΩ en V.
 - Presets `range=1h|24h|7d|30d`: verstreken tijd, standaard 24 uur.
-  Een presetrequest neemt één server-`now`. **Ouder/Nieuwer tijdvak**,
-  tabelpaginering, weergavewissel en de deelbare URL bewaren daarna concrete
+  Een presetrequest neemt één server-`now`. Vorig/volgend rapportage venster,
+  weergavewissel en de vaste link bewaren daarna concrete
   `from`/`to`-Instants, niet een bewegend “nu”.
 - Aangepast tijdvak: beide grenzen verplicht als ISO-8601 met expliciete offset,
   van inclusief tot exclusief. UTC (`Z`/`+00:00`) is toegestaan; andere offsets
@@ -40,7 +67,7 @@ lokale deployment staat onderaan.
   Het `datetime`-attribuut bewaart de UTC-Instant. Filterlinks bewaren dezelfde
   bron/metric/grenzen; een gewijzigde filterselectie bevat geen oude tabelcursor.
 
-## Grafiek, tabel en betekenis
+## Grafiek en periodestatistieken
 
 Lokale HTMX 2.0.8 en server-rendered SVG, zonder CDN, chartlibrary, inline
 script/eval, frontend-build of browser-MQTT. Zonder JavaScript werken dezelfde
@@ -48,8 +75,7 @@ GET-formulieren, links, grafiek en tabellen.
 
 - Raw alleen als het **hele** geselecteerde tijdvak maximaal 600 samples bevat.
   Anders de fijnste passende backendresolutie; resolutie en echt tijdvak zijn
-  zichtbaar. Grafiek en samenvatting bestrijken het hele venster, niet alleen
-  de zichtbare ruwe tabelpagina.
+  zichtbaar. Grafiek en samenvatting bestrijken het hele venster.
 - Ruwe samples zijn punten/lijnsegmenten; geaggregeerde punten zijn
   rekenkundige samplegemiddelden met **verticale min/max-bereikmarkeringen**.
   Uitschieters blijven zichtbaar. De tekstsamenvatting geeft aantal, minimum,
@@ -60,10 +86,9 @@ GET-formulieren, links, grafiek en tabellen.
   bucket met intern meetgat staat geïsoleerd, met bereik en punt. Geen
   nulvulling of interpolatie. Constante reeksen krijgen veilige asruimte;
   coördinaten zijn eindig, zonder BigDecimal-bronwaarden eerder te converteren.
-- Ruwe tabel: maximaal 100 rijen plus lookahead, oplopende meettijd, met meet-/
-  ontvangsttijd, naamsnapshot en exacte opgeslagen waarde op zes decimalen.
-  Volgende pagina gebruikt een bron-/metric-/tijdvak-/sorteergebonden cursor.
-  Geen OFFSET, totaaltelling of bevoegdheden in de cursor.
+- De ruwe tabel en bijbehorende paginalink zijn op verzoek verwijderd.
+  Het dashboard haalt daarvoor ook geen ongebruikte ruwe pagina meer op.
+  De bestaande backend-historie-/cursorcontracten blijven intact.
 - Elke periode toont count/min/max/samplegemiddelde voor **alle vijf** metrieken.
   Gemiddelde afgerond op zes decimalen, HALF_EVEN, pas na de eindberekening.
   Lege bucket: count 0, waarden `—`, niet 0. Rand-/lopende periodes heten
@@ -89,24 +114,66 @@ GET-formulieren, links, grafiek en tabellen.
   404 na autorisatie. Limiet/validatiefout 400; opslag-/query-/capaciteitsfout
   503 zonder ruwe exceptiontekst. No-store, geen HX-historysnapshots of
   local/session-storage en bfcache-herautorisatie blijven gelden.
-- Het grafiek-plus-tabelscherm gebruikt het bestaande **50.000-samplebudget**
+- Het historische scherm gebruikt het bestaande **50.000-samplebudget**
   voor grafieken. De zelfstandige backend-historiepagina behoudt 200.000;
   dit UI-scherm kan geen groter venster presenteren alsof de grafiek volledig is.
   Twee gedeelde readpermits vóór connectie, statement-/transactietarget 2 s
   en bestaande connect-/socketlimieten blijven onveranderd.
-- Eén nieuwe gecombineerde use-case levert grafiek en ruwe pagina uit **één
-  read-only repeatable-read snapshot**. Bij maximaal 600 samples wordt de pagina
-  uit dezelfde kleine raw reeks opgebouwd. Bij aggregatie delen statistieken
-  en gapinformatie één SQL-statement, met smalle window-function-input;
-  budgetprobe + gecombineerde aggregatie + ruwe pagina = maximaal drie queries.
-  Bronbestaan wordt alleen bij een lege range apart gecontroleerd.
+- Het historische scherm gebruikt nu de bestaande series-use-case zonder
+  tabelquery: één read-only repeatable-read snapshot, budgetprobe en maximaal
+  drie queries voor grafiek/statistieken/gaten. De eerder gecombineerde
+  grafiek-plus-tabel-use-case blijft beschikbaar in de backend en getest,
+  maar wordt niet langer door dit scherm aangeroepen.
 - Geen nieuw index-/schemawerk. SQL blijft repository-`@Query` met gebonden
   parameters. De bestaande losse series-/periode-use-cases blijven hun
-  geteste split-statistics/gaps-pad gebruiken. Tussen aparte requests/pagina's
-  is geen bevroren export: nieuwe backfill kan de grafiek veranderen; rijen
-  vóór de cursor verschijnen pas na opnieuw openen van het venster.
+  geteste split-statistics/gaps-pad gebruiken. Tussen aparte requests
+  is geen bevroren export: nieuwe metingen kunnen de grafiek veranderen.
 
-## Lokale verificatie — 13 december 2026
+## Verificatie tekstopschoning
+
+`mvn -B clean verify -Dit.test=HttpUserSecurityIT,AdminBrowserIT`: **147 tests
+geslaagd** (115 unit/architectuur + 32 gerichte HTTP-/browserintegratietests),
+nul fouten/skips/Checkstyle-overtredingen; **4:11 min.** Geen nieuwe volledige
+opslag-/MQTT-/migratieregressierun voor deze UI-wijziging.
+
+Getest: verwijderde aanmeld-/dashboardteksten, nieuwe beheerheading,
+uniforme filterlabels, grafiek zonder tabel/paginering, geen ongebruikte
+raw-table-read, expliciet gekozen aggregatieniveau, full/HX/zonder JavaScript,
+filters/focus/mobiel, oude responses, gedeelde login/logout en autorisatie.
+136 lokale Markdown-links/ankers gecontroleerd. Log buiten Git:
+`/tmp/opencode/home-monitor-ui-text-cleanup-verify.log`.
+De uitrol gebruikt de hieronder beschreven, opnieuw geverifieerde UI-build.
+
+## Afzonderlijk goedgekeurde uitrol van de tekstopschoning
+
+Op 13 december 2026 op verzoek uitgerold naar `home-monitor-dev`, image
+`localhost/home-monitor:uiclean-6ce49b2d8cc1`. De definitieve bronversie is opnieuw
+met dezelfde gerichte opdracht geverifieerd: **147 tests geslaagd**, nul fouten/
+skips/Checkstyle-overtredingen; **4:22 min.** Log:
+`/tmp/opencode/home-monitor-ui-cleanup-deploy-verify.log`.
+De geteste JAR is zonder herbouw gebruikt; bronmanifest en JAR-/class-/resource-
+hashes gecontroleerd.
+
+Schema/migratiebestanden V9, berekenings-/opslagbytecode, runtimeconfiguratie,
+LAN/MQTT, UID/GID en secrets zijn ongewijzigd. Versleutelde backup geïsoleerd
+hersteld en vergeleken; shutdown `drained=true pending=0`. Alle 42.635 bestaande
+ruwe/afgeleide meetrijen, accounts/grants/reservaties/locks, migratiehistorie en
+backfillcheckpoint behouden. Acht nieuwe normale `living-room`-rijen bevestigd;
+geen grants, rollen of credentials gewijzigd. Vorige V9-container gestopt
+bewaard als compatibele hersteloptie, zonder live restore/downgrade.
+
+Read-only LAN-browsersmoke bevestigt opgeschoonde loginteksten, **Beheer
+aanmelden**, beheer, gedeelde sessie/logout, assets, cookie-only API 401 en
+ADMIN-only 403 zonder meetdata op dashboard/historie/periodes.
+Live USER-weergave blijft wegens het bestaande ADMIN-only operatoraccount een
+verificatiegat; de grafiek zonder tabel en nieuwe filters/labels zijn bewezen
+in disposable full/HX/JS-loze browser-/HTTP-fixtures. Geen accountverruiming,
+synthetische live data of privacygevoelige screenshots/traces.
+
+Privé-uitrolrecord buiten Git:
+`/home/pixy/.local/state/home-monitor/backups/deployment-uiclean-20261213T153318Z.json`.
+
+## Historisch bewijs vóór tekstopschoning — 13 december 2026
 
 **`mvn -B clean verify`: 192 tests geslaagd** (105 unit/architectuur + 87
 integratie), nul fouten/skips/Checkstyle-overtredingen; **10:01 min.**
