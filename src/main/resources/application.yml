@@ -38,6 +38,12 @@ measurement:
   # Containers use the NTP-synchronized host clock.
   future-tolerance: 1m
 
+weather:
+  knmi:
+    # Client only (#82): no scheduler, persistence or calls at startup.
+    enabled: ${KNMI_ENABLED:false}
+    api-key-file: ${KNMI_EDR_API_KEY_FILE:}
+
 mqtt:
   broker:
     host: 0.0.0.0
