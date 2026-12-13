@@ -13,8 +13,8 @@ document.addEventListener("htmx:beforeSwap", function (event) {
     }
 });
 
-document.addEventListener("htmx:afterSwap", function () {
-    document.getElementById("content")?.focus();
+document.addEventListener("htmx:afterSwap", function (event) {
+    if (!event.detail.elt?.closest("[data-live-view]")) document.getElementById("content")?.focus();
 });
 
 function clearPasswords(root) {

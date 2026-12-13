@@ -7,6 +7,9 @@ Er wordt geen USER-rol automatisch toegevoegd aan beheerders of bootstrap.
 
 Dit is nog geen meetdashboard: de startpagina toont geen meetwaarden, bronnen
 of verbindingsstatus. Live en historische schermen volgen in #64/#65.
+Dit beschrijft de #63-baseline; de latere
+[live bronwaarden uit #64](dashboard-live.md) voegen meetinhoud en begrensde
+polling toe, maar geen verbindingsstatus of verdere toegangsrechten.
 Geen nieuwe API, schema-/account-/grant-/brokerwijziging. De afzonderlijk
 goedgekeurde lokale uitrol staat hieronder vermeld.
 

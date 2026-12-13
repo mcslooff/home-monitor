@@ -7,7 +7,8 @@ periodetypen en één rekenkundig samplegemiddelde waarbij elke meting even zwaa
 Dit akkoord autoriseert geen implementatie van vervolgissues of deployment.
 Leeslaag en aggregaties horen bij #61/#62; de
 [beveiligde USER-/gedeelde-sessiebasis uit #63](dashboard-security.md) is nu
-beschikbaar in de code. Live-/historische schermen volgen in #64/#65; geen uitrol.
+beschikbaar in de code. [Actuele bronwaarden uit #64](dashboard-live.md) volgen
+hetzelfde contract; historische schermen volgen in #65. Geen impliciete uitrol.
 
 Bronreview: `main` op `8ae9c8b`, na de beheerder-handoff uit #48.
 Dit document wijzigt geen applicatiecode, accounts, gegevens, configuratie of
