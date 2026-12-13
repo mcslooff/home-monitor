@@ -24,6 +24,13 @@
 
 	<dependencyManagement>
 		<dependencies>
+			<!-- Pin Moquette's [3.0,4.0) range to the already verified runtime
+				version; range metadata must not determine CI resolution. -->
+			<dependency>
+				<groupId>com.bugsnag</groupId>
+				<artifactId>bugsnag</artifactId>
+				<version>3.8.0</version>
+			</dependency>
 			<dependency>
 				<groupId>org.apache.camel.springboot</groupId>
 				<artifactId>camel-spring-boot-bom</artifactId>
