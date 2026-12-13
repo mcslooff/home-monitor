@@ -1,7 +1,7 @@
 # POC: installatie, omschakeling en herstel
 
-Dit runbook hoort bij roadmapstappen 1–3: identitybeheer, duurzame
-meetgegevensopslag en de beheerinterface met de ene ingebouwde broker.
+Dit runbook hoort bij roadmapstappen 1–4: identitybeheer, duurzame
+meetgegevensopslag, beheer en het USER-meetdashboard met de ene ingebouwde broker.
 Het introduceert geen nieuwe releaseomgeving of automatische deployment.
 De opslaguitbreiding uit #75 heeft een eigen
 [onderhoudsvenster-, backfill- en herstelplan](stored-air-values.md#uitrol-en-herstel-afzonderlijke-autorisatie-vereist).
@@ -149,28 +149,30 @@ evenals [MQTT-beheer](mqtt-admin-ui.md) en
 [gebruikers-/HTTP-accountbeheer](http-user-admin-ui.md). De
 bestaande JSON-API's blijven stateless Basic met hun bestaande 401/403-contract;
 een browsercookie verleent geen API-toegang.
-De [nieuwe dashboardbasis uit #63](dashboard-security.md) onder `/dashboard`
+Het [meetdashboard](dashboard-handoff.md) onder `/dashboard`
 vereist **USER**; ADMIN-only niet. Beheer blijft ADMIN-only. Er worden geen rollen
-automatisch toegevoegd. De beschrijving hieronder betreft de nieuwe code;
-de bestaande devinstallatie verandert pas na een afzonderlijke uitrolopdracht.
+automatisch toegevoegd. Een documentatie- of codewijziging verandert de bestaande
+devinstallatie niet; iedere nieuwe uitrol vereist een afzonderlijke opdracht.
 Het [bronoverzicht en brondetail uit #64](dashboard-live.md) tonen nieuwste
 gecommitte metingen, niet de verbindingsstatus. Tijdlabels zijn Europe/Amsterdam
-met offset. Ververssucces en meetouderdom blijven afzonderlijk zichtbaar.
+met offset. Ververssucces en meetouderdom zijn verschillende zaken; de lange
+ververs-/modeltoelichtingen zijn op verzoek uit de schermen verwijderd.
 Een fout laat eventueel vorige waarden staan met “Niet ververst”; dat is geen
 nieuwe succesvolle meting of dashboardrefresh. Zonder JS gebruik je Vernieuwen.
 De #64-werkversie is op 13 december 2026 afzonderlijk goedgekeurd lokaal
 uitgerold; zie [deploymentbewijs en grenzen](dashboard-live.md#afzonderlijk-goedgekeurde-lokale-deployment).
 De [historische schermen uit #65](dashboard-history.md) zijn bereikbaar vanuit
-een bron via Historie/Periodeoverzicht. Gebruik expliciete offsets of UTC bij
-aangepaste tijden; presets zijn verstreken tijd. Grafieken/tabel delen het
-50.000-samplebudget; bij 400 een korter venster kiezen, geen limieten verruimen.
+een bron via **Historische meetgegevens**/**Periodeoverzicht**. Gebruik expliciete
+offsets of UTC bij aangepaste tijden; presets zijn verstreken tijd. Beide
+schermen hanteren het 50.000-samplebudget; historie heeft geen meetrijtabel meer.
+Bij 400 een korter rapportage venster kiezen, geen limieten verruimen.
 Leeg is niet nul en verversfout is geen succes. Historie pollt niet. De #65-
 werkversie is op 13 december 2026 afzonderlijk goedgekeurd lokaal uitgerold;
 zie [deploymentbewijs en grenzen](dashboard-history.md#afzonderlijk-goedgekeurde-lokale-deployment).
 Live accounts/rollen wijzigen is geen onderdeel van deze bediening.
 De latere [berekende luchtwaarden](calculated-air-values.md) zijn op
 13 december 2026 afzonderlijk goedgekeurd lokaal uitgerold. Ze gebruiken
-uitsluitend de actuele bronrij en hebben hetzelfde
+uitsluitend de opgeslagen berekeningen uit de actuele bronrij en hebben hetzelfde
 stale-/foutlabel. “Niet berekenbaar” verandert de bronmeting niet. Gebruik
 Humidex/WBGT niet als gekalibreerde hitteveiligheidsmeting; zie de modelgrenzen.
 
@@ -223,6 +225,96 @@ Deze codewijziging autoriseert geen uitrol of live migratie.
 Een rollback naar de oude cookie-inrichting vereist ook browseropruiming van
 root- én oud cookiepad; zie [cookie-overgang en rollback](dashboard-security.md#rootcookie-en-overgang-vanaf-adminui).
 
+### Dagelijks meetdashboard
+
+Start op de bedoelde private-LAN-/loopback-URL; de afzonderlijk goedgekeurde
+devinstallatie gebruikt `http://192.168.1.92:8180/dashboard`.
+Dit adres en een groene build zijn geen nieuwe uitrol- of inrichtingstoestemming.
+
+| Account | Meetdashboard | Beheer | Machine-ingestie |
+| --- | --- | --- | --- |
+| Actieve USER | Alle opgeslagen bronnen | Nee | Alleen met extra SENSOR-rol |
+| Actieve ADMIN zonder USER | Nee, 403 | Ja | Alleen met extra SENSOR-rol |
+| Actieve USER + ADMIN | Beide interfaces, één sessie | Ja | Alleen met extra SENSOR-rol |
+| SENSOR zonder USER/ADMIN | Nee | Nee | `POST /bme680` via Basic |
+| MQTT-identity / anoniem | Geen browsertoegang | Geen browsertoegang | MQTT-identity alleen volgens eigen concrete grants |
+
+| Taak | Bediening en betekenis |
+| --- | --- |
+| Aanmelden/afmelden | `/dashboard/login`, normale bestaande USER-login. Gebruik **Afmelden** (POST `/dashboard/logout`, CSRF); ook beheer wordt afgemeld |
+| Bronnen bekijken | `/dashboard`: maximaal 100 bronnen. **Volgende bronnen** gebruikt `after`; begin opnieuw voor eerdere bronnen. Geen accountlijst of retentieverwijdering |
+| Actueel brondetail | `/dashboard/sources/{deviceId}`: nieuwste **meettijd**, niet nieuwste ontvangst/insert-ID. Bron-ID is hoofdlettergevoelig; naam is de opgeslagen naamsnapshot. Late backlog zet de kaart niet terug |
+| Historische meetgegevens | `/dashboard/sources/{deviceId}/history`: één meetwaarde in een grafiek, automatisch passend interval. Maximaal 600 losse punten of buckets; geen meetrijtabel/paginering |
+| Periodeoverzicht | `/dashboard/sources/{deviceId}/periods`: kies **Aggregatie niveau** minuut/uur/dag/week/maand/kwartaal/jaar. Grafiek van gekozen meetwaarde plus aantal/min/max/gemiddelde voor alle vijf ruwe meetwaarden |
+| Rapportage venster | Kies 1 uur, 24 uur, 7 × 24 uur of 30 × 24 uur; standaard 24 uur. Of vul beide ISO-8601-grenzen met offset in, **Van inclusief, Tot exclusief**. Kies één formulier, niet preset én grenzen |
+| Oudere gegevens / vaste link | **Vorig/volgend rapportage venster** en **Vaste link** bewaren bron/meetwaarde en concrete UTC-grenzen. Selecteer een ander venster voor oudere historie; geen export of publieke historie-API |
+| Handmatig verversen | **Vernieuwen** op actuele pagina's. JS gebruikt dezelfde begrensde requestflow als polling; zonder JS gewone GET. Historie/periodes verversen alleen op verzoek |
+
+**Tijd en gegevens:** UI-tijden zijn Europe/Amsterdam met UTC-offset; opslag
+en filtergrenzen zijn UTC/Instant. 7/30 dagen zijn verstreken tijd, geen lokale
+kalenderweken/-maanden. Minuten/uren zijn UTC-buckets; kalenderdagen kunnen
+23/25 uur duren. ISO-weken beginnen maandag; kwartalen januari/april/juli/oktober.
+Bij terugkeer naar wintertijd onderscheidt de offset de twee lokale 02:30-
+tijden. Geen offsetloze/niet-bestaande lokale tijd gebruiken.
+
+Een periodegemiddelde weegt iedere meting even zwaar, niet ieder tijdsinterval
+of iedere bucket. Afronding pas na de berekening naar zes decimalen, HALF_EVEN.
+Lege buckets zijn ontbrekend (`—`, count 0), niet nul; gaten worden niet
+geïnterpoleerd. **Gedeeltelijke periode** betekent dat de gekozen grenzen de
+kalenderperiode doorsnijden, niet een percentage meetdekking. Temperatuur,
+relatieve vochtigheid, druk, gasweerstand en batterij zijn geen verbruikstotalen.
+
+**Actualiteit:** **Recente meting** is geen verbindingsstatus. Standaard is een
+meting strikt ouder dan vijf minuten **Verouderde meting**; een toekomstige
+meettijd krijgt een klokafwijkingslabel en ouderdom 0. De ontvangsttijd hoort
+bij diezelfde rij en is niet automatisch het laatste brokercontact.
+Een verwijderd/disabled account verwijdert zijn bronhistorie niet; de bron en
+oude labels blijven zichtbaar, ook zonder huidige credentials.
+
+De negen [opgeslagen afgeleide waarden](stored-air-values.md) staan alleen op
+actuele kaarten/detail, met eenheden achter de waarden. **Niet berekenbaar**
+betekent verwerkte maar onbruikbare modelinvoer/oplossing; **Nog niet berekend**
+betekent ontbrekende berekeningsversie en vraagt controle van migratie/backfill,
+geen browserherberekening of fictieve nul. Humidex is een index; WBGT is een
+indicatieve schaduwschatting, geen officiële veiligheidsmeting. Modelbereik
+en ijsreferentie staan in [de formulebeschrijving](calculated-air-values.md).
+
+Pijlen ↑/↓/→ vergelijken de **getoonde decimalen met de vorige geslaagde
+verversing van dezelfde bron/meetwaarde**, niet met de vorige database-meetrij.
+Eerste weergave/ontbrekende waarde: geen pijl. Navigatie/herladen reset de
+vergelijking; zonder JS geen pijlen. Geen browseropslag of extra historiequery.
+
+**Polling:** één verzoek per actuele pagina, normaal tien seconden na afronding.
+Bij tijdelijke fout 20/40/80 seconden backoff, verborgen tab gepauzeerd,
+terugkeer één refresh zonder inhaalburst. 401/403 stopt en wist de waarden;
+400/404 stopt tot de operator de selectie herstelt. Zichtbare polling houdt
+de gedeelde USER/ADMIN-sessie actief: meld expliciet af.
+
+| Toestand | Veilige vervolgstap |
+| --- | --- |
+| Leeg overzicht / leeg venster, 200 | Nog geen opgeslagen bronnen of geen metingen binnen deze grenzen. Controleer bron en venster; geen nul of opslagfout veronderstellen |
+| Loginredirect / HX 401 | Open de bedoelde login en meld normaal opnieuw aan. Sessieverval, herstart of actuele accountintrekking kan de oorzaak zijn |
+| 403 | Juiste account/rollen laten beoordelen; ADMIN alleen is onvoldoende. Geen zelftoegekende USER-rol, gedeelde machinecredentials of bypass |
+| 400 | Bron/meetwaarde, offsets, dubbele filters en limieten controleren. Verkort het venster of kies een passend aggregatie niveau; foutmelding gaat vóór oude data |
+| 404 | Na autorisatie geen opgeslagen bron, of route bestaat niet. Kies een bron uit het overzicht; een verwijderde identity alleen hoort historie niet te verwijderen |
+| 503 / **Niet ververst** | Tijdelijke DB-/accountcontrole-/query-/capaciteitsfout. Actuele pagina kan de laatste goede waarden bewaren; die zijn niet opnieuw bevestigd. Historische netwerkfout bewaart vorige selectie met waarschuwing; HTTP-fout kan de grafiek vervangen door een foutpagina |
+
+Leesgrenzen: 100 bronnen, 600 punten/buckets, maximaal 366 verstreken dagen en
+50.000 onderliggende samples voor UI-grafieken/periodes. Twee gedeelde
+readpermits vóór repository/DB-toegang, geen wachtrij; de derde read wordt
+afgewezen. Queries zijn read-only snapshots, één query voor live, maximaal
+drie voor historie/periodes. De interne backend-historie houdt 100 rijen plus
+lookahead en 200.000 samples; dat is geen extra UI-scherm of externe data-API.
+Statement/transactietarget 2 s, connect 1 s en socket 3 s zijn geen harde
+end-to-end-SLA; de HX-requesttimeout 15 s verruimt deze grenzen niet.
+
+Bij aanhoudende 503, oplopende DB-druk, verkeerde toegang of gemiste normale
+ingestie: sluit onnodige dashboardtabs, bewaar alleen veilige foutmetadata en
+onderzoek via de bevoegde operator. Verbreed geen rollen, pool-/time-out-/
+querylimieten of brokerrechten. Start geen live loadtest en maak geen testdata
+aan om een groen scherm te krijgen. Zie de [dashboard-handoff](dashboard-handoff.md)
+voor testbewijs en het afzonderlijke goedkeurings-/rooktestplan.
+
 ### Dagelijks browserbeheer
 
 Gebruik de bedoelde private-LAN-/loopback-URL; de lokale devinstallatie is
@@ -254,8 +346,9 @@ contenttyperegels; plak API-voorbeelden niet in browserformulieren.
 **Accountkeuze en tweede ADMIN vóór ingrijpende mutaties**
 
 1. Houd HTTP- en MQTT-identiteiten gescheiden. Voor een HTTP-meetclient is
-   `SENSOR` nodig; `ADMIN` omvat SENSOR niet. `USER` geeft geen beheer of
-   meetdashboard. Ken alleen benodigde rollen toe.
+   `SENSOR` nodig; `ADMIN` omvat SENSOR niet. `USER` geeft meettoegang maar geen
+   beheer of ingestie. Ken alleen benodigde rollen toe; inrichting/rolwijziging
+   vraagt afzonderlijke toestemming en is geen rooktesthandeling.
 2. Laat een bevoegde ADMIN onder **Gebruikers / HTTP-clients** een tweede,
    afzonderlijk beheerd account met `enabled=true` en rol `ADMIN` aanmaken.
    Gebruik een unieke naam en een uniek wachtwoord (minimaal 12 tekens,
@@ -559,7 +652,9 @@ beperking, niet als geslaagd.
 ### Coherente back-up en veilige restore
 
 - Bewaar **de hele applicatiedatabase** op één consistent InnoDB-snapshot:
-  `measurement`, HTTP-users/rollen, MQTT-identities/grants/generaties/reserveringen,
+  `measurement` inclusief ruwe én afgeleide kolommen,
+  `measurement_calculation_backfill`, HTTP-users/rollen,
+  MQTT-identities/grants/generaties/reserveringen,
   HTTP-sessierevisies en HTTP-naamreserveringen,
   administration-locktabellen en `flyway_schema_history`. Een identity-only of
   pre-V5-back-up bevat geen latere meetgeschiedenis. Maak tijdens de dump geen
@@ -600,11 +695,13 @@ Controleer na restore vóór acceptatie:
 
 1. De verwachte Flyway-versie/checksums en een compatibele applicatieversie.
    Geen `clean`, ongerichte `repair`, wijziging van toegepaste migraties of
-   destructieve V5-downgrade om een oud image te laten starten.
+   destructieve V5/V9-downgrade om een oud image te laten starten.
 2. HTTP-/MQTT-identities, rollen/grants en actuele generaties tegen de beschermde
    inventaris; voorkom herleving van ingetrokken toegang.
-3. Meetgegevensaantallen, enkele bestaande device/tijd-sleutels, alle exacte
-   decimalen en gemeten/ontvangen UTC-tijden tegen de back-upinventaris.
+3. Meetgegevensaantallen, bestaande device/tijd-sleutels, alle exacte ruwe/
+   afgeleide decimalen, berekeningsversie, gemeten/ontvangen UTC-tijden en
+   backfillcheckpoint tegen de back-upinventaris. Een NULL-modelresultaat bij
+   verwerkte versie 1 is niet hetzelfde als een onverwerkte rij.
 4. Read-only ophalen na appherstart. Normale ingestie rooktesten alleen op
    geïsoleerde testidentities/topics, nooit met ongeautoriseerde brokeracties.
 5. Leg gemeten uitkomsten en gaten vast. Een pre-V5-restoretest vervangt geen
@@ -625,7 +722,8 @@ goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie nie
 
 ### Schema en rollbackcompatibiliteit van beheer
 
-De huidige baseline is **V8**. #45–#48 voegen geen schema toe. Beoordeel naast
+De huidige baseline is **V9**. #75 voegde opgeslagen berekeningen en het
+backfillcheckpoint toe; #66/#67 voegen geen schema of index toe. Beoordeel naast
 Flyway-validatie altijd de schrijverssemantiek:
 
 | Migratie | Te behouden contract bij herstel/rollback |
@@ -635,11 +733,32 @@ Flyway-validatie altijd de schrijverssemantiek:
 | V6 | Persistente HTTP-sessierevisie; oude writers verhogen deze niet en kunnen ingetrokken logins verkeerd behandelen |
 | V7 | Permanente MQTT-naam/device-ID-reserveringen; oude writers kunnen hergebruik toelaten |
 | V8 | Permanente HTTP-naamreserveringen; oude writers kunnen verwijderde namen opnieuw uitgeven |
+| V9 | Negen opgeslagen afgeleide resultaten, berekeningsversie en hervatbaar checkpoint; oude writers laten nieuwe rijen onverwerkt achter een al compleet checkpoint |
+
+Voor V8→V9: beoordeel vóór het onderhoudsvenster de UPDATE-rechten op uitsluitend
+de negen afgeleide kolommen plus `calculation_version`, en op de checkpoint-tabel.
+SELECT/INSERT/DDL alleen volstaat niet voor de historische backfill. Gebruik
+een afzonderlijk bevoegde DBA of laat de eigenaar beperkte grants expliciet
+goedkeuren; geen brede UPDATE op ruwe historie of ad-hocrechten tijdens een
+rooktest. De backfill gebruikt de Flyway-datasource; bij het standaard gedeelde
+account moeten die rechten dus daar beschikbaar zijn.
+De eerdere live fout daarop rolde veilig terug en is met door de
+eigenaar uitgevoerde kolomgrants hervat; dat is geen automatische bevoegdheid
+voor een volgende omgeving.
+
+V9 draait schema→begrensde Java-backfill vóór applicatie-ingress, zonder
+gelijktijdige oude writers. Resultaten en checkpoint committen per 250 rijen.
+Wacht op `completed=1` en nul onverwerkte rijen vóór acceptatie; verwerkte NULL
+is toegestaan. Bij fout blijft startup gestopt: diagnose/voorwaartse fix en
+herstart hervatten vanaf het checkpoint, geen blinde Flyway-repair of restore.
+Zie [opgeslagen luchtwaarden en herstel](stored-air-values.md).
 
 Geen oude/nieuwe identity-writers mengen. Stop de app vóór een goedgekeurde
 rollback; in-memory logins vervallen, maar dat maakt een oude writer niet veilig.
 Een bewaarde container is alleen een rollbackkandidaat: toets schema, revisies,
-reserveringen, generatiepolicy, grants en opslagcontract vóór herstart.
+reserveringen, generatiepolicy, grants, berekeningsversie/checkpoint en
+opslagcontract vóór herstart. Een compatibele vorige V9-binary is niet hetzelfde
+als een pre-V9-writer; laat de laatste niet ongemerkt weer ingestie accepteren.
 Drop geen kolommen/tabellen en verwijder geen reserveringen of Flyway-history.
 Kies bij incompatibiliteit een gereviewde forward-fix of een afzonderlijk
 goedgekeurd herstelplan.
@@ -743,8 +862,10 @@ de huidige controles is geen veilige rollback, ook niet op hetzelfde netwerk.
 
 Leg de echte uitvoering vast zonder secrets. Een groene CI is geen bewijs van
 een fysieke apparaat- of containercutover.
-Het [actuele Admin UI-register](admin-ui-handoff.md#verificatieregister)
-scheidt #47-testbewijs, de afzonderlijke devinstallatie en resterende operatoracties.
+Het [dashboardregister uit #67](dashboard-handoff.md#verificatieregister)
+scheidt het actuele #66-test-/CI-bewijs, eerdere afzonderlijke devuitrollen en
+resterende operatoracties. Het [historische Admin UI-register](admin-ui-handoff.md#verificatieregister)
+bewaart daarnaast het #47-bewijs en de toenmalige installatie.
 Onderstaande tabel is de historische fase-2-stand (#30, 6 december 2026),
 niet de huidige UI-/back-upstatus.
 

@@ -4,7 +4,7 @@ Home Monitor is een Java-project voor het verzamelen, bewaren en bekijken van me
 
 ## Projectstatus
 
-Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De opslag is op 2026-12-06 in de lokale devomgeving uitgerold en na herstart met databasegegevens gecontroleerd. De beheerinterface voor HTTP-accounts en MQTT-identiteiten is beschikbaar. Het meetdashboard, een publieke historie-API en de overige integraties blijven gepland.
+Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. Een publieke historie-API, nieuwe bronintegraties en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) voor de actuele bewijs- en uitrolgrenzen.
 
 ## Gegevensbronnen
 
@@ -19,9 +19,9 @@ Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie g
 
 De Java-backend brengt metingen uit de verschillende bronnen samen en slaat ze op in MariaDB. Bij elke meting horen een bron, een meettijdstip en, waar van toepassing, een eenheid. Zo kunnen gegevens met verschillende meetintervallen op dezelfde tijdlijn worden weergegeven.
 
-- **Live dashboard** toont actuele waarden en wanneer elke bron voor het laatst een meting heeft geleverd.
-- **Historische overzichten** tonen grafieken voor een gekozen periode en samenvattingen per dag, week of maand, bijvoorbeeld energieverbruik per dag.
-- **Correlaties** helpen verbanden te onderzoeken. Leg bijvoorbeeld buitentemperatuur, cv-activiteit en gasverbruik over dezelfde periode naast elkaar om te zien hoe die samen veranderen.
+- **Meetdashboard:** nieuwste opgeslagen meting per bron, meet-/ontvangsttijd en ouderdom; geen online-/brokerstatus.
+- **Historische meetgegevens en periodeoverzicht:** grafiek van één meetwaarde of aantallen/minimum/maximum/gemiddelde per gekozen periode voor de vijf ruwe meetwaarden; geen energieverbruik of luchtkwaliteitsscore.
+- **Later, roadmap 5/6:** nieuwe bronnen aansluiten en meetreeksen naast elkaar leggen om verbanden te onderzoeken; nog geen gerealiseerde correlatiefunctie.
 
 ## Fase 2 — duurzame meetgegevensopslag
 
@@ -81,6 +81,8 @@ sessie- en HTTP-clientgevolgen; wachtwoorden worden nooit teruggevuld of opnieuw
 getoond. Eigen lock/delete/demote en het verwijderen van de laatste actieve
 beheerder blijven door de backend geblokkeerd.
 
+## Meetdashboard — bediening en overdracht
+
 De [dashboardbasis uit #63](docs/dashboard-security.md) biedt `/dashboard`
 met login/logout en volledige-pagina-/HTMX-startpagina, uitsluitend voor USER.
 ADMIN alleen geeft geen meettoegang; USER+ADMIN kan beide interfaces gebruiken.
@@ -94,6 +96,10 @@ Nieuwe code is geen opdracht voor uitrol.
 De [dashboardverificatie uit #66](docs/dashboard-verification.md) beschrijft
 security-/browserregressies, query-/responsebudgetten en reproduceerbare
 metingen op disposable data, inclusief de niet-aangetoonde garanties.
+Begin voor dagelijks gebruik bij het [dashboardrunbook](docs/operations.md#dagelijks-meetdashboard).
+De [dashboard-handoff uit #67](docs/dashboard-handoff.md) bundelt rollen, grenzen,
+test-/CI-bewijs, eerdere afzonderlijke uitrollen en het goedkeurings-/rooktestplan
+voor een volgende uitrol. Documentatie voert geen live login of mutatie uit.
 Actuele kaarten/detail hebben daarnaast [berekende luchtwaarden](docs/calculated-air-values.md),
 waaronder nattebol/dauwpunt, enthalpie en
 absolute vochtigheid. Humidex is een index; WBGT een indicatieve schaduwschatting.
@@ -272,11 +278,22 @@ java -jar target/bme680-0.0.1-SNAPSHOT.jar
 
 Flyway voert bij het opstarten de SQL-migraties uit [db/migration](src/main/resources/db/migration) uit en valideert eerder toegepaste migraties. Bij een onbereikbare database, ongeldige inloggegevens of migratiefout start de MQTT-broker niet en wordt de applicatie niet beschikbaar. Schakel Flyway niet uit om een fout te omzeilen. Er is geen automatische tabelgeneratie, `clean` is uitgeschakeld en een bestaande database wordt niet automatisch gebaselined.
 
-Voor de eerste migratie heeft het migratieaccount binnen de eigen database `CREATE`, `SELECT`, `INSERT`, `UPDATE` en `DELETE` nodig, inclusief toegang tot `flyway_schema_history`. Latere migraties kunnen aanvullende DDL-rechten zoals `ALTER`, `INDEX` of `DROP` vereisen; beoordeel dat per migratie. Geef geen globale beheerdersrechten. Standaard gebruikt Flyway het applicatieaccount; voor een afzonderlijk migratieaccount kun je `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER` en `SPRING_FLYWAY_PASSWORD` instellen. Het runtime-account heeft de benodigde `SELECT/INSERT/UPDATE/DELETE`-rechten op identiteitstabellen, `SELECT/UPDATE` op administration-locktabellen, schemametadatatoegang en **alleen `SELECT/INSERT` op `measurement`** nodig. Historie heeft geen credential-foreign-key of verwijdercascade.
+Voor de eerste migratie heeft het migratieaccount binnen de eigen database `CREATE`, `SELECT`, `INSERT`, `UPDATE` en `DELETE` nodig, inclusief toegang tot `flyway_schema_history`. Latere migraties kunnen aanvullende DDL-rechten zoals `ALTER`, `INDEX` of `DROP` vereisen; beoordeel dat per migratie. Geef geen globale beheerdersrechten. Standaard gebruikt Flyway het applicatieaccount; voor een afzonderlijk migratieaccount kun je `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER` en `SPRING_FLYWAY_PASSWORD` instellen. Het runtime-account heeft de benodigde `SELECT/INSERT/UPDATE/DELETE`-rechten op identiteitstabellen, `SELECT/UPDATE` op administration-locktabellen, schemametadatatoegang en `SELECT/INSERT` op `measurement` nodig; **geen UPDATE op ruwe meetkolommen**. Historie heeft geen credential-foreign-key of verwijdercascade.
+
+De V9-backfill gebruikt de **Flyway-datasource** en vereist aanvullend beperkte
+UPDATE-rechten op de negen afgeleide kolommen plus `calculation_version`, en op
+`measurement_calculation_backfill`. Bij het standaard gedeelde account zijn
+die rechten dus ook daar nodig. Regel dit afzonderlijk met de bevoegde DBA;
+schema- of opstartrechten alleen zijn niet voldoende. Zie
+[V9-migratie en herstel](docs/stored-air-values.md).
 
 V1–V4 beheren identiteit, grants en credentialgeneraties; V5 voegt `measurement`
 toe zonder bestaande identiteitgegevens te vervangen. V6 voegt de persistente
-HTTP-sessierevisie toe (bestaande accounts beginnen op 0). De identiteitstabellen zijn:
+HTTP-sessierevisie toe (bestaande accounts beginnen op 0); V7/V8 bewaren permanente
+naamreserveringen. V9 voegt de negen afgeleide meetkolommen, berekeningsversie en
+backfillcheckpoint toe. Na de SQL-migraties voltooit de begrensde Java-backfill
+oude rijen vóór applicatie-ingress; een fout blokkeert startup en is hervatbaar.
+De identiteitstabellen zijn:
 
 - `http_user` en `http_user_role`: unieke, hoofdlettergevoelige gebruikersnamen, wachtwoordhashes, actieve status en de rollen `USER`, `ADMIN` en `SENSOR`.
 - `mqtt_identity`: aparte MQTT-gebruikersnamen, hashes en actieve status voor `DEVICE`- en `SERVICE`-accounts. Elk apparaat heeft een unieke, stabiele apparaat-ID; serviceaccounts hebben geen apparaat-ID.
@@ -284,6 +301,8 @@ HTTP-sessierevisie toe (bestaande accounts beginnen op 0). De identiteitstabelle
 - `mqtt_identity_reservation` (V7): permanente, hoofdlettergevoelige reserveringen
   van verwijderde MQTT-usernames en DEVICE-ID's, zonder wachtwoordhash of secret.
   Het runtime-account heeft hiervoor alleen `SELECT`/`INSERT` nodig.
+- `http_user_reservation` (V8): permanente, hoofdlettergevoelige reserveringen
+  van verwijderde HTTP-gebruikersnamen, eveneens zonder secret.
 
 De opslag volgt een naar binnen gerichte afhankelijkheidsstructuur:
 
@@ -296,7 +315,7 @@ identity/infrastructure/persistence   JPA-entiteiten, Spring Data-repositories e
 identity/infrastructure/web           Gevalideerde HTTP-requestmodellen, controllers en foutafhandeling
 ```
 
-Applicatielogica gebruikt de domeininterfaces, niet de JPA-entiteiten of Spring Data-repositories. De adapters vertalen tussen domeinmodellen en database-entiteiten en begrenzen transacties. Spring Data genereert de opslag- en zoekqueries met gebonden parameters; maatwerkqueries staan uitsluitend als `@Query` op Spring Data-repositories. Alleen de testrepositories hebben native `@Query`-probes om databaseconstraints onafhankelijk van Java-validatie te controleren. De tests bewaken dat domein en applicatielogica niet van Spring, JPA of infrastructuur afhankelijk zijn.
+Applicatielogica gebruikt de domeininterfaces, niet de JPA-entiteiten of Spring Data-repositories. De adapters vertalen tussen domeinmodellen en database-entiteiten en begrenzen transacties. Normale opslag-/leesqueries gebruiken Spring Data, inclusief begrensde native `@Query`-selecties; de eenmalige V9-backfill gebruikt gebonden JDBC in de migratieadapter. Querydetails blijven buiten controllers/templates; geen onbegrensde tabel in Java. Testrepositories hebben aanvullende probes voor constraints, queryplannen en fixtures. De tests bewaken dat domein en applicatielogica niet van Spring, JPA of infrastructuur afhankelijk zijn.
 
 Flyway blijft als enige verantwoordelijk voor schemawijzigingen. Hibernate valideert uitsluitend de entiteitmapping tegen het bestaande schema (`ddl-auto: validate`) en wijzigt geen tabellen; `open-in-view` is uitgeschakeld.
 
@@ -467,17 +486,18 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    - Formulieren en HTMX-mutaties met CSRF-bescherming beveiligen en nieuw
      uitgegeven MQTT-secrets uitsluitend eenmalig tonen. Verwijderen of intrekken
      van toegang mag opgeslagen meetgeschiedenis niet verwijderen.
-4. **Metingen zichtbaar maken.** Bouw daarna een webdashboard met live waarden,
-   historische grafieken en periodieke overzichten.
+4. **Metingen zichtbaar maken — gerealiseerde functies.** USER-only actuele
+   waarden, historische grafieken en periodeoverzichten zijn beschikbaar.
    [Roadmap 4 / #59](https://github.com/mcslooff/home-monitor/issues/59) bevat acht
    deelissues (#60–#67). Het [dashboardcontract uit #60](docs/dashboard-contract.md)
    beschrijft schermen, leesrechten, sessies, tijd-/aggregatieregels en
    querybudgetten. Alleen USER krijgt meettoegang (ADMIN alleen niet).
    De eigenaar heeft D1–D5 goedgekeurd, met minuut-/uur-/dag-/week-/maand-/
    kwartaal-/jaaroverzichten en één samplegemiddelde: elke meting telt even zwaar.
-   De lees-/aggregatielaag en beveiligde USER-dashboardbasis zijn geïmplementeerd;
-   actuele bronwaarden en begrensde polling uit #64 zijn beschikbaar in de code;
-   historische grafieken/filters/periodeoverzichten uit #65 zijn beschikbaar in
-   de code. Verificatie/hardening en overdracht volgen in #66/#67; geen impliciete uitrol.
-5. **Meer bronnen aansluiten.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
-6. **Bronnen vergelijken.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.
+   #60–#66 zijn gerealiseerd en gemerged; #66 bevestigt 208 tests en begrensde
+   gemengde read/write-/identitymetingen. #75 voegt de afzonderlijk gevraagde
+   opgeslagen luchtwaarden toe. De [#67-overdracht](docs/dashboard-handoff.md)
+   is voorbereid voor review; dit sluit #59 niet automatisch en verleent geen
+   nieuwe uitroltoestemming. Eerdere devuitrollen staan apart in het register.
+5. **Meer bronnen aansluiten — gepland.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
+6. **Bronnen vergelijken — gepland.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.
