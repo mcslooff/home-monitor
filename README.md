@@ -500,4 +500,9 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    is voorbereid voor review; dit sluit #59 niet automatisch en verleent geen
    nieuwe uitroltoestemming. Eerdere devuitrollen staan apart in het register.
 5. **Meer bronnen aansluiten — gepland.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
+   [Feature #79](https://github.com/mcslooff/home-monitor/issues/79) begint met
+   KNMI-waarnemingen van Rotterdam Airport. Het gegevenscontract is goedgekeurd;
+   de [EDR-client uit #82](docs/knmi-edr-client.md) is standaard uitgeschakeld
+   en doet hoogstens één applicatieaanvraag per tien minuten. Importplanning,
+   opslag en weergave zijn nog afzonderlijk werk; geen live activering.
 6. **Bronnen vergelijken — gepland.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.
