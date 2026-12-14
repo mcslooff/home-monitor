@@ -59,7 +59,7 @@ class AirPropertiesBackfillIT {
 						raw.airPressure(), raw.gasResistance(), raw.batteryVoltage());
 			}
 			var before = rawSnapshot(jdbc);
-			assertEquals(1, database.flyway().migrate().migrationsExecuted);
+			assertEquals(2, database.flyway().migrate().migrationsExecuted);
 			assertEquals(1001, jdbc.queryForObject("SELECT COUNT(*) FROM measurement WHERE calculation_version IS NULL", Integer.class));
 			assertTrue(new AirPropertiesBackfill(database.dataSource()).runBatch());
 			assertEquals(250, jdbc.queryForObject("SELECT processed_rows FROM measurement_calculation_backfill", Integer.class));

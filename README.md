@@ -293,6 +293,10 @@ HTTP-sessierevisie toe (bestaande accounts beginnen op 0); V7/V8 bewaren permane
 naamreserveringen. V9 voegt de negen afgeleide meetkolommen, berekeningsversie en
 backfillcheckpoint toe. Na de SQL-migraties voltooit de begrensde Java-backfill
 oude rijen vóór applicatie-ingress; een fout blokkeert startup en is hervatbaar.
+V10 voegt uitsluitend `weather_observation` en `weather_conflict` toe, ook
+wanneer de KNMI-client uitgeschakeld blijft. Voor de toekomstige weather-writer
+zijn SELECT/INSERT en beperkte UPDATE op de nieuwe observatietabel nodig;
+zie [weather-opslag, rechten en herstel](docs/weather-storage.md).
 De identiteitstabellen zijn:
 
 - `http_user` en `http_user_role`: unieke, hoofdlettergevoelige gebruikersnamen, wachtwoordhashes, actieve status en de rollen `USER`, `ADMIN` en `SENSOR`.
@@ -503,6 +507,9 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    [Feature #79](https://github.com/mcslooff/home-monitor/issues/79) begint met
    KNMI-waarnemingen van Rotterdam Airport. Het gegevenscontract is goedgekeurd;
    de [EDR-client uit #82](docs/knmi-edr-client.md) is standaard uitgeschakeld
-   en doet hoogstens één applicatieaanvraag per tien minuten. Importplanning,
-   opslag en weergave zijn nog afzonderlijk werk; geen live activering.
+   en doet hoogstens één applicatieaanvraag per tien minuten. Importplanning
+   en weergave zijn nog afzonderlijk werk; de
+   [V10-opslag uit #83](docs/weather-storage.md) bewaart waarnemingen en
+   conflicten afzonderlijk van BME680-historie. V10 is op 2026-12-14
+   afzonderlijk goedgekeurd naar dev uitgerold; KNMI-import blijft uitgeschakeld.
 6. **Bronnen vergelijken — gepland.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.

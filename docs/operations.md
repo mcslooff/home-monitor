@@ -5,7 +5,8 @@ meetgegevensopslag, beheer en het USER-meetdashboard met de ene ingebouwde broke
 Het introduceert geen nieuwe releaseomgeving of automatische deployment.
 De opslaguitbreiding uit #75 heeft een eigen
 [onderhoudsvenster-, backfill- en herstelplan](stored-air-values.md#uitrol-en-herstel-afzonderlijke-autorisatie-vereist).
-Deze versie vereist V9 plus een afgeronde Java-backfill vóór ingress; geen oude
+Deze codeversie voegt V10-weather-tabellen toe, ook bij uitgeschakelde KNMI-client.
+V9 plus een afgeronde Java-backfill blijven vereist vóór ingress; geen oude
 writers tijdens migratie of ongemerkt hervatten van een oude binary met ingestie.
 Lees ook de API-/configuratiereferentie in [README](../README.md) en de
 [fase-2-verificatie en handoff](measurement-storage-handoff.md) en de
@@ -654,6 +655,7 @@ beperking, niet als geslaagd.
 - Bewaar **de hele applicatiedatabase** op één consistent InnoDB-snapshot:
   `measurement` inclusief ruwe én afgeleide kolommen,
   `measurement_calculation_backfill`, HTTP-users/rollen,
+  vanaf schema V10 ook `weather_observation` en `weather_conflict`,
   MQTT-identities/grants/generaties/reserveringen,
   HTTP-sessierevisies en HTTP-naamreserveringen,
   administration-locktabellen en `flyway_schema_history`. Een identity-only of
@@ -688,20 +690,22 @@ zonder live data of verbinding met echte apparaten. Een `--databases`-dump bevat
 zelf `CREATE DATABASE`/`USE`; alleen een andere `mariadb --database=...` meegeven
 maakt restore op de live server niet veilig. Importeer plaintext rechtstreeks
 van decryptie naar de geïsoleerde client, niet via een onbeschermd dumpbestand.
-Start een eventuele restore-app met consumer/producer uit en loopback/afzonderlijke
+Start een eventuele restore-app met consumer/producer en KNMI-integratie uit en loopback/afzonderlijke
 poorten; voorkom verbinding met de live broker/SERVICE-sessie.
 
 Controleer na restore vóór acceptatie:
 
 1. De verwachte Flyway-versie/checksums en een compatibele applicatieversie.
    Geen `clean`, ongerichte `repair`, wijziging van toegepaste migraties of
-   destructieve V5/V9-downgrade om een oud image te laten starten.
+   destructieve V5/V9/V10-downgrade om een oud image te laten starten.
 2. HTTP-/MQTT-identities, rollen/grants en actuele generaties tegen de beschermde
    inventaris; voorkom herleving van ingetrokken toegang.
 3. Meetgegevensaantallen, bestaande device/tijd-sleutels, alle exacte ruwe/
    afgeleide decimalen, berekeningsversie, gemeten/ontvangen UTC-tijden en
    backfillcheckpoint tegen de back-upinventaris. Een NULL-modelresultaat bij
    verwerkte versie 1 is niet hetzelfde als een onverwerkte rij.
+   Vanaf V10 ook weather-bronsleutels, exacte snapshots/veldstatussen,
+   ontvangst-/aanvultijden en conflictregistratie vergelijken.
 4. Read-only ophalen na appherstart. Normale ingestie rooktesten alleen op
    geïsoleerde testidentities/topics, nooit met ongeautoriseerde brokeracties.
 5. Leg gemeten uitkomsten en gaten vast. Een pre-V5-restoretest vervangt geen
@@ -722,8 +726,11 @@ goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie nie
 
 ### Schema en rollbackcompatibiliteit van beheer
 
-De huidige baseline is **V9**. #75 voegde opgeslagen berekeningen en het
-backfillcheckpoint toe; #66/#67 voegen geen schema of index toe. Beoordeel naast
+De huidige **codebaseline is V10**; de afzonderlijk goedgekeurde devuitrol van
+2026-12-14 heeft V10 toegepast met KNMI nog uitgeschakeld.
+#75 voegde opgeslagen berekeningen en het backfillcheckpoint toe; #83 voegt
+afzonderlijke [weather-opslag en conflictregistratie](weather-storage.md) toe.
+#66/#67 voegen geen schema of index toe. Beoordeel naast
 Flyway-validatie altijd de schrijverssemantiek:
 
 | Migratie | Te behouden contract bij herstel/rollback |
@@ -734,6 +741,7 @@ Flyway-validatie altijd de schrijverssemantiek:
 | V7 | Permanente MQTT-naam/device-ID-reserveringen; oude writers kunnen hergebruik toelaten |
 | V8 | Permanente HTTP-naamreserveringen; oude writers kunnen verwijderde namen opnieuw uitgeven |
 | V9 | Negen opgeslagen afgeleide resultaten, berekeningsversie en hervatbaar checkpoint; oude writers laten nieuwe rijen onverwerkt achter een al compleet checkpoint |
+| V10 | Twee nieuwe weather-tabellen, geen wijziging aan bestaande gegevens; oudere code kent deze opslag niet. Beoordeel Flyway/writers vóór rollback; geen automatische downgrade |
 
 Voor V8→V9: beoordeel vóór het onderhoudsvenster de UPDATE-rechten op uitsluitend
 de negen afgeleide kolommen plus `calculation_version`, en op de checkpoint-tabel.
