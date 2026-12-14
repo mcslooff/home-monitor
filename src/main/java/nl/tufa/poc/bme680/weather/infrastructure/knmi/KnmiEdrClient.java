@@ -36,7 +36,7 @@ public final class KnmiEdrClient implements WeatherReadClient, AutoCloseable {
 	static final URI ENDPOINT = URI.create("https://api.dataplatform.knmi.nl/edr/v1/collections/"
 			+ "10-minute-in-situ-meteorological-observations/locations/" + KnmiCoverageReader.STATION);
 	static final int MAX_BYTES = 1_048_576;
-	static final Duration MIN_INTERVAL = Duration.ofMinutes(10);
+	static final Duration MIN_INTERVAL = Duration.ofMinutes(3);
 	private static final String PARAMETERS = Arrays.stream(WeatherParameter.values())
 			.map(Enum::name).collect(Collectors.joining(","));
 	private final boolean enabled;

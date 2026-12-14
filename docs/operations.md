@@ -5,7 +5,8 @@ meetgegevensopslag, beheer en het USER-meetdashboard met de ene ingebouwde broke
 Het introduceert geen nieuwe releaseomgeving of automatische deployment.
 De opslaguitbreiding uit #75 heeft een eigen
 [onderhoudsvenster-, backfill- en herstelplan](stored-air-values.md#uitrol-en-herstel-afzonderlijke-autorisatie-vereist).
-Deze codeversie voegt V10-weather-tabellen toe, ook bij uitgeschakelde KNMI-client.
+Deze codeversie bevat V10-weather-tabellen en V11-importcontrole, ook bij
+uitgeschakelde KNMI-client. Nieuwe import wordt niet door migratie geactiveerd.
 V9 plus een afgeronde Java-backfill blijven vereist vóór ingress; geen oude
 writers tijdens migratie of ongemerkt hervatten van een oude binary met ingestie.
 Lees ook de API-/configuratiereferentie in [README](../README.md) en de
@@ -656,6 +657,7 @@ beperking, niet als geslaagd.
   `measurement` inclusief ruwe én afgeleide kolommen,
   `measurement_calculation_backfill`, HTTP-users/rollen,
   vanaf schema V10 ook `weather_observation` en `weather_conflict`,
+  vanaf V11 ook `weather_import_control` met activering, voortgang en wachttijden,
   MQTT-identities/grants/generaties/reserveringen,
   HTTP-sessierevisies en HTTP-naamreserveringen,
   administration-locktabellen en `flyway_schema_history`. Een identity-only of
@@ -726,7 +728,7 @@ goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie nie
 
 ### Schema en rollbackcompatibiliteit van beheer
 
-De huidige **codebaseline is V10**; de afzonderlijk goedgekeurde devuitrol van
+De huidige **codebaseline is V11**; de afzonderlijk goedgekeurde devuitrol van
 2026-12-14 heeft V10 toegepast met KNMI nog uitgeschakeld.
 #75 voegde opgeslagen berekeningen en het backfillcheckpoint toe; #83 voegt
 afzonderlijke [weather-opslag en conflictregistratie](weather-storage.md) toe.
@@ -742,6 +744,7 @@ Flyway-validatie altijd de schrijverssemantiek:
 | V8 | Permanente HTTP-naamreserveringen; oude writers kunnen verwijderde namen opnieuw uitgeven |
 | V9 | Negen opgeslagen afgeleide resultaten, berekeningsversie en hervatbaar checkpoint; oude writers laten nieuwe rijen onverwerkt achter een al compleet checkpoint |
 | V10 | Twee nieuwe weather-tabellen, geen wijziging aan bestaande gegevens; oudere code kent deze opslag niet. Beoordeel Flyway/writers vóór rollback; geen automatische downgrade |
+| V11 | Persistente importcontrole/lease/backoff; een oude checkpoint kan hervatting en budget beïnvloeden. Geen reset om wachttijden te omzeilen; activering blijft afzonderlijk |
 
 Voor V8→V9: beoordeel vóór het onderhoudsvenster de UPDATE-rechten op uitsluitend
 de negen afgeleide kolommen plus `calculation_version`, en op de checkpoint-tabel.
