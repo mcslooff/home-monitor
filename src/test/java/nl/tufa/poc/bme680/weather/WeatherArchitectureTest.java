@@ -12,6 +12,16 @@ import com.tngtech.archunit.core.importer.ImportOption;
 
 class WeatherArchitectureTest {
 	@Test
+	void testWeatherApplicationDependsOnlyOnJavaAndWeatherContracts() {
+		var application = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+				.importPackages("nl.tufa.poc.bme680.weather.application");
+		var allowed = JavaClass.Predicates.resideInAnyPackage("java..", "nl.tufa.poc.bme680.weather.application..",
+				"nl.tufa.poc.bme680.weather.domain..")
+				.or(DescribedPredicate.describe("Lombok generated-code marker",
+						(JavaClass dependency) -> dependency.getName().equals("lombok.Generated")));
+		classes().should().onlyDependOnClassesThat(allowed).check(application);
+	}
+	@Test
 	void testWeatherDomainAndPortDependOnlyOnJavaAndTheirDomain() {
 		var domain = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.weather.domain");

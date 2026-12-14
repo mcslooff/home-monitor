@@ -3,22 +3,24 @@
 De backendclient volgt het [goedgekeurde contract uit #81](https://github.com/mcslooff/home-monitor/issues/81#issuecomment-7679544073)
 en het [eigenaarsakkoord](https://github.com/mcslooff/home-monitor/issues/81#issuecomment-7679629313).
 De implementatie staat in `weather/domain` en `weather/infrastructure/knmi`.
-Dit is **alleen de client**: geen scheduler, opslag, UI, migratie of deployment.
-Die volgen afzonderlijk in #83–#87.
+Dit document beschrijft de client; [opslag](weather-storage.md) en
+[periodieke import](knmi-import.md) hebben eigen grenzen en bewijs.
+De eigenaar heeft voor #84 het totale budget verhoogd tot maximaal twintig
+applicatieaanvragen per voortschrijdend uur; UI en activering blijven afzonderlijk werk.
 
 ## Beleefd gebruik, geen quotum als streefwaarde
 
 - Eén gerichte aanvraag voor **alle 16 velden samen**, uitsluitend Rotterdam
   Airport (`0-20000-0-06344`) in de gekozen tienminutencollectie.
-- Minimaal **tien minuten tussen applicatieaanvragen**. Ook mislukte pogingen
+- Minimaal **drie minuten tussen applicatieaanvragen**. Ook mislukte pogingen
   reserveren capaciteit; geen onmiddellijke applicatieretries en geen wachtrij.
   Een tweede gelijktijdige aanroep krijgt `BUSY`, zonder netwerkverzoek.
-- Na succes gaat de tienminutenpauze vanaf voltooiing in. Een vooruitspringende
+- Na succes gaat de drieminutenpauze vanaf voltooiing in. Een vooruitspringende
   systeemklok omzeilt de monotone timer niet; een teruglopende klok geeft geen
   extra capaciteit.
-- Normaal dus maximaal **zes applicatieaanvragen per uur per clientinstantie**,
-  niet 1000. De door KNMI opgegeven **1000 calls/uur per sleutel** blijft het
-  externe plafond. Aanvragen voor later herstel vallen onder dezelfde poort.
+- Normale actuele import heeft een tienminutencadans. Herstel deelt het
+  totaalplafond van **twintig applicatieaanvragen per uur**, niet 1000.
+  Het KNMI-plafond van **1000 calls/uur per sleutel** blijft het externe plafond.
 - 429, 5xx, overige HTTP-fouten, onbruikbare responses en transportfouten:
   pauze **20/40/80 minuten** bij opeenvolgende fouten. Een langer `Retry-After`
   (seconden of HTTP-datum) verlengt de pauze; ongeldige headers verkorten haar niet.
@@ -28,12 +30,12 @@ Die volgen afzonderlijk in #83–#87.
   gecontroleerd opnieuw starten. Niet voortdurend herstarten om de blokkade
   of backoff te omzeilen.
 
-**Beperking:** deze poort is proces-/instantiegebonden en niet persistent.
+**Beperking:** de transportpoort op zichzelf is proces-/instantiegebonden.
 Een restart reset de timer. Andere toepassingen met dezelfde sleutel delen
 KNMI's quota maar niet deze limiter. Geen globale quotum- of
-“nooit geblokkeerd”-garantie. Gebruik één actieve importclient voor deze sleutel;
-#84 moet ook restartgedrag, publicatievertraging, spreiding van geplande taken
-en het begrensde zeven-dagenherstel uitwerken. De client pollt niet zelf,
+“nooit geblokkeerd”-garantie. De importer uit #84 voegt een persistente
+reservering/lease en backoff toe. Gebruik één actieve importclient voor deze sleutel.
+De client pollt niet zelf,
 ook niet bij starten of dashboardverversing.
 
 ## Grenzen en configuratie
@@ -61,7 +63,8 @@ buiten Git, alleen leesbaar voor de bedoelde runtimegebruiker (bijvoorbeeld
 mode 600 of een passende readonly secretmount). Het bestaande privébestand
 wordt niet automatisch gevonden, gekopieerd of ingelezen voor tests.
 Een Docker-/Podman-secret moet in de container een eigen expliciet pad krijgen.
-Alleen `KNMI_ENABLED=true` start nog geen import: #84 is niet geïmplementeerd.
+Alleen `KNMI_ENABLED=true` start geen import; ook `KNMI_IMPORT_ENABLED=true`
+moet afzonderlijk zijn toegestaan en ingesteld.
 
 De sleutel staat uitsluitend in de Authorization-header. Geen responsebody,
 sleutel, request-URL of oorspronkelijke transport-/JSON-exceptie in de naar
@@ -105,7 +108,7 @@ Lokale tests gebruiken uitsluitend een **synthetische** CoverageJSON-fixture,
 een loopback-mockserver en een testklok; geen echte KNMI-sleutel of live requests.
 Ze toetsen onder meer exacte decimalen, alle 16 velden, as-/tijdmapping,
 halfopen grenzen, NULL/nul/ontbrekend/onbekend, ongeldige metadata,
-tienminutenpacing, klokverspringing, concurrency, 429/5xx/backoff/Retry-After,
+drieminutenpacing/twintig-per-uurgrens, klokverspringing, concurrency, 429/5xx/backoff/Retry-After,
 authstop, redirects, responsegrootte, langzame responsebody en standaard
 uitgeschakelde Spring-configuratie.
 

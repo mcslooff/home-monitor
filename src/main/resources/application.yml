@@ -40,8 +40,9 @@ measurement:
 
 weather:
   knmi:
-    # Client only (#82): no scheduler, persistence or calls at startup.
+    # Both switches must be explicitly enabled; never activate import through a client-only opt-in.
     enabled: ${KNMI_ENABLED:false}
+    import-enabled: ${KNMI_IMPORT_ENABLED:false}
     api-key-file: ${KNMI_EDR_API_KEY_FILE:}
 
 mqtt:

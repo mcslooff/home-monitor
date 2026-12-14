@@ -3,7 +3,8 @@
 Deze uitbreiding bewaart de in [#81 goedgekeurde waarnemingen](https://github.com/mcslooff/home-monitor/issues/81#issuecomment-7679629313)
 via `WeatherRepository`, los van de BME680-tabellen en identity-adapters.
 De [EDR-client](knmi-edr-client.md) doet nog steeds niet zelf aan import:
-planning/activering hoort bij #84, presentatie bij #85.
+de [periodieke importer uit #84](knmi-import.md) heeft eigen opt-ins en
+persistente controle; live activering en presentatie (#85) blijven afzonderlijk.
 
 ## Schema V10 en precisie
 
@@ -128,7 +129,8 @@ geen grants gewijzigd. Een volgende uitrol vraagt opnieuw toestemming en beoorde
 
 De devuitrol van 2026-12-14 heeft V10 toegepast. Dat activeert geen weerimport;
 de benodigde beperkte UPDATE-grants ontbreken nog en vragen een afzonderlijke
-DBA-handeling vóór toekomstige importactivering.
+DBA-handeling vóór toekomstige importactivering. De nieuwe codebaseline V11
+voegt importcontrole toe; die is niet als onderdeel van deze eerdere uitrol toegepast.
 
 ## Verificatie
 

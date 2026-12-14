@@ -507,9 +507,14 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    [Feature #79](https://github.com/mcslooff/home-monitor/issues/79) begint met
    KNMI-waarnemingen van Rotterdam Airport. Het gegevenscontract is goedgekeurd;
    de [EDR-client uit #82](docs/knmi-edr-client.md) is standaard uitgeschakeld
-   en doet hoogstens één applicatieaanvraag per tien minuten. Importplanning
-   en weergave zijn nog afzonderlijk werk; de
+   en bewaakt na het #84-besluit minimaal drie minuten tussen aanvragen
+   (maximaal twintig per voortschrijdend uur). De
+   [periodieke import uit #84](docs/knmi-import.md) plant actuele reads op
+   tienminutencadans en benut vrije capaciteit alleen voor nodig herstel.
+   Weergave blijft afzonderlijk werk; de
    [V10-opslag uit #83](docs/weather-storage.md) bewaart waarnemingen en
    conflicten afzonderlijk van BME680-historie. V10 is op 2026-12-14
    afzonderlijk goedgekeurd naar dev uitgerold; KNMI-import blijft uitgeschakeld.
+   De nieuwe codebaseline V11 bewaart importvoortgang/leases/backoff, maar is
+   nog niet naar dev uitgerold. Import vereist beide expliciete opt-ins.
 6. **Bronnen vergelijken — gepland.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.

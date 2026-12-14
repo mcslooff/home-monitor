@@ -120,16 +120,16 @@ class KnmiEdrClientTest {
 	}
 
 	@Test
-	void testTenMinuteSpacingAlsoLimitsRepeatedCallerAttempts() {
-		for (int i = 0; i < 6; i++) {
+	void testThreeMinuteSpacingLimitsAllAttemptsToTwentyPerHour() {
+		for (int i = 0; i < 20; i++) {
 			read();
 			assertEquals(Reason.PAUSED, assertThrows(WeatherReadFailure.class, this::read).getReason());
-			clock.advance(Duration.ofMinutes(10));
+			clock.advance(Duration.ofMinutes(3));
 		}
-		assertEquals(6, calls.get());
+		assertEquals(20, calls.get());
 		clock.advance(Duration.ofMinutes(-1));
 		assertEquals(Reason.PAUSED, assertThrows(WeatherReadFailure.class, this::read).getReason());
-		assertEquals(6, calls.get());
+		assertEquals(20, calls.get());
 	}
 
 	@Test
