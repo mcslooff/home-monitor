@@ -109,13 +109,35 @@ class WeatherStoreIT {
 
 	private void open() {
 		context = new SpringApplicationBuilder(Configuration.class).web(WebApplicationType.NONE)
-				.initializers(app -> TestPropertyValues.of(database.springProperties()).applyTo(app)).run();
+				.initializers(app -> TestPropertyValues.of(database.springProperties())
+						.and("spring.jpa.properties.hibernate.session_factory.statement_inspector=" + WeatherWriteInspector.class.getName())
+						.applyTo(app)).run();
 		repository = context.getBean(WeatherRepository.class);
 	}
 
 	@BeforeEach
 	void selectOwnedWindow() {
+		WeatherWriteInspector.clear();
 		start = Instant.parse("2028-01-01T00:00:00Z").plusSeconds(++sequence * 30L * 86400);
+	}
+
+	@Test
+	void testInitialSnapshotAndSupplementUpdateOnlyGrantedMutableColumns() {
+		var first = with(sample(), WeatherParameter.rh, new WeatherValue(null, Status.MISSING_PARAMETER));
+		assertEquals(StoreResult.STORED, repository.store(first));
+		var supplement = later(with(first, WeatherParameter.rh, new WeatherValue(BigDecimal.TEN, Status.PRESENT)));
+		assertEquals(StoreResult.SUPPLEMENTED, repository.store(supplement));
+		assertEquals(java.util.Set.of(java.util.Set.of("readings", "last_supplemented_at")), WeatherWriteInspector.columnSets());
+	}
+
+	@Test
+	void testLatestUsesSourceTimeNotArrivalAndRetainsPartialSinglePoint() {
+		var older = later(sample());
+		var newer = new WeatherObservation(older.stationId(), start.plusSeconds(600), start.plusSeconds(800), sample().values());
+		repository.store(newer);
+		repository.store(older);
+		assertEquals(newer.measuredAt(), repository.latest().orElseThrow().observation().measuredAt());
+		assertEquals(newer.values(), repository.latest().orElseThrow().observation().values());
 	}
 
 	@AfterEach

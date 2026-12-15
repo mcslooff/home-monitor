@@ -29,6 +29,11 @@ applicatieaanvragen per voortschrijdend uur; UI en activering blijven afzonderli
   sleutel/toegang door de eigenaar laten herstellen; pas daarna de client
   gecontroleerd opnieuw starten. Niet voortdurend herstarten om de blokkade
   of backoff te omzeilen.
+- Bij een ontvangen HTTP-fout blijft de veilige statuscode beschikbaar in
+  `WeatherReadFailure` en als gecontroleerde foutmetadata, bijvoorbeeld
+  `REMOTE_HTTP_406`. De UI toont die code zonder responsebody, key/header of
+  volledige URL te loggen. De oude categorie `REMOTE` blijft leesbaar; een
+  vroegere niet-bewaarde status wordt niet achteraf ingevuld.
 
 **Beperking:** de transportpoort op zichzelf is proces-/instantiegebonden.
 Een restart reset de timer. Andere toepassingen met dezelfde sleutel delen

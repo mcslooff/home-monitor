@@ -24,25 +24,25 @@ public class WeatherObservationEntity {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
-	@Column(nullable = false, length = 16)
+	@Column(nullable = false, length = 16, updatable = false)
 	private String provider;
-	@Column(name = "collection_name", nullable = false, length = 128)
+	@Column(name = "collection_name", nullable = false, length = 128, updatable = false)
 	private String collection;
-	@Column(name = "station_id", nullable = false, length = 64)
+	@Column(name = "station_id", nullable = false, length = 64, updatable = false)
 	private String stationId;
-	@Column(name = "station_name", nullable = false, length = 64)
+	@Column(name = "station_name", nullable = false, length = 64, updatable = false)
 	private String stationName;
-	@Column(nullable = false, precision = 9, scale = 6)
+	@Column(nullable = false, precision = 9, scale = 6, updatable = false)
 	private BigDecimal latitude;
-	@Column(nullable = false, precision = 9, scale = 6)
+	@Column(nullable = false, precision = 9, scale = 6, updatable = false)
 	private BigDecimal longitude;
-	@Column(name = "contract_version", nullable = false)
+	@Column(name = "contract_version", nullable = false, updatable = false)
 	private int contractVersion;
 	@JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
-	@Column(name = "measured_at", nullable = false, columnDefinition = "datetime(0)")
+	@Column(name = "measured_at", nullable = false, columnDefinition = "datetime(0)", updatable = false)
 	private LocalDateTime measuredAt;
 	@JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
-	@Column(name = "received_at", nullable = false, columnDefinition = "datetime(6)")
+	@Column(name = "received_at", nullable = false, columnDefinition = "datetime(6)", updatable = false)
 	private LocalDateTime receivedAt;
 	@JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
 	@Column(name = "last_supplemented_at", columnDefinition = "datetime(6)")

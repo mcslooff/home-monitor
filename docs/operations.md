@@ -172,6 +172,18 @@ Leeg is niet nul en verversfout is geen succes. Historie pollt niet. De #65-
 werkversie is op 13 december 2026 afzonderlijk goedgekeurd lokaal uitgerold;
 zie [deploymentbewijs en grenzen](dashboard-history.md#afzonderlijk-goedgekeurde-lokale-deployment).
 Live accounts/rollen wijzigen is geen onderdeel van deze bediening.
+De [KNMI-weergave uit #85](weather-dashboard.md) voegt in de nieuwe code
+`/dashboard/weather` en eigen historie toe, uitsluitend voor USER en alleen
+uit eigen weather-opslag. Een apart blok op het bronoverzicht mengt de
+Rotterdam Airport-waarneming niet met lokale sensoren. Verouderd is hier meer
+dan dertig minuten; historie maximaal vier dagen, zonder aggregaties.
+Deze UI is afzonderlijk goedgekeurd naar dev uitgerold met V11; zie het
+uitvoeringsregister in die documentatie. De eigenaar heeft op 2026-12-15 de
+beperkte grants toegekend en KNMI laten activeren met readonly keymount.
+Na een native opslagrechtenfout is de insertquery gericht gecorrigeerd;
+de eerste normale live-import is op 2026-12-15 19:53 UTC succesvol opgeslagen.
+Respecteer een eventuele opgeslagen backoff; een draaiende importer is op
+zichzelf geen geslaagde dataverzameling.
 De latere [berekende luchtwaarden](calculated-air-values.md) zijn op
 13 december 2026 afzonderlijk goedgekeurd lokaal uitgerold. Ze gebruiken
 uitsluitend de opgeslagen berekeningen uit de actuele bronrij en hebben hetzelfde
@@ -728,8 +740,9 @@ goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie nie
 
 ### Schema en rollbackcompatibiliteit van beheer
 
-De huidige **codebaseline is V11**; de afzonderlijk goedgekeurde devuitrol van
-2026-12-14 heeft V10 toegepast met KNMI nog uitgeschakeld.
+De huidige **code- en devbaseline is V11**. Na de eerdere #83-uitrol met V10
+heeft de afzonderlijk goedgekeurde #85-uitrol op 2026-12-14 V11 en de weer-UI
+toegepast, met KNMI nog uitgeschakeld en ontbrekende writergrants ongewijzigd.
 #75 voegde opgeslagen berekeningen en het backfillcheckpoint toe; #83 voegt
 afzonderlijke [weather-opslag en conflictregistratie](weather-storage.md) toe.
 #66/#67 voegen geen schema of index toe. Beoordeel naast

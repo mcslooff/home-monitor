@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('KNMI-historie')}"></head>
+<body hx-history="false">
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <h1>Historische KNMI-waarnemingen</h1>
+  <p>Rotterdam Airport, circa 24 km van Zuid-Beijerland; geen lokale sensormeting.
+    Tijden: Europe/Amsterdam met UTC-offset. Alleen eigen opslag, geen aanvragen bij KNMI door deze pagina.</p>
+  <a th:href="@{/dashboard/weather}">Actuele KNMI-waarneming</a>
+  <section class="panel">
+    <h2>Filters</h2>
+    <form method="get" th:action="@{/dashboard/weather/history}" class="history-filters">
+      <div><label for="weather-metric">Meetwaarde</label><select name="metric" id="weather-metric">
+        <option th:each="metric : ${metrics}" th:value="${metric.key}" th:text="${metric.label}" th:selected="${metric.key == history.field.key}"></option>
+      </select></div>
+      <div><label for="weather-range">Venster</label><select name="range" id="weather-range">
+        <option value="1h" th:selected="${range == '1h'}">1 uur</option>
+        <option value="24h" th:selected="${range == '24h'}">24 uur</option>
+        <option value="4d" th:selected="${range == '4d'}">4 dagen (4 × 24 uur)</option>
+      </select></div>
+      <button type="submit">Toepassen</button>
+    </form>
+    <form method="get" th:action="@{/dashboard/weather/history}" class="form-stack">
+      <input type="hidden" name="metric" th:value="${history.field.key}">
+      <label for="weather-from">Van, inclusief (ISO-8601 met offset)</label><input id="weather-from" name="from" required maxlength="64" th:value="${history.from}">
+      <label for="weather-to">Tot, exclusief (ISO-8601 met offset)</label><input id="weather-to" name="to" required maxlength="64" th:value="${history.to}">
+      <p>Hele seconden, maximaal vier verstreken dagen en 600 bronpunten. Te veel punten? Kies een korter venster;
+        er wordt niet afgekapt of gemiddeld.</p>
+      <button type="submit">Tijdgrenzen toepassen</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2 th:text="${history.field.label + ' (' + history.field.unit + ')'}"></h2>
+    <p th:text="${history.field.meaning}"></p>
+    <p>Venster: <span th:text="${history.fromLabel}"></span>
+      tot <span th:text="${history.toLabel}"></span> (exclusief).</p>
+    <p>Losse bronpunten met gaten, geen interpolatie of verbindingslijnen. Geen neerslagsommen, hoekgemiddelden of periodeaggregaties.
+      Niet-numerieke of grafisch onbruikbare bronwaarden blijven in de tabel herkenbaar.</p>
+    <p th:if="${history.rows.isEmpty()}">Geen opgeslagen waarnemingen in dit venster; ontbrekend is niet nul.</p>
+    <p th:if="${history.categorical}">Categorietijdlijn: code en label per broninterval, geen numerieke code-as.</p>
+    <div th:if="${!history.categorical and !history.points.isEmpty()}" class="chart-scroll" tabindex="0" role="region" aria-label="KNMI-meetpunten, horizontaal schuifbaar">
+      <svg class="history-chart" viewBox="0 0 900 325" role="img" aria-label="Losse KNMI-meetpunten; volledige waarden en tijden in de tabel"
+           xmlns="http://www.w3.org/2000/svg">
+        <line x1="130" y1="30" x2="130" y2="260" class="chart-axis"></line>
+        <line x1="130" y1="260" x2="860" y2="260" class="chart-axis"></line>
+        <text x="120" y="35" text-anchor="end" th:text="${history.maximum}"></text>
+        <text x="120" y="260" text-anchor="end" th:text="${history.minimum}"></text>
+        <text x="130" y="290" th:text="${history.fromLabel}"></text><text x="860" y="312" text-anchor="end" th:text="${history.toLabel}"></text>
+        <circle th:each="point : ${history.points}" th:attr="cx=${point.x},cy=${point.y}" r="2.5" class="chart-point"></circle>
+      </svg>
+    </div>
+    <div class="table-wrap"><table id="weather-history">
+      <caption th:text="${history.categorical ? 'Categorietijdlijn neerslagtype' : 'Bronpunten en meetgaten'}"></caption>
+      <thead><tr><th scope="col">Bronmeettijd (intervaleinde)</th><th scope="col">Waarde / status</th><th scope="col">Veld ontvangen op</th></tr></thead>
+      <tbody><th:block th:each="row : ${history.rows}">
+        <tr th:if="${row.gap != null}"><td colspan="3" th:text="${row.gap}"></td></tr>
+        <tr><th scope="row" th:text="${row.measuredAt}"></th><td th:text="${row.value}"></td><td th:text="${row.receivedAt ?: 'Niet beschikbaar'}"></td></tr>
+      </th:block>
+      <tr th:if="${history.trailingGap != null}"><td colspan="3" th:text="${history.trailingGap}"></td></tr></tbody>
+    </table></div>
+  </section>
+  <section th:replace="~{dashboard/weather :: attribution}"></section>
+</main>
+</body>
+</html>

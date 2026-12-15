@@ -17,6 +17,9 @@ public interface WeatherRepository {
 
 	Optional<StoredWeatherObservation> find(Instant measuredAt);
 
+	/** Latest stored source point, including partial observations; one bounded indexed read. */
+	Optional<StoredWeatherObservation> latest();
+
 	/** Half-open, at most 366 days, limit 1..600, one lookahead and keyset cursor. */
 	WeatherHistoryPage history(Instant from, Instant to, Instant after, int limit);
 }

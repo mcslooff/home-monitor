@@ -32,10 +32,16 @@ class WeatherArchitectureTest {
 	}
 
 	@Test
-	void testExistingIngestionAndDashboardDoNotCallWeatherAdapter() {
+	void testExistingIngestionRemainsIndependentAndDashboardCannotCallWeatherNetworkOrAdapters() {
 		var existing = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-				.importPackages("nl.tufa.poc.bme680.measurement", "nl.tufa.poc.bme680.dashboard",
+				.importPackages("nl.tufa.poc.bme680.measurement",
 						"nl.tufa.poc.bme680.routes", "nl.tufa.poc.bme680.services", "nl.tufa.poc.bme680.controller");
 		noClasses().should().dependOnClassesThat().resideInAnyPackage("nl.tufa.poc.bme680.weather..").check(existing);
+		var dashboard = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+				.importPackages("nl.tufa.poc.bme680.dashboard");
+		noClasses().should().dependOnClassesThat().resideInAnyPackage("nl.tufa.poc.bme680.weather.infrastructure..",
+				"nl.tufa.poc.bme680.weather.application..").check(dashboard);
+		noClasses().should().dependOnClassesThat().haveFullyQualifiedName(
+				"nl.tufa.poc.bme680.weather.domain.port.WeatherReadClient").check(dashboard);
 	}
 }

@@ -112,22 +112,22 @@ public final class KnmiEdrClient implements WeatherReadClient, AutoCloseable {
 			int status = response.statusCode();
 			if (status == 401 || status == 403) {
 				authenticationFailed = true;
-				throw failure(Reason.AUTHENTICATION, null);
+				throw new WeatherReadFailure(Reason.AUTHENTICATION, null, status);
 			}
 			if (status == 429 || status >= 500) {
 				backoff(response.headers().firstValue("Retry-After").orElse(null));
-				throw failure(Reason.REMOTE, nextAttempt);
+				throw new WeatherReadFailure(Reason.REMOTE, nextAttempt, status);
 			}
 			if (status != 200) {
 				// Includes redirects; credentials must never be forwarded to another location.
 				backoff(null);
-				throw failure(Reason.REMOTE, nextAttempt);
+				throw new WeatherReadFailure(Reason.REMOTE, nextAttempt, status);
 			}
 			String contentType = response.headers().firstValue("Content-Type").orElse("").split(";")[0].strip();
 			if (!"application/prs.coverage+json".equalsIgnoreCase(contentType)
 					&& !"application/json".equalsIgnoreCase(contentType)) {
 				backoff(null);
-				throw failure(Reason.RESPONSE, nextAttempt);
+				throw new WeatherReadFailure(Reason.RESPONSE, nextAttempt, status);
 			}
 			try {
 				var observations = reader.read(response.body(), from, to, clock.instant());
@@ -137,7 +137,7 @@ public final class KnmiEdrClient implements WeatherReadClient, AutoCloseable {
 				return observations;
 			} catch (WeatherReadFailure ex) {
 				backoff(null);
-				throw failure(Reason.RESPONSE, nextAttempt);
+				throw new WeatherReadFailure(Reason.RESPONSE, nextAttempt, status);
 			}
 		} finally {
 			lock.unlock();

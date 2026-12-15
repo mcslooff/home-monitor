@@ -140,6 +140,70 @@ class AdminBrowserIT {
 	}
 
 	@Test
+	@Timeout(120)
+	void testWeatherStorageOnlyPagesAndHistoryWorkWithAndWithoutJavascript() {
+		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
+			String name = prefix + "weatheruser";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			var repository = application.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class);
+			Instant time = Instant.ofEpochSecond(Math.floorDiv(Instant.now().getEpochSecond(), 600) * 600).minusSeconds(3600);
+			var jdbc = new org.springframework.jdbc.core.JdbcTemplate(database.dataSource());
+			try {
+				repository.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(time).observation());
+				repository.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(time.plusSeconds(1200)).observation());
+				for (boolean javascript : new boolean[]{true, false}) {
+					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+						var page = context.newPage();
+						var external = new ArrayList<String>();
+						page.onRequest(request -> {
+							if (!request.url().startsWith(base + "/")) {
+								external.add("external");
+							}
+						});
+						page.navigate(base + "/dashboard/login");
+						page.locator("#username").fill(name);
+						page.locator("#password").fill(secret);
+						button(page, "Aanmelden").click();
+						heading(page, "Meetdashboard").waitFor();
+						assertEquals(1, page.locator("[aria-label='Afzonderlijke KNMI-bron']").count());
+						link(page, "KNMI-weer").click();
+						heading(page, "KNMI-waarnemingen").waitFor();
+						assertEquals(16, page.locator("[data-weather-field]").count());
+						assertTrue(page.content().contains("Import uitgeschakeld"));
+						assertTrue(page.content().contains("Verouderde waarneming"));
+						assertTrue(page.content().contains("21.12 °C"));
+						assertTrue(page.content().contains("Richting 0°"));
+						link(page, "Historische KNMI-waarnemingen").click();
+						heading(page, "Historische KNMI-waarnemingen").waitFor();
+						assertEquals(2, page.locator("svg circle").count());
+						assertEquals(0, page.locator("svg polyline").count());
+						assertTrue(page.content().contains("Meetgat"));
+						page.locator("#weather-range").selectOption("4d");
+						button(page, "Toepassen").click();
+						assertEquals("4d", page.locator("#weather-range").inputValue());
+						page.locator("#weather-metric").selectOption("pwc");
+						button(page, "Toepassen").click();
+						assertEquals(0, page.locator("svg").count());
+						assertTrue(page.locator("#weather-history").textContent().contains("Korrelsneeuw/-hagel (code 87)"));
+						page.setViewportSize(390, 844);
+						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+						assertTrue(external.isEmpty());
+						assertNoCredentials(page.content());
+						button(page, "Afmelden").click();
+						heading(page, "Aanmelden op het dashboard").waitFor();
+					}
+				}
+			} finally {
+				for (Instant key : List.of(time, time.plusSeconds(1200))) {
+					jdbc.update("DELETE FROM weather_observation WHERE measured_at=?", java.time.LocalDateTime.ofInstant(key, java.time.ZoneOffset.UTC));
+				}
+			}
+		});
+	}
+
+	@Test
 	@Timeout(180)
 	void testLiveSourceRefreshPreservesFocusAndManualFallbackWithoutJavascript() {
 		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {

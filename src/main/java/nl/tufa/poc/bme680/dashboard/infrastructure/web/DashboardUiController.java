@@ -10,6 +10,7 @@ import org.springframework.ui.Model;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.dashboard.application.ReadLiveMeasurements;
+import nl.tufa.poc.bme680.dashboard.application.ReadWeather;
 import nl.tufa.poc.bme680.security.BrowserResponses;
 
 @Controller
@@ -17,10 +18,12 @@ import nl.tufa.poc.bme680.security.BrowserResponses;
 @RequiredArgsConstructor
 public class DashboardUiController {
 	private final ReadLiveMeasurements measurements;
+	private final ReadWeather weather;
 
 	@GetMapping({"", "/"})
 	public String home(@RequestParam(required = false) String after, Model model, HttpServletRequest request) {
 		populate(measurements.sources(after), model);
+		model.addAttribute("weather", WeatherView.from(weather.current()));
 		model.addAttribute("after", after);
 		model.addAttribute("deviceId", null);
 		model.addAttribute("refreshPath", request.getContextPath() + "/dashboard" + (after == null ? "" : "?after=" + after));
@@ -30,6 +33,7 @@ public class DashboardUiController {
 	@GetMapping("/sources/{deviceId}")
 	public String source(@PathVariable String deviceId, Model model, HttpServletRequest request) {
 		populate(measurements.source(deviceId), model);
+		model.addAttribute("weather", null);
 		model.addAttribute("deviceId", deviceId);
 		model.addAttribute("refreshPath", request.getContextPath() + "/dashboard/sources/" + deviceId);
 		return view(request);
