@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('KNMI-waarnemingen')}"></head>
+<body hx-history="false">
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <h1>KNMI-waarnemingen</h1>
+  <section class="panel" th:fragment="summary" th:if="${weather != null}" aria-label="Afzonderlijke KNMI-bron">
+    <h2><a th:href="@{/dashboard/weather}">KNMI — Rotterdam Airport</a></h2>
+    <p>Station <code>0-20000-0-06344</code>, circa 24 km van het publieke dorpspunt Zuid-Beijerland.
+      Geen lokale sensormeting of gebiedsgemiddelde; wind, zicht en neerslag kunnen lokaal sterk afwijken.</p>
+    <p class="badge" th:text="${weather.freshness}"></p>
+    <p th:if="${weather.available}">Bronmeettijd: <span th:text="${weather.measuredAt}"></span>.
+      Ouderdom bij deze weergave: <span th:text="${weather.ageSeconds}"></span> s.</p>
+    <p th:text="${weather.importState}"></p>
+    <p th:if="${weather.failure != null}" role="status" th:text="${weather.failure}"></p>
+    <p>Dit is geen verbindingsstatus of kwaliteitskeurmerk.</p>
+  </section>
+  <nav class="section-nav" aria-label="KNMI-weergave">
+    <a th:href="@{/dashboard/weather}">Vernieuwen uit eigen opslag</a>
+    <a th:href="@{/dashboard/weather/history}">Historische KNMI-waarnemingen</a>
+  </nav>
+  <section class="panel">
+    <h2>Ontvangst en import</h2>
+    <p>Tijden: Europe/Amsterdam met UTC-offset; meettijd is het einde van het genoemde bronvenster.</p>
+    <dl>
+      <dt>Eerste ontvangst van deze waarneming</dt><dd th:text="${weather.receivedAt ?: 'Niet beschikbaar'}"></dd>
+      <dt>Laatste aanvulling</dt><dd th:text="${weather.supplementedAt ?: 'Geen aanvulling vastgelegd'}"></dd>
+      <dt>Laatste volledig geslaagde API-import (kan leeg zijn)</dt><dd th:text="${weather.successfulAt ?: 'Nog geen succesvolle import vastgelegd'}"></dd>
+      <dt>Laatste goede bronmeettijd (ten minste één bruikbaar veld)</dt><dd th:text="${weather.goodMeasuredAt ?: 'Niet beschikbaar'}"></dd>
+    </dl>
+  </section>
+  <section th:if="${weather.available}" class="panel">
+    <h2>Waarden van één bronmeettijdstip</h2>
+    <div class="table-wrap"><table id="weather-values">
+      <caption>Alle 16 contractvelden; ontbrekend is niet nul</caption>
+      <thead><tr><th scope="col">Meetwaarde</th><th scope="col">Waarde</th><th scope="col">Meetbetekenis</th><th scope="col">Veld ontvangen op</th></tr></thead>
+      <tbody><tr th:each="cell : ${weather.cells}" th:attr="data-weather-field=${cell.field.key}">
+        <th scope="row"><a th:href="@{/dashboard/weather/history(metric=${cell.field.key})}" th:text="${cell.field.label}"></a></th>
+        <td th:text="${cell.value}"></td><td th:text="${cell.field.meaning}"></td><td th:text="${cell.receivedAt ?: 'Niet beschikbaar'}"></td>
+      </tr></tbody>
+    </table></div>
+  </section>
+  <section class="panel" th:fragment="attribution">
+    <h2>Bron en beperkingen</h2>
+    <p>Bron: <a href="https://dataplatform.knmi.nl/dataset/10-minute-in-situ-meteorological-observations-1-0">KNMI — tienminutenwaarnemingen, dataset 1.0</a>,
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      Near-real-time, niet handmatig gevalideerd. Geen verwachting en geen KNMI-endorsement.</p>
+    <p>Eigen bewerking: presentatieronding (HALF_EVEN), lokale tijdnotatie en selectie uit eigen opslag.
+      Geen interpolatie of automatische periode-/neerslagtotalen.</p>
+    <p>MD (Marked Discontinuity): eerdere samples kunnen bij abrupte windverandering door KNMI zijn uitgesloten.
+      Bijzondere windcodes zijn voor dit product niet bevestigd: geen onbewezen windstil-/variabel-labels.
+      Neerslagcode 87 blijft broncode 87; het KNMI-handboek stelt deze gelijk aan 89.</p>
+  </section>
+</main>
+</body>
+</html>

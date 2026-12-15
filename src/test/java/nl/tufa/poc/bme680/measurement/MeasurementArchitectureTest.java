@@ -36,7 +36,7 @@ class MeasurementArchitectureTest {
 				.importPackages("nl.tufa.poc.bme680.measurement.application", "nl.tufa.poc.bme680.dashboard.application");
 		var allowed = JavaClass.Predicates.resideInAnyPackage("java..",
 				"nl.tufa.poc.bme680.measurement.application..", "nl.tufa.poc.bme680.measurement.domain..",
-				"nl.tufa.poc.bme680.dashboard.application..")
+				"nl.tufa.poc.bme680.dashboard.application..", "nl.tufa.poc.bme680.weather.domain..")
 				.or(DescribedPredicate.describe("Lombok generated-code marker",
 						(JavaClass dependency) -> dependency.getName().equals("lombok.Generated")));
 		classes().should().onlyDependOnClassesThat(allowed).check(application);

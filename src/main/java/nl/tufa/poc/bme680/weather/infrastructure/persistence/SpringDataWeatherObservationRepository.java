@@ -14,11 +14,10 @@ import org.springframework.data.repository.query.Param;
 public interface SpringDataWeatherObservationRepository extends JpaRepository<WeatherObservationEntity, Long> {
 	@Modifying
 	@Query(value = """
-			INSERT INTO weather_observation(provider, collection_name, station_id, station_name, latitude,
+			INSERT IGNORE INTO weather_observation(provider, collection_name, station_id, station_name, latitude,
 				longitude, contract_version, measured_at, received_at, readings)
 			VALUES ('KNMI', '10-minute-in-situ-meteorological-observations', '0-20000-0-06344',
 				'Rotterdam Airport', 51.960600, 4.446900, 1, :measured, :received, '{}')
-			ON DUPLICATE KEY UPDATE id=id
 			""", nativeQuery = true)
 	void ensureRow(@Param("measured") LocalDateTime measured, @Param("received") LocalDateTime received);
 
@@ -36,6 +35,13 @@ public interface SpringDataWeatherObservationRepository extends JpaRepository<We
 				AND w.stationId='0-20000-0-06344' AND w.measuredAt=:measured
 			""")
 	Optional<WeatherObservationEntity> findRow(@Param("measured") LocalDateTime measured);
+
+	@Query(value = """
+			SELECT * FROM weather_observation WHERE provider='KNMI'
+				AND collection_name='10-minute-in-situ-meteorological-observations'
+				AND station_id='0-20000-0-06344' ORDER BY measured_at DESC LIMIT 1
+			""", nativeQuery = true)
+	Optional<WeatherObservationEntity> latest();
 
 	@Query(value = """
 			SELECT * FROM weather_observation WHERE provider='KNMI'

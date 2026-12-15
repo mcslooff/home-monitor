@@ -182,6 +182,22 @@ class WeatherImportIT {
 	}
 
 	@Test
+	void testSafeHttpStatusPersistsWithBackoffAndAuthenticationStopAcrossRestart() {
+		var lease = first();
+		Instant retry = START.plusSeconds(7200);
+		control.failed(lease, START.plusSeconds(195), "REMOTE_HTTP_406", retry, false);
+		context.close();
+		open();
+		assertEquals("REMOTE_HTTP_406", control.status().progress().lastFailure());
+		assertEquals(retry, control.status().nextAttemptAt());
+		assertTrue(control.claim(retry.minusSeconds(1)).isEmpty());
+		var next = control.claim(retry).orElseThrow();
+		control.failed(next, retry, "AUTHENTICATION_HTTP_403", null, false);
+		assertTrue(control.status().progress().authenticationBlocked());
+		assertTrue(control.claim(retry.plusSeconds(86400)).isEmpty());
+	}
+
+	@Test
 	void testExponentialBackoffSurvivesClientAndContextRestart() {
 		var lease = first();
 		Instant now = START.plusSeconds(195);

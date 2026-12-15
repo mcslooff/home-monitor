@@ -73,7 +73,8 @@ public class JpaWeatherImportControl implements WeatherImportControl {
 		transaction(false, () -> {
 			var entity = owned(lease, now);
 			var progress = codec.decode(entity.getCheckpoint());
-			String safeReason = REASONS.contains(reason) ? reason : "STORAGE";
+			String safeReason = reason != null && (REASONS.contains(reason)
+					|| reason.matches("(REMOTE|AUTHENTICATION|RESPONSE)_HTTP_[1-5][0-9]{2}")) ? reason : "STORAGE";
 			int failures = Math.min(3, progress.consecutiveFailures() + 1);
 			Instant next = now.plusSeconds(600L << failures);
 			if (retryAt != null) {
@@ -81,7 +82,7 @@ public class JpaWeatherImportControl implements WeatherImportControl {
 			}
 			entity.checkpoint(codec.encode(progress.toBuilder().lastFailure(safeReason).lastFailureAt(now).blockedUntil(next)
 					.consecutiveFailures(failures)
-					.authenticationBlocked(authenticationBlocked || "AUTHENTICATION".equals(safeReason)).build()));
+					.authenticationBlocked(authenticationBlocked || safeReason.startsWith("AUTHENTICATION")).build()));
 			// Full Instant pause is also retained in JSON, including beyond DATETIME's range.
 			entity.release(local(max(instant(entity.getNextAttemptAt()), next)));
 			return null;

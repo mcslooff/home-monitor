@@ -50,8 +50,9 @@ een map die een veld geheel vergeet wordt niet als volledig contract bewaard.
 
 Binnen één onafhankelijke transactie met een timeout van twee seconden:
 
-1. De unieke weather-sleutel wordt aangemaakt of met een no-op-upsert
-   vergrendeld. De tijdelijke lege snapshot wordt nooit afzonderlijk gecommit.
+1. De unieke weather-sleutel wordt met een gevalideerde `INSERT IGNORE`
+   aangemaakt als die nog ontbreekt. De tijdelijke lege snapshot wordt nooit
+   afzonderlijk gecommit.
 2. De weerwaarneming wordt met een rijvergrendeling gelezen. Gelijktijdige
    eerste import en aanvullingen op dezelfde sleutel worden geserialiseerd.
    Andere bronmeettijden gebruiken geen globale administratievergrendeling.
@@ -110,8 +111,8 @@ geen grants gewijzigd. Een volgende uitrol vraagt opnieuw toestemming en beoorde
 - Flyway moet de twee nieuwe tabellen/indexen/constraint kunnen aanmaken en
   de schemahistorie beheren; geen aanpassing aan bestaande migraties.
 - Runtime: SELECT/INSERT op `weather_observation` en SELECT/INSERT op
-  `weather_conflict`. Aanvullend UPDATE op uitsluitend `weather_observation.id`
-  (no-op-upsert), `readings` en `last_supplemented_at` wanneer kolomgrants worden
+  `weather_conflict`. Aanvullend UPDATE op uitsluitend `weather_observation.readings`
+  en `last_supplemented_at` wanneer kolomgrants worden
   gebruikt. Geen DELETE nodig; geen bredere UPDATE op oude tabellen.
 - SELECT/INSERT alleen is dus onvoldoende voor de nieuwe weather-writer.
   Grants vooraf door een bevoegde operator beoordelen, niet tijdens een rooktest
@@ -131,6 +132,77 @@ De devuitrol van 2026-12-14 heeft V10 toegepast. Dat activeert geen weerimport;
 de benodigde beperkte UPDATE-grants ontbreken nog en vragen een afzonderlijke
 DBA-handeling vóór toekomstige importactivering. De nieuwe codebaseline V11
 voegt importcontrole toe; die is niet als onderdeel van deze eerdere uitrol toegepast.
+De latere afzonderlijk goedgekeurde #85-devuitrol heeft V11 inmiddels toegepast,
+nog steeds zonder weerimport, keymount of grantmutatie; zie het uitvoeringsregister
+bij de KNMI-weergave.
+
+### Kolomgerichte writergrants — correctie 2026-12-15
+
+De eigenaar heeft de beperkte UPDATE-grants toegekend aan `'home_monitor'@'%'`;
+de activeringspreflight heeft de concrete kolomrechten bevestigd. Er zijn geen
+extra rechten op bestaande sensortabellen of bredere weather-rechten nodig.
+
+Vóór activering bleek dat Hibernate zonder expliciete immutable-mapping ook
+provider/collectie/station/coördinaten/contractversie en oorspronkelijke meet-/
+ontvangsttijd in zijn UPDATE-statement opnam. Een nieuwe MariaDB-regressie met
+`StatementInspector` heeft dit aangetoond: ondanks slechts twee gewijzigde
+velden bestond de SET-lijst uit alle elf niet-ID-kolommen.
+
+De negen onveranderlijke bronkolommen zijn daarom nu `updatable=false`.
+JPA schrijft uitsluitend `readings` en `last_supplemented_at`; in deze eerste
+correctie bleef de native upsert nog behouden. Het schema bleef ongewijzigd.
+De test inspecteert uitsluitend kolomnamen, geen waarden of
+payloads, en bewijst deze SET-lijst voor eerste opslag én latere aanvulling.
+Geen uitgesloten netwerkscenario of onbevoegde schrijfpoging toegevoegd.
+
+Gerichte eindrun: **48 tests geslaagd** (22 unit/architectuur, 26 integratie),
+nul failures/errors/skips en nul Checkstyle-overtredingen; **3:26 min**.
+Elf weather-opslagcases, acht importcontrolecases, drie HTTP-securitycases en
+vier Chromiumcases, plus de gerichte dashboard-/architectuur-unittests.
+Log: `/tmp/opencode/home-monitor-knmi-fix-focused-final.log`.
+Dit is nog geen live-import- of volledige-regressieclaim; activering en eerste
+normale import worden afzonderlijk geregistreerd.
+
+De live vervolgpoging op 2026-12-15 19:13 UTC kwam daarna tot de opslag, maar
+MariaDB weigerde UPDATE op `provider` bij de native `INSERT ... ON DUPLICATE KEY
+UPDATE id=id`. De ORM-mapping alleen loste dit dus niet volledig op.
+`WeatherRestrictedStoreIT` heeft dezelfde fout vervolgens gereproduceerd met
+de exacte runtime-kolomgrants op een eigen disposable MariaDB, zonder verbrede
+rechten of negatieve/bypass-netwerkscenario's.
+
+De native eerste insert is daarom nu `INSERT IGNORE`, gevolgd door dezelfde
+gelockte rijlezing en atomaire snapshot-/aanvul-/conflictverwerking. De insert
+bevat uitsluitend vaste contractmetadata en vooraf gevalideerde tijden plus
+de lege JSON-placeholder. Er worden geen onbeperkte bronwaarden via IGNORE
+afgekapt: de echte snapshot wordt daarna afzonderlijk gevalideerd opgeslagen.
+Als geen rij ontstaat, faalt de verplichte gelockte lookup; er wordt dan geen
+opslagsucces gerapporteerd. De verwachte duplicate-key is idempotent.
+De `id=id`-UPDATE-grant is voor deze query niet meer nodig; bestaande grants
+worden niet automatisch ingetrokken of verruimd.
+
+De beperkte-accounttest bewijst als toegestane operaties eerste opslag,
+replay, aanvulling, conflictbehoud, reads en importcontrole met dezelfde
+kolomgrants. Bestaande precisie-, rollback- en concurrencytests blijven onderdeel
+van de gerichte verificatie. De eerdere transport-/UI-tests worden voor deze
+SQL-querywijziging niet onnodig opnieuw uitgevoerd.
+
+Eindrun: **15 gerichte tests geslaagd** (3 architectuur, 12 MariaDB-opslag),
+nul failures/errors/skips en nul Checkstyle-overtredingen; **2:40 min**.
+Log: `/tmp/opencode/home-monitor-knmi-store-focused.log`.
+Dezelfde geteste JAR is op dev uitgerold als
+`localhost/home-monitor:knmi-store-95a477d8b85b`, zonder herbouw/herhaling van
+de ongewijzigde transport-/UI-tests. Alleen de repositoryquery-bytecode
+veranderde ten opzichte van de voorafgaande HTTP-diagnoseversie; schema,
+configuratie, keymount, grants en opgeslagen voortgang/backoff zijn behouden.
+Een geslaagde live-opslag wordt pas na de volgende toegestane import geclaimd.
+
+Die normale import is op **2026-12-15 19:53:42 UTC** geslaagd: één echte
+Rotterdam Airport-waarneming met bronmeettijd **18:50:00 UTC** opgeslagen.
+Dit was het eerder vastgehouden pending venster; er is geen extra aanvraag
+geforceerd of backoff gereset. De importer heeft de foutenteller zelf op nul
+gezet en de pauze beëindigd. De recente bronpunten volgen via de normale
+vervolgplanning. Hiermee is live opslag onder de beperkte grants bevestigd,
+naast de disposable positieve-accounttest; niet alleen een mock-/fixtureclaim.
 
 ## Verificatie
 

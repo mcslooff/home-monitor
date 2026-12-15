@@ -21,6 +21,7 @@
     </div>
     <nav class="main-nav" aria-label="Dashboard">
       <a th:href="@{/dashboard}" aria-current="page">Meetdashboard</a>
+      <a th:href="@{/dashboard/weather}">KNMI-weer</a>
       <a th:if="${canManage}" th:href="@{/admin/ui}">Beheer</a>
     </nav>
   </div>

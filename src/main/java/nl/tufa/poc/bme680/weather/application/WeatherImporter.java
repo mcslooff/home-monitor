@@ -81,8 +81,13 @@ public final class WeatherImporter {
 				String reason = ex instanceof WeatherReadFailure failure ? failure.getReason().name()
 						: ex instanceof InterruptedException ? "INTERRUPTED" : "STORAGE";
 				Instant retryAt = ex instanceof WeatherReadFailure failure ? failure.getRetryAt() : null;
+				if (ex instanceof WeatherReadFailure failure && failure.getHttpStatus() != null) {
+					reason += "_HTTP_" + failure.getHttpStatus();
+				}
+				boolean authenticationBlocked = ex instanceof WeatherReadFailure failure
+						&& failure.getReason() == WeatherReadFailure.Reason.AUTHENTICATION;
 				try {
-					control.failed(lease, clock.instant(), reason, retryAt, reason.equals("AUTHENTICATION"));
+					control.failed(lease, clock.instant(), reason, retryAt, authenticationBlocked);
 				} catch (RuntimeException unavailable) {
 					// The committed lease/attempt reservation survives; no request loop or sensor-thread failure.
 				}

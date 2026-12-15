@@ -18,6 +18,7 @@
       <a id="live-refresh" class="button"
          th:href="${refreshPath}">Vernieuwen</a>
     </div>
+    <section th:if="${weather != null}" th:replace="~{dashboard/weather :: summary}"></section>
     <section th:if="${readings.isEmpty()}" class="panel">
       <h2>Nog geen meetgegevens</h2>
       <p th:text="${after == null ? 'Er zijn nog geen opgeslagen bronnen.' : 'Op deze pagina zijn geen bronnen meer. Ga terug naar het begin.'}"></p>

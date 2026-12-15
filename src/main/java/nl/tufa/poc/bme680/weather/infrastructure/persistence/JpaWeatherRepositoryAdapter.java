@@ -52,7 +52,7 @@ public class JpaWeatherRepositoryAdapter implements WeatherRepository {
 	private StoreResult merge(WeatherObservation incoming) {
 		var measured = local(incoming.measuredAt());
 		var received = local(incoming.receivedAt());
-		// The upsert creates/locks only this weather key, not BME680 rows or a global administration lock.
+		// Validated INSERT IGNORE avoids broad upsert UPDATE checks; the following read locks this weather row.
 		observations.ensureRow(measured, received);
 		var entity = observations.lockRow(measured).orElseThrow();
 		if ("{}".equals(entity.getReadings())) {
@@ -105,6 +105,15 @@ public class JpaWeatherRepositoryAdapter implements WeatherRepository {
 		wholeSecond(measuredAt);
 		try {
 			return transaction(true).execute(status -> observations.findRow(local(measuredAt)).map(this::stored));
+		} catch (RuntimeException ex) {
+			throw new WeatherPersistenceFailure();
+		}
+	}
+
+	@Override
+	public Optional<StoredWeatherObservation> latest() {
+		try {
+			return transaction(true).execute(status -> observations.latest().map(this::stored));
 		} catch (RuntimeException ex) {
 			throw new WeatherPersistenceFailure();
 		}

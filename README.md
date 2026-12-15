@@ -294,7 +294,8 @@ naamreserveringen. V9 voegt de negen afgeleide meetkolommen, berekeningsversie e
 backfillcheckpoint toe. Na de SQL-migraties voltooit de begrensde Java-backfill
 oude rijen vóór applicatie-ingress; een fout blokkeert startup en is hervatbaar.
 V10 voegt uitsluitend `weather_observation` en `weather_conflict` toe, ook
-wanneer de KNMI-client uitgeschakeld blijft. Voor de toekomstige weather-writer
+wanneer de KNMI-client uitgeschakeld blijft. V11 voegt persistente importcontrole
+toe, zonder import te activeren. Voor de toekomstige weather-writer
 zijn SELECT/INSERT en beperkte UPDATE op de nieuwe observatietabel nodig;
 zie [weather-opslag, rechten en herstel](docs/weather-storage.md).
 De identiteitstabellen zijn:
@@ -511,10 +512,16 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    (maximaal twintig per voortschrijdend uur). De
    [periodieke import uit #84](docs/knmi-import.md) plant actuele reads op
    tienminutencadans en benut vrije capaciteit alleen voor nodig herstel.
-   Weergave blijft afzonderlijk werk; de
+   De [KNMI-weergave uit #85](docs/weather-dashboard.md) toont een afzonderlijke
+   bronkaart, alle 16 velden en begrensde historie uit eigen opslag; de
    [V10-opslag uit #83](docs/weather-storage.md) bewaart waarnemingen en
    conflicten afzonderlijk van BME680-historie. V10 is op 2026-12-14
-   afzonderlijk goedgekeurd naar dev uitgerold; KNMI-import blijft uitgeschakeld.
-   De nieuwe codebaseline V11 bewaart importvoortgang/leases/backoff, maar is
-   nog niet naar dev uitgerold. Import vereist beide expliciete opt-ins.
+   afzonderlijk goedgekeurd naar dev uitgerold; bij die uitrol bleef KNMI uitgeschakeld.
+   De afzonderlijk goedgekeurde #85-devuitrol heeft daarna ook V11 en de
+   weer-UI toegepast; de 39-test-JAR is zonder herbouw hergebruikt.
+   Op 2026-12-15 zijn de beperkte grants door de eigenaar toegekend en is import
+   met beide opt-ins en readonly keymount geactiveerd. Een native opslagrechten-
+   probleem is gericht gecorrigeerd en uitgerold; de eerste echte waarneming
+   is op 2026-12-15 19:53 UTC via de normale planning opgeslagen.
+   Zie het live uitvoeringsregister bij de KNMI-weergave.
 6. **Bronnen vergelijken — gepland.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.

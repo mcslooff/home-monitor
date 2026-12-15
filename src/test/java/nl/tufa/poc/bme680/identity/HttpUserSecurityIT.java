@@ -1051,6 +1051,65 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testWeatherPagesPreserveUserOnlyAccessSessionsNoStoreAndBoundedStorageOnlyRendering() throws Exception {
+		var account = dashboardAccount(prefix + "weatherviewer", "test-weather-page-secret", Set.of(Role.USER));
+		var user = browserLogin("/dashboard", account.username(), "test-weather-page-secret", new MockHttpSession());
+		var administrator = browserLogin(admin, adminPassword, new MockHttpSession());
+		String root = "/dashboard/weather";
+		for (String path : List.of(root, root + "/history")) {
+			mvc.perform(get(path)).andExpect(redirectedUrl("/dashboard/login"));
+			mvc.perform(get(path).header("HX-Request", "true")).andExpect(status().isUnauthorized());
+			mvc.perform(get(path).session(administrator)).andExpect(status().isForbidden());
+			mvc.perform(get(path).with(httpBasic(account.username(), "test-weather-page-secret")))
+					.andExpect(redirectedUrl("/dashboard/login"));
+			mvc.perform(get(path).session(user)).andExpect(status().isOk())
+					.andExpect(header().string("Cache-Control", containsString("no-store")));
+		}
+		var repository = context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class);
+		var time = java.time.Instant.parse("2026-10-25T00:30:00Z");
+		var row = nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(time);
+		var jdbc = new org.springframework.jdbc.core.JdbcTemplate(database.dataSource());
+		try {
+			repository.store(row.observation());
+			for (boolean htmx : new boolean[]{true, false}) {
+				String html = mvc.perform(get(root).session(user).header("HX-Request", Boolean.toString(htmx)))
+						.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+				assertTrue(html.contains("21.12 °C"));
+				assertTrue(html.contains("Verouderde waarneming"));
+				assertTrue(html.contains("Import uitgeschakeld"));
+				assertTrue(html.contains("Korrelsneeuw/-hagel (code 87)"));
+				assertTrue(html.contains("NULL"));
+				assertTrue(html.contains("parameter ontbreekt"));
+				assertFalse(html.contains("data-live-view"));
+				assertFalse(html.contains("api.dataplatform.knmi.nl"));
+			}
+			String html = mvc.perform(get(root + "/history").session(user).param("metric", "ta")
+							.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-25T03:00:00Z"))
+					.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			assertTrue(html.contains("<circle"));
+			assertFalse(html.contains("<polyline"));
+			assertTrue(html.contains("Meetgat"));
+			assertTrue(html.contains("+02:00"));
+			assertTrue(html.contains("+01:00"));
+			html = mvc.perform(get(root + "/history").session(user).param("metric", "pwc")
+							.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-25T03:00:00Z"))
+					.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+			assertTrue(html.contains("Categorietijdlijn"));
+			assertFalse(html.contains("<svg"));
+			mvc.perform(get(root + "/history").session(user).param("range", "7d")).andExpect(status().isBadRequest());
+			mvc.perform(get(root + "/history").session(user).param("metric", "<private-weather-invalid>"))
+					.andExpect(status().isBadRequest()).andExpect(content().string(not(containsString("<private-weather-invalid>"))));
+			mvc.perform(get(root + "/history").session(user).param("from", "not-a-time").param("to", time.toString()))
+					.andExpect(status().isBadRequest());
+			mvc.perform(get("/api/measurements").session(user)).andExpect(status().isUnauthorized());
+			mvc.perform(post("/dashboard/logout").session(user).with(csrf())).andExpect(status().is3xxRedirection());
+			mvc.perform(get(root)).andExpect(redirectedUrl("/dashboard/login"));
+		} finally {
+			jdbc.update("DELETE FROM weather_observation WHERE measured_at=?", java.time.LocalDateTime.ofInstant(time, java.time.ZoneOffset.UTC));
+		}
+	}
+
+	@Test
 	void testLiveOverviewPagesLatestByMeasurementTimeAndUsesSameRowForAllValues() throws Exception {
 		var account = dashboardAccount(prefix + "liveviewer", "test-live-page-secret", Set.of(Role.USER));
 		var session = browserLogin("/dashboard", account.username(), "test-live-page-secret", new MockHttpSession());

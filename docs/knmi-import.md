@@ -6,8 +6,25 @@ tien minuten. Het KNMI-plafond van 1000/uur is geen streefbelasting.
 De [EDR-documentatie](https://developer.dataplatform.knmi.nl/edr-api) vermeldde
 bij controle op 2026-12-14 nog 1000 requests/uur per geregistreerde EDR-key.
 
-Dit is code/fixtureverificatie, **geen live activering of deployment**. De
-bestaande devinstallatie blijft de afzonderlijk uitgerolde V10-versie uit #83.
+De [KNMI-weergave](weather-dashboard.md) leest uitsluitend eigen opslag en
+start geen import of KNMI-request vanuit de browser.
+
+De hieronder beschreven verificatie is code/fixturebewijs, geen live
+importactivering. De eigenaar heeft daarna afzonderlijk #85 inclusief V11 naar
+dev laten uitrollen; zie het uitvoeringsregister bij de KNMI-weergave.
+Op 2026-12-15 heeft de eigenaar de beperkte DBA-grants toegekend en is KNMI
+afzonderlijk geactiveerd, met readonly keymount. De eerste pogingen brachten
+een HTTP-fout en daarna een native opslagrechtenprobleem aan het licht.
+De [opslagcorrectie](weather-storage.md) is gericht getest en uitgerold;
+KNMI staat aan. De normale poging op 2026-12-15 **19:53:42 UTC** heeft de
+eerste waarneming succesvol opgeslagen en de backoff zelf beëindigd.
+Dit was het pending bronpunt van 18:50 UTC; recente punten worden via de
+normale vervolgplanning opgehaald. De poging van **19:56:42 UTC** bevestigt
+zeven opgeslagen punten, nieuwste bronmeettijd **19:50 UTC**, alle 16 velden
+PRESENT bij dat punt. Er is geen aanvraag geforceerd.
+Ook de reguliere cyclus van **20:03:27 UTC** is geslaagd zonder nieuwe fout;
+de bronhistorie stond toen nog op zeven punten met hoogste meettijd 19:50 UTC.
+Importsucces en actuele bronmeettijd blijven daarom afzonderlijke metadata.
 
 ## Twee expliciete schakelaars
 

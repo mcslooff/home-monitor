@@ -83,12 +83,12 @@ class WeatherImporterTest {
 	void testRetryAfterAndAuthenticationStopArePassedToDurableControl() {
 		var lease = lease(Kind.LIVE);
 		when(control.claim(NOW)).thenReturn(Optional.of(lease));
-		when(client.read(any(), any())).thenThrow(new WeatherReadFailure(Reason.REMOTE, NOW.plusSeconds(7200)));
+		when(client.read(any(), any())).thenThrow(new WeatherReadFailure(Reason.REMOTE, NOW.plusSeconds(7200), 406));
 		assertEquals(Outcome.FAILED, importer.runOnce());
-		verify(control).failed(lease, NOW, "REMOTE", NOW.plusSeconds(7200), false);
-		doThrow(new WeatherReadFailure(Reason.AUTHENTICATION, null)).when(client).read(any(), any());
+		verify(control).failed(lease, NOW, "REMOTE_HTTP_406", NOW.plusSeconds(7200), false);
+		doThrow(new WeatherReadFailure(Reason.AUTHENTICATION, null, 403)).when(client).read(any(), any());
 		assertEquals(Outcome.FAILED, importer.runOnce());
-		verify(control).failed(lease, NOW, "AUTHENTICATION", null, true);
+		verify(control).failed(lease, NOW, "AUTHENTICATION_HTTP_403", null, true);
 		verifyNoInteractions(repository);
 	}
 

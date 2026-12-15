@@ -150,6 +150,7 @@ class KnmiEdrClientTest {
 			Instant now = clock.instant();
 			var failure = assertThrows(WeatherReadFailure.class, this::read);
 			assertEquals(Reason.REMOTE, failure.getReason());
+			assertEquals(503, failure.getHttpStatus());
 			assertEquals(now.plusSeconds(minutes * 60L), failure.getRetryAt());
 			assertEquals(Reason.PAUSED, assertThrows(WeatherReadFailure.class, this::read).getReason());
 			clock.advance(Duration.ofMinutes(minutes));
@@ -217,10 +218,23 @@ class KnmiEdrClientTest {
 		body = "synthetic-test-key private-response".getBytes(StandardCharsets.UTF_8);
 		var failure = assertThrows(WeatherReadFailure.class, this::read);
 		assertEquals(Reason.AUTHENTICATION, failure.getReason());
+		assertEquals(401, failure.getHttpStatus());
 		assertEquals("Weather read unavailable: AUTHENTICATION", failure.getMessage());
 		assertNull(failure.getCause());
 		clock.advance(Duration.ofDays(1));
 		assertEquals(Reason.AUTHENTICATION, assertThrows(WeatherReadFailure.class, this::read).getReason());
+		assertEquals(1, calls.get());
+	}
+
+	@Test
+	void testHttpStatusIsRetainedWithoutResponseBodyOrRequestDetails() {
+		status = 406;
+		body = "private-provider-response".getBytes(StandardCharsets.UTF_8);
+		var failure = assertThrows(WeatherReadFailure.class, this::read);
+		assertEquals(Reason.REMOTE, failure.getReason());
+		assertEquals(406, failure.getHttpStatus());
+		assertEquals("Weather read unavailable: REMOTE", failure.getMessage());
+		assertNull(failure.getCause());
 		assertEquals(1, calls.get());
 	}
 
