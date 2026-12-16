@@ -277,3 +277,7 @@ de laatste geteste JAR en is de JAR-hash met de draaiende container vergeleken:
 identiek. Daarom geen nieuwe build of ongewijzigde testrun. Ook 177 lokale
 Markdown-bestandsverwijzingen zonder ontbrekende doelen en `git diff --check`
 geslaagd; geen anker-/externe-linkclaim.
+
+De [ketenverificatie uit #86](weather-verification.md) verbindt aanvullend
+de echte loopback-EDR-client met import, MariaDB en gerenderde HTML en toetst
+gelijktijdige sensoropslag/dashboardreads zonder nieuwe live API-proeven.
