@@ -74,7 +74,7 @@ jobs:
     - name: Install pinned Playwright Chromium and system dependencies
       run: mvn -B exec:java -Dexec.args="install --with-deps --only-shell chromium"
     - name: Build with Maven
-      run: mvn -B verify --file pom.xml
+      run: mvn -B verify --file pom.xml -Dverification.commit=${{ github.sha }}
     - name: Summarize coverage
       run: python3 .github/scripts/coverage-summary.py
     - name: Upload numeric dashboard verification evidence
@@ -85,6 +85,7 @@ jobs:
         path: |
           target/dashboard-query-evidence.json
           target/dashboard-response-evidence.json
+          target/weather-pipeline-evidence.json
         if-no-files-found: warn
         retention-days: 7
     - name: Upload coverage report
