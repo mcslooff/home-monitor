@@ -4,7 +4,7 @@ Home Monitor is een Java-project voor het verzamelen, bewaren en bekijken van me
 
 ## Projectstatus
 
-Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. Een publieke historie-API, nieuwe bronintegraties en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) voor de actuele bewijs- en uitrolgrenzen.
+Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. KNMI-waarnemingen van Rotterdam Airport worden afzonderlijk opgeslagen en getoond; import is na aparte toestemming op dev geactiveerd. Een publieke historie-API, Remeha, slimme meter en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) en [KNMI-overdracht](docs/weather-handoff.md) voor bewijs- en uitrolgrenzen.
 
 ## Gegevensbronnen
 
@@ -12,7 +12,7 @@ Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie g
 | --- | --- | --- |
 | [ESP8266/BME680-sensornodes](https://github.com/mcslooff/esp8266_bme680_display) | MQTT (operationeel) | Temperatuur, relatieve luchtvochtigheid, luchtdruk en gasweerstand |
 | Remeha-cv-installatie | Uitleesinterface nog te bepalen | Bedrijfsstatus en aanvoer- en retourtemperatuur, afhankelijk van model en interface |
-| Weer | Gratis weer-API, aanbieder nog te kiezen | Buitentemperatuur, neerslag en wind |
+| Weer | KNMI EDR, Rotterdam Airport (gerealiseerd; afzonderlijk geactiveerd op dev) | 16 waarnemingsvelden, waaronder temperatuur, neerslag en wind; geen verwachtingen |
 | Slimme meter | Uitleesinterface nog te bepalen | Actueel elektriciteitsvermogen, meterstanden, teruglevering en gasverbruik waar beschikbaar |
 
 ## Van meting naar inzicht
@@ -21,7 +21,8 @@ De Java-backend brengt metingen uit de verschillende bronnen samen en slaat ze o
 
 - **Meetdashboard:** nieuwste opgeslagen meting per bron, meet-/ontvangsttijd en ouderdom; geen online-/brokerstatus.
 - **Historische meetgegevens en periodeoverzicht:** grafiek van één meetwaarde of aantallen/minimum/maximum/gemiddelde per gekozen periode voor de vijf ruwe meetwaarden; geen energieverbruik of luchtkwaliteitsscore.
-- **Later, roadmap 5/6:** nieuwe bronnen aansluiten en meetreeksen naast elkaar leggen om verbanden te onderzoeken; nog geen gerealiseerde correlatiefunctie.
+- **KNMI:** afzonderlijk weerblok, actuele waarneming en historie uit eigen opslag. Begin bij het [KNMI-runbook](docs/weather-handoff.md).
+- **Later, roadmap 5/6:** Remeha en slimme meter aansluiten en meetreeksen naast elkaar leggen om verbanden te onderzoeken; nog geen gerealiseerde correlatiefunctie.
 
 ## Fase 2 — duurzame meetgegevensopslag
 
@@ -504,7 +505,7 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    opgeslagen luchtwaarden toe. De [#67-overdracht](docs/dashboard-handoff.md)
    is voorbereid voor review; dit sluit #59 niet automatisch en verleent geen
    nieuwe uitroltoestemming. Eerdere devuitrollen staan apart in het register.
-5. **Meer bronnen aansluiten — gepland.** Voeg de Remeha-installatie, een gratis weer-API en de slimme meter toe.
+5. **Meer bronnen aansluiten — KNMI gerealiseerd; overige bronnen gepland.** Remeha en slimme meter blijven toekomstig werk.
    [Feature #79](https://github.com/mcslooff/home-monitor/issues/79) begint met
    KNMI-waarnemingen van Rotterdam Airport. Het gegevenscontract is goedgekeurd;
    de [EDR-client uit #82](docs/knmi-edr-client.md) is standaard uitgeschakeld
@@ -526,5 +527,9 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    Zie het live uitvoeringsregister bij de KNMI-weergave.
    De [ketenverificatie uit #86](docs/weather-verification.md) hergebruikt de
    groene project-CI en vult die aan met disposable EDR→opslag→HTML- en
-   gelijktijdigheidstests; geen nieuwe live belasting of deployment.
+    gelijktijdigheidstests; geen nieuwe live belasting of deployment.
+    #80–#86 zijn gemerged. Het [runbook en de overdracht uit #87](docs/weather-handoff.md)
+    bundelen station-/veldsemantiek, keybeheer, quota, diagnose en een afzonderlijk
+    te autoriseren uitrol-/rooktestplan. De overdracht is voorbereid voor review;
+    geen automatische sluiting van #79 of nieuwe uitvoeringsmachtiging.
 6. **Bronnen vergelijken — gepland.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.
