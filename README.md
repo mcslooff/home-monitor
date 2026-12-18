@@ -524,4 +524,7 @@ Na een brokerherstart verbindt Camel Paho automatisch opnieuw en herstelt het zi
    probleem is gericht gecorrigeerd en uitgerold; de eerste echte waarneming
    is op 2026-12-15 19:53 UTC via de normale planning opgeslagen.
    Zie het live uitvoeringsregister bij de KNMI-weergave.
+   De [ketenverificatie uit #86](docs/weather-verification.md) hergebruikt de
+   groene project-CI en vult die aan met disposable EDR→opslag→HTML- en
+   gelijktijdigheidstests; geen nieuwe live belasting of deployment.
 6. **Bronnen vergelijken — gepland.** Toon meerdere meetreeksen op één tijdlijn en voeg functies toe om correlaties te onderzoeken.
