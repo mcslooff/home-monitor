@@ -277,3 +277,27 @@ de laatste geteste JAR en is de JAR-hash met de draaiende container vergeleken:
 identiek. Daarom geen nieuwe build of ongewijzigde testrun. Ook 177 lokale
 Markdown-bestandsverwijzingen zonder ontbrekende doelen en `git diff --check`
 geslaagd; geen anker-/externe-linkclaim.
+
+## Disclaimerteksten verwijderd — devuitrol 2026-12-16
+
+Op verzoek van de eigenaar zijn algemene disclaimerteksten uit het KNMI-blok,
+de KNMI-pagina's en het metingenperiodeoverzicht verwijderd. Bron, station,
+licentie, eenheden, meetintervallen en echte fout-/ouderdomsmeldingen blijven
+behouden. Import-, opslag- en toegangsbeleid zijn niet gewijzigd.
+
+- **13 gerichte tests groen**: acht unittests, twee HTTP-cases en drie
+  browsercases, inclusief weergave met en zonder JavaScript.
+- Dezelfde geteste JAR zonder herbouw uitgerold naar `home-monitor-dev`;
+  afgerond op **2026-12-16 21:07:42 UTC**.
+- Image: `localhost/home-monitor:ui-disclaimers-24e0b26dbb7a`.
+  JAR SHA-256:
+  `24e0b26dbb7aefb21500b4fbc99859c14c1278a103d65fbdbe4b359ae803838d`.
+- Bestaande configuratie, readonly keymount en KNMI-voortgang behouden; beide
+  importvlaggen blijven aan. Vier nieuwe normale living-room-rijen bevestigd.
+- Read-only live rooktest geslaagd voor de bestaande ADMIN-only operator:
+  dashboardtoegang blijft 403, gedeelde login/logout en Basic-grens behouden.
+  USER-rendering is in disposable browsertests gecontroleerd, niet met een
+  live USER-account. Geen rollen toegevoegd.
+
+Het private uitvoeringsregister blijft buiten Git:
+`/home/pixy/.local/state/home-monitor/backups/deployment-ui-disclaimers-20261216T210648Z.json`.

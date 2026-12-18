@@ -168,6 +168,8 @@ class AdminBrowserIT {
 						button(page, "Aanmelden").click();
 						heading(page, "Meetdashboard").waitFor();
 						assertEquals(1, page.locator("[aria-label='Afzonderlijke KNMI-bron']").count());
+						assertFalse(page.content().contains("Geen lokale sensormeting of gebiedsgemiddelde"));
+						assertFalse(page.content().contains("verbindingsstatus of kwaliteitskeurmerk"));
 						link(page, "KNMI-weer").click();
 						heading(page, "KNMI-waarnemingen").waitFor();
 						assertEquals(16, page.locator("[data-weather-field]").count());
@@ -175,11 +177,19 @@ class AdminBrowserIT {
 						assertTrue(page.content().contains("Verouderde waarneming"));
 						assertTrue(page.content().contains("21.12 °C"));
 						assertTrue(page.content().contains("Richting 0°"));
+						assertFalse(page.content().contains("Bron en beperkingen"));
+						assertFalse(page.content().contains("niet handmatig gevalideerd"));
+						assertFalse(page.content().contains("KNMI-endorsement"));
+						assertFalse(page.content().contains("Overlappende waarden niet optellen"));
+						assertTrue(page.content().contains("CC BY 4.0"));
 						link(page, "Historische KNMI-waarnemingen").click();
 						heading(page, "Historische KNMI-waarnemingen").waitFor();
 						assertEquals(2, page.locator("svg circle").count());
 						assertEquals(0, page.locator("svg polyline").count());
 						assertTrue(page.content().contains("Meetgat"));
+						assertFalse(page.content().contains("geen lokale sensormeting"));
+						assertFalse(page.content().contains("Geen neerslagsommen"));
+						assertFalse(page.content().contains("geen aanvragen bij KNMI door deze pagina"));
 						page.locator("#weather-range").selectOption("4d");
 						button(page, "Toepassen").click();
 						assertEquals("4d", page.locator("#weather-range").inputValue());

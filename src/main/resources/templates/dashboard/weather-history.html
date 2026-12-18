@@ -5,8 +5,7 @@
 <header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
 <main id="content" tabindex="-1">
   <h1>Historische KNMI-waarnemingen</h1>
-  <p>Rotterdam Airport, circa 24 km van Zuid-Beijerland; geen lokale sensormeting.
-    Tijden: Europe/Amsterdam met UTC-offset. Alleen eigen opslag, geen aanvragen bij KNMI door deze pagina.</p>
+  <p>Rotterdam Airport, circa 24 km van Zuid-Beijerland. Tijden: Europe/Amsterdam met UTC-offset.</p>
   <a th:href="@{/dashboard/weather}">Actuele KNMI-waarneming</a>
   <section class="panel">
     <h2>Filters</h2>
@@ -25,8 +24,7 @@
       <input type="hidden" name="metric" th:value="${history.field.key}">
       <label for="weather-from">Van, inclusief (ISO-8601 met offset)</label><input id="weather-from" name="from" required maxlength="64" th:value="${history.from}">
       <label for="weather-to">Tot, exclusief (ISO-8601 met offset)</label><input id="weather-to" name="to" required maxlength="64" th:value="${history.to}">
-      <p>Hele seconden, maximaal vier verstreken dagen en 600 bronpunten. Te veel punten? Kies een korter venster;
-        er wordt niet afgekapt of gemiddeld.</p>
+      <p>Hele seconden, maximaal vier verstreken dagen en 600 bronpunten.</p>
       <button type="submit">Tijdgrenzen toepassen</button>
     </form>
   </section>
@@ -35,10 +33,8 @@
     <p th:text="${history.field.meaning}"></p>
     <p>Venster: <span th:text="${history.fromLabel}"></span>
       tot <span th:text="${history.toLabel}"></span> (exclusief).</p>
-    <p>Losse bronpunten met gaten, geen interpolatie of verbindingslijnen. Geen neerslagsommen, hoekgemiddelden of periodeaggregaties.
-      Niet-numerieke of grafisch onbruikbare bronwaarden blijven in de tabel herkenbaar.</p>
-    <p th:if="${history.rows.isEmpty()}">Geen opgeslagen waarnemingen in dit venster; ontbrekend is niet nul.</p>
-    <p th:if="${history.categorical}">Categorietijdlijn: code en label per broninterval, geen numerieke code-as.</p>
+    <p th:if="${history.rows.isEmpty()}">Geen opgeslagen waarnemingen in dit venster.</p>
+    <p th:if="${history.categorical}">Neerslagtype per broninterval.</p>
     <div th:if="${!history.categorical and !history.points.isEmpty()}" class="chart-scroll" tabindex="0" role="region" aria-label="KNMI-meetpunten, horizontaal schuifbaar">
       <svg class="history-chart" viewBox="0 0 900 325" role="img" aria-label="Losse KNMI-meetpunten; volledige waarden en tijden in de tabel"
            xmlns="http://www.w3.org/2000/svg">
