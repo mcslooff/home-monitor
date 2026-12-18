@@ -1212,7 +1212,7 @@ class HttpUserSecurityIT {
 			assertTrue(periods.contains("+02:00"));
 			assertTrue(periods.contains("+01:00"));
 			assertTrue(periods.contains("Gasweerstand"));
-			assertTrue(periods.contains("Geen metingen; ontbrekende waarden zijn niet nul."));
+			assertTrue(periods.contains("Geen metingen in deze periode."));
 		}
 		mvc.perform(get(path + "/history").session(session).param("metric", "humidity"))
 				.andExpect(status().isOk()).andExpect(content().string(containsString("Relatieve vochtigheid (%)")));

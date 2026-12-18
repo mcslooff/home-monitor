@@ -107,8 +107,8 @@
       <p><span th:text="${period.from}"></span> tot <span th:text="${period.to}"></span> (exclusief).</p>
       <p th:if="${period.partial}" class="badge">Gedeeltelijke periode</p>
       <p>Aantal metingen: <strong th:text="${period.count}"></strong>.</p>
-      <p th:if="${period.count == 0}">Geen metingen; ontbrekende waarden zijn niet nul.</p>
-      <p th:if="${period.gap}">Meetgat in of vóór deze periode; geen continue meetdekking.</p>
+      <p th:if="${period.count == 0}">Geen metingen in deze periode.</p>
+      <p th:if="${period.gap}">Meetgat in of vóór deze periode.</p>
       <div class="table-wrap"><table>
         <caption>Meetwaarden per periode</caption>
         <thead><tr><th scope="col">Meetwaarde</th><th scope="col">Minimum</th><th scope="col">Maximum</th><th scope="col">Gemiddelde</th></tr></thead>

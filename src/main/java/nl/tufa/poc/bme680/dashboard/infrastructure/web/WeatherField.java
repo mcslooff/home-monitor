@@ -29,20 +29,20 @@ public record WeatherField(String key, String label, String unit, String meaning
 			case pwc -> "Neerslagtype";
 		};
 		String meaning = switch (parameter) {
-			case dd -> "Richting waaruit wind komt; maximaal voorgaande 10 min, met MD. Bijzondere windcodes onbevestigd.";
+			case dd -> "Richting waaruit wind komt; maximaal voorgaande 10 min, met MD.";
 			case ff -> "Gemiddelde op referentiehoogte 10 m; maximaal voorgaande 10 min, met MD.";
 			case gff -> "Maximum op referentiehoogte 10 m; maximaal voorgaande 10 min, met MD.";
 			case ta, rh, td -> "Gemiddelde afgelopen minuut, op 1,50 m.";
 			case p0 -> "Gemiddelde afgelopen minuut op stationsniveau.";
-			case pp -> "Gemiddelde afgelopen minuut herleid naar gemiddeld zeeniveau; niet QNH.";
-			case R1H -> "Voortschrijdende uurhoeveelheid; geen kalenderuurtotaal. Overlappende waarden niet optellen.";
-			case rg -> "Gemiddelde afgelopen 10 min uit regenmeter; geen ogenblikkelijke intensiteit.";
+			case pp -> "Gemiddelde afgelopen minuut herleid naar gemiddeld zeeniveau.";
+			case R1H -> "Voortschrijdende uurhoeveelheid.";
+			case rg -> "Gemiddelde afgelopen 10 min uit regenmeter.";
 			case dr -> "Duur binnen afgelopen 10 min uit regenmeter; detectiedrempel volgens KNMI >0,05 mm.";
 			case ss -> "Duur binnen afgelopen 10 min.";
-			case qg -> "Gemiddelde afgelopen 10 min; geen energiehoeveelheid.";
-			case tg -> "Gemiddelde afgelopen minuut op 10 cm boven de grond; geen bodemtemperatuur.";
+			case qg -> "Gemiddelde afgelopen 10 min.";
+			case tg -> "Gemiddelde afgelopen minuut op 10 cm boven de grond.";
 			case vv -> "Gemiddelde afgelopen 10 min.";
-			case pwc -> "Gecorrigeerde maximumcode afgelopen 10 min; geen numerieke meetas.";
+			case pwc -> "Gecorrigeerde maximumcode afgelopen 10 min.";
 		};
 		return new WeatherField(parameter.name(), label,
 				parameter == WeatherParameter.pwc ? "code" : parameter == WeatherParameter.rg ? "mm/uur" : parameter.getUnit(), meaning);
