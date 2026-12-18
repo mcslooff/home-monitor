@@ -184,6 +184,8 @@ Na een native opslagrechtenfout is de insertquery gericht gecorrigeerd;
 de eerste normale live-import is op 2026-12-15 19:53 UTC succesvol opgeslagen.
 Respecteer een eventuele opgeslagen backoff; een draaiende importer is op
 zichzelf geen geslaagde dataverzameling.
+Begin voor KNMI-bediening, sleutelrotatie, authstop, quota en het afzonderlijk
+te autoriseren uitrolplan bij het [KNMI-runbook en de overdracht](weather-handoff.md).
 De latere [berekende luchtwaarden](calculated-air-values.md) zijn op
 13 december 2026 afzonderlijk goedgekeurd lokaal uitgerold. Ze gebruiken
 uitsluitend de opgeslagen berekeningen uit de actuele bronrij en hebben hetzelfde

@@ -134,6 +134,18 @@ De gewijzigde workflow is met `actionlint 1.7.12` gevalideerd; ook
 De nieuwe ketencases zijn nog niet in hosted CI
 gedraaid; de groene #91-run en de nieuwe lokale run blijven expliciet apart.
 
+### Overdrachtsupdate — 2026-12-18
+
+De bovenstaande provenance beschrijft het moment van lokale #86-publicatie.
+Inmiddels zijn #92 en #93 gemerged. De eerste
+[#92-build](https://github.com/mcslooff/home-monitor/actions/runs/49903354372/job/153796456675)
+faalde; dit is geen groen ketenbewijs.
+De opvolgende geïntegreerde [#93-build](https://github.com/mcslooff/home-monitor/actions/runs/50369102039/job/155391100775)
+is op 2026-12-18 geslaagd, met de volledige Maven-workflow inclusief de
+ketencases. Dat bewijs wordt voor de documentatieoverdracht hergebruikt;
+geen nieuwe Maven-run of devherstart. De [#87-overdracht](weather-handoff.md)
+scheidt dit CI-bewijs van de eerdere live uitrollen en resterende hiaten.
+
 ## Grenzen en expliciete hiaten
 
 - Geen nieuwe live KNMI-aanvragen, real-key-test, loadtest, migration/deployment,
@@ -147,4 +159,5 @@ gedraaid; de groene #91-run en de nieuwe lokale run blijven expliciet apart.
   onbevoegde retained writes of brokerbypass. Moquette blijft ongewijzigd;
   geen claim over volledige topicisolatie of publieke inzetbaarheid.
 - Geen automatische retentie, interpolatie, correlatie of meteorologische
-  periodeaggregaties. De overgedragen operationele runbooktaak #87 blijft apart.
+   periodeaggregaties. De operationele [runbooktaak #87](weather-handoff.md)
+   blijft een afzonderlijke documentatieoverdracht, geen uitvoeringsopdracht.
