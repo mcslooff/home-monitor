@@ -17,18 +17,19 @@
         th:text="${role.name() == 'ADMIN' ? 'Beheerder (ADMIN)' : (role.name() == 'SENSOR' ? 'Metingen aanleveren (SENSOR)' : 'Gebruiker (USER)')}"></li>
     </ul></dd>
   </dl>
+  <p class="help">USER geeft toegang tot actuele en historische metingen op het meetdashboard. ADMIN geeft niet automatisch USER- of SENSOR-toegang.</p>
   <p class="help">Dit is één HTTP-account met combineerbare rollen. Gebruikersnaam is niet wijzigbaar. MQTT-accounts worden afzonderlijk beheerd.</p>
 </section>
 <fieldset th:fragment="roles" aria-describedby="roles-help roles-error">
   <legend>Rollen en rechten</legend>
-  <p class="help" id="roles-help">Kies alle benodigde rollen. Beheerder geeft niet automatisch het recht om metingen aan te leveren.</p>
+  <p class="help" id="roles-help">Kies alle benodigde rollen; deze zijn combineerbaar. ADMIN geeft niet automatisch USER- of SENSOR-toegang.</p>
   <label class="check" th:each="role : ${availableRoles}" th:for="${'role-' + role.name()}">
     <input type="checkbox" name="roles" th:id="${'role-' + role.name()}" th:value="${role.name()}"
       th:checked="${selectedRoles.contains(role)}">
     <span>
       <strong th:text="${role.name() == 'ADMIN' ? 'Beheerder (ADMIN)' : (role.name() == 'SENSOR' ? 'Metingen aanleveren (SENSOR)' : 'Gebruiker (USER)')}"></strong>
-      <span class="help role-description" th:text="${role.name() == 'ADMIN' ? 'Accounts en rechten beheren.' :
-        (role.name() == 'SENSOR' ? 'Meetgegevens versturen via de HTTP-API. Geen MQTT-toegang.' : 'Gebruikersrol zonder beheer- of ingestierrechten. Het meetdashboard is nog niet beschikbaar.')}"></span>
+      <span class="help role-description" th:text="${role.name() == 'ADMIN' ? 'Accounts en toegangsrechten beheren.' :
+        (role.name() == 'SENSOR' ? 'Meetgegevens versturen via de HTTP-API. Geen MQTT-toegang.' : 'Actuele en historische metingen bekijken via het meetdashboard.')}"></span>
     </span>
   </label>
   <p id="roles-error" class="field-error" th:text="${errors.get('roles')}"></p>

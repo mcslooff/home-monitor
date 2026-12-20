@@ -132,6 +132,29 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testBrowserRoleDescriptionsMatchDashboardAndIngestionAccess() throws Exception {
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		String root = "/admin/ui/users";
+		long id = administratorId();
+		for (String path : List.of("/admin/ui", root + "/new", root + "/" + id, root + "/" + id + "/roles")) {
+			mvc.perform(get(path).session(session)).andExpect(status().isOk())
+					.andExpect(content().string(containsString("historische metingen")))
+					.andExpect(content().string(containsString("ADMIN geeft niet automatisch USER- of SENSOR-toegang.")))
+					.andExpect(content().string(not(containsString("Het meetdashboard is nog niet beschikbaar"))))
+					.andExpect(content().string(not(containsString("worden afzonderlijk ontwikkeld"))));
+		}
+		for (String path : List.of(root + "/new", root + "/" + id + "/roles")) {
+			var result = mvc.perform(get(path).session(session)).andExpect(status().isOk())
+					.andExpect(content().string(containsString("Actuele en historische metingen bekijken via het meetdashboard.")))
+					.andExpect(content().string(containsString("Accounts en toegangsrechten beheren.")))
+					.andExpect(content().string(containsString("Meetgegevens versturen via de HTTP-API. Geen MQTT-toegang.")))
+					.andReturn();
+			assertEquals(path.endsWith("/new") ? Set.of(Role.USER) : context.getBean(UserAdministrationService.class).get(id).roles(),
+					result.getModelAndView().getModel().get("selectedRoles"));
+		}
+	}
+
+	@Test
 	void testHttpBrowserAccountLifecycleUsesSharedServicesAndNeverReturnsPasswords() throws Exception {
 		String root = "/admin/ui/users";
 		String name = prefix + "httpui";
