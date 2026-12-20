@@ -832,6 +832,13 @@ JSON-routes, foutuitkomsten en rollbackgrenzen.
   uitgevoerd zijn; een retry met die ID geeft dan `404` en herstart de listener
   niet. Inspecteer de lijst/DB-toestand en herstel de app expliciet volgens dit
   runbook. Geen blinde retries, directe grantreparatie of automatische restore.
+- Bij een verbindingsfout of timeout op MQTT-accountdetail verschijnt een
+  waarschuwing dat de uitkomst onzeker kan zijn. Gebruik **Actuele accountgegevens
+  bekijken** voor een gewone GET met actuele metadata en nieuwe formuliernonces,
+  of **Naar MQTT-accountoverzicht** als het account niet meer bestaat.
+  Deze links herhalen geen mutatie en geven geen nieuw geheim uit. Controleer
+  eerst de toestand en bevestig alleen daarna een eventuele bewuste nieuwe actie;
+  de waarschuwing bewijst geen mislukking, succes of rollback.
 - Oude runtimes negeren V7-reserveringen. Meng na deletes geen oude/nieuwe
   schrijvers en downgrade niet blind naar code die naam-/ID-hergebruik toelaat.
   Meetgeschiedenis blijft onafhankelijk en wordt niet gecascadeerd verwijderd.
