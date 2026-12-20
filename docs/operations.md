@@ -227,7 +227,7 @@ Humidex/WBGT niet als gekalibreerde hitteveiligheidsmeting; zie de modelgrenzen.
   Sessieverval geeft HTMX een expliciete loginredirect, geen ingesloten login.
   Wachtwoorden/hashes staan niet in viewmodellen, meldingen, URLs of logging;
   maak geen screenshots/traces/netwerkcaptures van echte loginformulieren.
-- HTMX 2.0.8 is een vastgezette WebJar, bereikbaar via de eigen app onder
+- HTMX 4.0.2 is een vastgezette WebJar, bereikbaar via de eigen app onder
   `/admin/ui/assets/` en `/dashboard/assets/`. CSP staat geen inline scripts/eval of externe CDN's toe.
   JavaScript mag uit: gewone login-, logout- en navigatieformulieren blijven werken.
 
@@ -486,12 +486,13 @@ metadata; ook dumps, hashes en containerinspecties zijn gevoelig. Bij vermoedeli
 lekkage: beperk artifacttoegang en laat credentials gecontroleerd vervangen,
 met aandacht voor sessie-intrekking en brokerbrede reconnect.
 
-Thymeleaf rendert de pagina's op de server. HTMX **2.0.8** (WebJar) en eigen
+Thymeleaf rendert de pagina's op de server. HTMX **4.0.2** (WebJar) en eigen
 CSS/JavaScript worden met de app geleverd via `/admin/ui/assets/`,
 zonder CDN of aparte Node-/SPA-runtime.
 CSP beperkt externe/inline scripts; omzeil die niet voor diagnose.
-Playwright **1.57.0** / Chromium revision **1200** is alleen een testafhankelijkheid,
+Playwright **1.66.0** met de bijbehorende Chromium is alleen een testafhankelijkheid,
 geen runtimebrowser. Versie-updates vragen de bestaande dependency-/CI-review.
+Zie de [HTMX 4-migratie](htmx4-migration.md) voor de gewijzigde request- en history-lifecycle.
 
 ### Kloksynchronisatie en meettijdstippen
 

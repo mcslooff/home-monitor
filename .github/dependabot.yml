@@ -9,9 +9,6 @@ updates:
       # Moquette 0.17 declares Bugsnag [3.0,4.0); keep its verified runtime.
       - dependency-name: com.bugsnag:bugsnag
         update-types: ["version-update:semver-major"]
-      # HTMX 4 needs a separate migration of asset paths and browser event APIs.
-      - dependency-name: org.webjars.npm:htmx.org
-        update-types: ["version-update:semver-major"]
     groups:
       maven-dependencies:
         patterns:

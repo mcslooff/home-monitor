@@ -428,7 +428,7 @@ class HttpUserSecurityIT {
 		var issuance = mvc.perform(post(root + "/devices").session(session).with(csrf())
 				.param("username", name).param("deviceId", name).param("nonce", nonce).param("confirmed", "true"))
 				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
-				.andExpect(content().string(containsString("hx-disable")))
+				.andExpect(content().string(containsString("hx-ignore")))
 				.andReturn();
 		var issued = (IssuedMqttCredential) issuance.getModelAndView().getModel().get("issued");
 		long id = issued.identity().id();
@@ -674,10 +674,10 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/admin/ui/login")).andExpect(status().isOk())
 				.andExpect(content().string(containsString("name=\"_csrf\"")))
 				.andExpect(content().string(containsString("type=\"hidden\"")))
-				.andExpect(content().string(containsString("hx-history=\"false\"")))
+				.andExpect(content().string(containsString("\"history\":\"reload\"")))
 				.andExpect(header().string("Cache-Control", containsString("no-store")));
 		mvc.perform(get("/admin/ui/assets/htmx.min.js")).andExpect(status().isOk())
-				.andExpect(content().string(containsString("2.0.8")));
+				.andExpect(content().string(containsString("4.0.2")));
 		mvc.perform(get("/admin/ui/assets/admin.js")).andExpect(status().isOk());
 		mvc.perform(get("/admin/ui/assets/admin.css")).andExpect(status().isOk());
 		mvc.perform(post("/admin/ui/login").param("username", admin).param("password", adminPassword))
@@ -831,7 +831,7 @@ class HttpUserSecurityIT {
 		}
 		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
 				.andExpect(content().string(containsString("name=\"_csrf\"")))
-				.andExpect(content().string(containsString("hx-history=\"false\"")));
+				.andExpect(content().string(containsString("\"history\":\"reload\"")));
 		for (String asset : java.util.List.of("admin.css", "admin.js", "htmx.min.js", "dashboard.js", "history.js")) {
 			mvc.perform(get("/dashboard/assets/" + asset)).andExpect(status().isOk());
 		}

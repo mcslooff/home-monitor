@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{dashboard/fragments/layout :: head('Meetdashboard')}"></head>
-<body hx-history="false">
+<body>
 <header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
 <main id="content" tabindex="-1">
   <div data-live-view hx-trigger="dashboard-refresh" hx-target="#live-values" hx-swap="innerHTML"
-       hx-sync="this:drop" hx-request='{"timeout":15000}'
+       hx-sync="this:drop" hx-config='{"timeout":15000}'
        th:attr="hx-get=${refreshPath}">
   <p data-live-status role="status" aria-live="polite">Automatisch verversen wordt voorbereid; zonder JavaScript gebruik je Vernieuwen.</p>
   <div id="live-values">

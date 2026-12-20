@@ -46,7 +46,7 @@ goedgekeurde lokale deployment staat onderaan.
 
 ## Polling en fouten
 
-Lokale HTMX 2.0.8 en `dashboard.js` verversen uitsluitend de zichtbare pagina
+Lokale HTMX 4.0.2 en `dashboard.js` verversen uitsluitend de zichtbare pagina
 of het gekozen brondetail; geen requests per kaart, browser-MQTT of externe assets.
 De persistent blijvende view heeft één timer en hoogstens één request in flight.
 

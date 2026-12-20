@@ -23,7 +23,7 @@ goedgekeurde lokale uitrol staat hieronder vermeld.
 | POST `/dashboard/login` | CSRF-beveiligd; succes altijd naar `/dashboard`, fout naar `/dashboard/login?error` |
 | GET `/dashboard` of `/dashboard/` | USER vereist; volledige startpagina of hetzelfde `content`-fragment bij HX |
 | POST `/dashboard/logout` | CSRF; gedeelde sessie ongeldig, naar dashboardlogin |
-| GET `/dashboard/assets/**` | Alleen bestaande lokale CSS/JS en vastgezette HTMX 2.0.8 |
+| GET `/dashboard/assets/**` | Alleen bestaande lokale CSS/JS en vastgezette HTMX 4.0.2 |
 
 `/admin/ui/login` en POST-login/-logout blijven bestaan met hun vaste
 beheerbestemming. Slechts de twee expliciete login-/logout-POST-paden worden
