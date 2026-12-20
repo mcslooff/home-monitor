@@ -11,9 +11,10 @@ de historische #47-test- en uitrolresultaten hieronder blijven afzonderlijk bewi
 
 ## Installeren en uitvoeren
 
-Playwright Java is test-only vastgezet op **1.57.0** in `pom.xml`. Die versie
-selecteert **Chromium Headless Shell 143.0.7499.4, revision 1200**. De tests
-gebruiken geen systeembrowser of executable-path-override.
+Playwright Java is test-only vastgezet op **1.66.0** in `pom.xml`. De CLI
+installeert de bij die versie behorende Chromium Headless Shell. De tests
+gebruiken geen systeembrowser of executable-path-override. Installeer na een
+Playwright-update ook de bijbehorende browser opnieuw.
 Installeer de bijbehorende browser expliciet vóór de eerste `verify`:
 
 ```sh
