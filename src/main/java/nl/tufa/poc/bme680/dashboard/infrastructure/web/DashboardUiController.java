@@ -49,9 +49,4 @@ public class DashboardUiController {
 	private String view(HttpServletRequest request) {
 		return BrowserResponses.isFragment(request) ? "dashboard/home :: content" : "dashboard/home";
 	}
-
-	@GetMapping("/login")
-	public String login() {
-		return "dashboard/login";
-	}
 }

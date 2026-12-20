@@ -145,7 +145,7 @@ Een bestaande gebruikerstabel wordt niet door nieuwe bootstrapcredentials gewijz
 
 ### Browserbeheer en sessies
 
-De basisinterface is `/admin/ui` (login `/admin/ui/login`); alleen bestaande,
+De basisinterface is `/admin/ui` (gedeelde login `/login`); alleen bestaande,
 actieve ADMIN-accounts krijgen toegang. De startpagina en afmelden zijn aanwezig,
 evenals [MQTT-beheer](mqtt-admin-ui.md) en
 [gebruikers-/HTTP-accountbeheer](http-user-admin-ui.md). De
@@ -257,7 +257,7 @@ Dit adres en een groene build zijn geen nieuwe uitrol- of inrichtingstoestemming
 
 | Taak | Bediening en betekenis |
 | --- | --- |
-| Aanmelden/afmelden | `/dashboard/login`, normale bestaande USER-login. Gebruik **Afmelden** (POST `/dashboard/logout`, CSRF); ook beheer wordt afgemeld |
+| Aanmelden/afmelden | `/login`, normale bestaande USER-login. Gebruik **Afmelden** (POST `/logout`, CSRF); ook beheer wordt afgemeld |
 | Bronnen bekijken | `/dashboard`: maximaal 100 bronnen. **Volgende bronnen** gebruikt `after`; begin opnieuw voor eerdere bronnen. Geen accountlijst of retentieverwijdering |
 | Actueel brondetail | `/dashboard/sources/{deviceId}`: nieuwste **meettijd**, niet nieuwste ontvangst/insert-ID. Bron-ID is hoofdlettergevoelig; naam is de opgeslagen naamsnapshot. Late backlog zet de kaart niet terug |
 | Historische meetgegevens | `/dashboard/sources/{deviceId}/history`: één meetwaarde in een grafiek, automatisch passend interval. Maximaal 600 losse punten of buckets; geen meetrijtabel/paginering |
@@ -339,7 +339,7 @@ netwerk vertrouwd is. HTTP versleutelt login en sessie niet.
 
 | Taak | Bediening en controle |
 | --- | --- |
-| Aan-/afmelden | Open `/admin/ui/login`, meld aan met een actieve ADMIN. Start/navigatie onder `/admin/ui`; gebruik de knop **Afmelden** (POST `/admin/ui/logout`), niet alleen het sluiten van een tabblad |
+| Aan-/afmelden | Open `/login`, meld aan met een actieve ADMIN. Zonder USER start je onder `/admin/ui`; met beide rollen standaard op het dashboard, met Beheer in het menu. Gebruik **Afmelden** (POST `/logout`), niet alleen het sluiten van een tabblad |
 | HTTP-account zoeken | `/admin/ui/users`: zoek naam en filter rol/status; open detail voor de actuele rollen en status |
 | HTTP-account aanmaken | **HTTP-account toevoegen** (`/admin/ui/users/new`), kies naam, wachtwoord + herhaling, status en alle gewenste rollen; controleer en bevestig; controleer het detail na succes |
 | Rollen/status aanpassen | Open detail → rollen of vergrendelen/inschakelen, controleer doel/gevolgen en bevestig. Het rollenformulier vervangt de volledige rollenset |

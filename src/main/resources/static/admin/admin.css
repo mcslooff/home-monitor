@@ -30,7 +30,8 @@ small, .muted, .help { color: var(--muted); }
 .account form { margin: 0; }
 .main-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1.25rem; }
 .main-nav a { padding: .6rem 1rem; border-radius: .4rem; text-decoration: none; font-weight: 600; }
-.main-nav a[aria-current="page"] { color: #104795; background: #e9f1ff; }
+.main-nav a[aria-current="page"], .main-nav a[aria-current="location"] { color: #104795; background: #e9f1ff; }
+.admin-nav { border-top: 1px solid var(--border); padding-top: .75rem; margin-top: .75rem; }
 main { padding-top: 2rem; padding-bottom: 4rem; }
 .page-heading { justify-content: space-between; margin-bottom: 1.5rem; }
 .page-heading > div { min-width: 0; overflow-wrap: anywhere; }

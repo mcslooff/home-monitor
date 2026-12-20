@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{browser/fragments/head :: metadata('Aanmelden', '/admin/ui')}"></th:block></head>
+<body>
+<main class="login-shell" id="content" tabindex="-1">
+  <span class="brand">Home Monitor</span>
+  <section class="panel" th:unless="${noWebAccess}">
+    <h1>Aanmelden bij Home Monitor</h1>
+    <p th:if="${param.error}" role="alert">Aanmelden mislukt. Controleer je inloggegevens.</p>
+    <p class="notice success" th:if="${param.accountChanged}" role="status">De wijziging aan je eigen account is verwerkt. Meld opnieuw aan met je actuele inloggegevens.</p>
+    <form class="form-stack" method="post" th:action="@{/login}">
+      <input th:if="${!#strings.isEmpty(next)}" type="hidden" name="next" th:value="${next}">
+      <div><label for="username">Gebruikersnaam</label>
+        <input id="username" name="username" autocomplete="username" required autofocus maxlength="64"></div>
+      <div><label for="password">Wachtwoord</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required></div>
+      <button class="primary" type="submit">Aanmelden</button>
+    </form>
+  </section>
+  <section class="panel" th:if="${noWebAccess}">
+    <h1>Geen webtoegang</h1>
+    <p>Je bent aangemeld, maar dit account heeft geen toegang tot het meetdashboard of beheer.
+      Daarvoor is de rol USER of ADMIN nodig. Vraag een beheerder om de juiste toegang.</p>
+    <form method="post" th:action="@{/logout}">
+      <button type="submit">Afmelden en ander account gebruiken</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>

@@ -111,7 +111,9 @@ gasweerstand](docs/stored-air-values.md) toe; het dashboard leest uitsluitend de
 negen opgeslagen resultaten. Deze opslaguitbreiding is afzonderlijk goedgekeurd
 lokaal uitgerold; zie het gekoppelde migratie-/deploymentbewijs.
 
-Browserlogin gebruikt één gedeelde in-memory sessie (30 minuten zonder
+Browserlogin verloopt via één [aanmeldpagina `/login`](docs/shared-login.md),
+met rolafhankelijke startpagina en hoofdnavigatie. De oude loginadressen blijven
+compatibele ingangen. Login gebruikt één gedeelde in-memory sessie (30 minuten zonder
 sessieverzoeken) met CSRF, sessiefixatiebescherming en een HttpOnly/SameSite=Lax-
 cookie op `/`. Login en logout gelden voor dashboard én beheer. Een UI-filter
 verwijdert de oude `/admin/ui`-cookie; herstart vereist opnieuw aanmelden.

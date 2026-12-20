@@ -17,6 +17,12 @@ goedgekeurde lokale uitrol staat hieronder vermeld.
 
 ## Routes en bediening
 
+**Actuele ingang:** #107 voegt [één login `/login` en een consistente
+rolafhankelijke navigatie](shared-login.md) toe. De onderstaande tabel beschrijft
+de oorspronkelijke #63-routes; de oude loginadressen zijn nu redirects naar de
+gedeelde pagina en oude login-/logout-POSTs blijven compatibel. De afzonderlijke
+USER-/ADMIN-rechten en gedeelde sessie blijven gelijk.
+
 | Route | Gedrag |
 | --- | --- |
 | GET `/dashboard/login` | Openbaar formulier met CSRF; bestaande HTTP-credentials, geen zelfregistratie |

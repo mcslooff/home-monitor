@@ -31,7 +31,7 @@ public class BrowserResponses {
 	}
 
 	public void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
-		String login = request.getContextPath() + uiRoot(request) + "/login";
+		String login = BrowserNavigation.loginUrl(request, BrowserNavigation.requestTarget(request));
 		if (isFragment(request)) {
 			response.setHeader("HX-Redirect", login);
 			error(request, response, 401, "Je sessie is verlopen. Meld je opnieuw aan.");

@@ -14,9 +14,4 @@ public class AdminUiController {
 	public String home(HttpServletRequest request) {
 		return BrowserResponses.isFragment(request) ? "admin/home :: content" : "admin/home";
 	}
-
-	@GetMapping("/login")
-	public String login() {
-		return "admin/login";
-	}
 }
