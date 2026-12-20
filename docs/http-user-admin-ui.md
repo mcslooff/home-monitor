@@ -22,7 +22,9 @@ MQTT-accountmutaties of Moquette-wijzigingen.
 - Menselijke gebruikers en HTTP-meetclients zijn dezelfde bestaande
   HTTP-accounts. USER, ADMIN en SENSOR zijn combineerbare, niet-hiërarchische
   rollen. “Met rol SENSOR” is een filter, geen exclusief clienttype.
-  ADMIN geeft niet automatisch ingestietoegang; USER introduceert geen dashboard.
+  USER geeft toegang tot actuele en historische metingen op het meetdashboard.
+  ADMIN geeft niet automatisch USER- of SENSOR-toegang; SENSOR geeft
+  HTTP-ingestietoegang, geen MQTT-toegang.
 - Het overzicht, accountdetail en de formulieren gebruiken de gedeelde
   navigatie, responsieve vormgeving, labels en toetsenbordfocus. Mutatieformulieren
   ondersteunen HTMX-fragmenten én gewone volledige pagina's zonder JavaScript.
