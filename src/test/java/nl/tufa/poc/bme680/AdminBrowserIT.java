@@ -877,6 +877,113 @@ class AdminBrowserIT {
 		});
 	}
 
+	@Test
+	@Timeout(120)
+	void testMqttTransportFailureAndTimeoutOfferReadOnlyRecoveryWithoutRetrying() {
+		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
+			try (var context = browser.newContext()) {
+				var page = context.newPage();
+				login(page);
+				createDevice(page, prefix + "uncertain");
+				String secret = issuedSecret(page);
+				link(page, "Geheimweergave verlaten en account bekijken").click();
+				String detail = page.url();
+				var mutations = countPosts(page, "/enabled");
+				var rotations = countPosts(page, "/credentials");
+				var creates = countPosts(page, "/devices");
+				for (boolean timeout : new boolean[]{false, true}) {
+					var form = page.locator("form[action$='/enabled']");
+					String nonce = form.locator("input[name=nonce]").inputValue();
+					assertTrue(page.locator("#request-feedback").isHidden());
+					form.locator("..").locator("summary").click();
+					assertTrue(form.locator("..").textContent().contains("Alle MQTT-verbindingen worden tijdelijk onderbroken"));
+					form.locator("input[name=confirmed]").check();
+					var held = new AtomicReference<Route>();
+					page.route(detail + "/enabled", route -> {
+						if (timeout) {
+							held.set(route);
+						} else {
+							route.abort();
+						}
+					});
+					if (timeout) {
+						// Exercise HTMX's real timeout lifecycle without a slow test or server mutation.
+						form.evaluate("form => form.setAttribute('hx-config', '{\"timeout\":1000}')");
+						page.clock().pauseAt((String) page.evaluate("new Date(Date.now() + 1000).toISOString()"));
+					}
+					int before = mutations.get();
+					button(page, "Account uitschakelen").click();
+					if (timeout) {
+						page.waitForCondition(() -> held.get() != null);
+						page.clock().runFor(1000);
+					}
+					page.waitForCondition(() -> page.locator("#request-feedback").isVisible());
+					assertEquals("alert", page.locator("#request-feedback").getAttribute("role"));
+					assertEquals("request-feedback", page.evaluate("document.activeElement.id"));
+					assertTrue(page.locator("#request-feedback").textContent().contains("de uitkomst kan onzeker zijn"));
+					assertEquals(detail, page.url());
+					assertEquals(nonce, form.locator("input[name=nonce]").inputValue());
+					assertEquals(1, heading(page, "Toegangsrechten").count());
+					assertSecretAbsent(page, secret);
+					if (timeout) {
+						page.clock().runFor(30000);
+						try {
+							held.get().abort();
+						} catch (PlaywrightException cancelled) {
+							// Chromium may already have discarded the timed-out request.
+						}
+						page.clock().resume();
+					}
+					assertEquals(before + 1, mutations.get(), "No automatic mutation retry");
+					page.unroute(detail + "/enabled");
+					var recovered = page.waitForResponse(response -> response.url().equals(detail),
+							() -> link(page, "Actuele accountgegevens bekijken").click());
+					assertEquals("GET", recovered.request().method());
+					assertTrue(page.locator("#request-feedback").isHidden());
+					assertFalse(nonce.equals(form.locator("input[name=nonce]").inputValue()));
+					assertFalse(form.locator("input[name=confirmed]").isChecked());
+					assertEquals(1, page.locator("details:not([open]) form[action$='/enabled']").count());
+					assertEquals(before + 1, mutations.get());
+					assertEquals(0, rotations.get(), "Recovery must not issue a secret");
+					assertEquals(0, creates.get());
+					assertNoCredentials(page.content());
+				}
+				logout(page);
+			}
+		});
+	}
+
+	@Test
+	@Timeout(120)
+	void testMqttExpectedServerErrorsKeepTheirFeedbackInsteadOfTransportWarning() {
+		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
+			try (var context = browser.newContext()) {
+				var page = context.newPage();
+				login(page);
+				createDevice(page, prefix + "serverfeedback");
+				String secret = issuedSecret(page);
+				link(page, "Geheimweergave verlaten en account bekijken").click();
+				String detail = page.url();
+				for (int status : new int[]{400, 409, 503}) {
+					page.navigate(detail);
+					var form = page.locator("form[action$='/enabled']");
+					form.locator("..").locator("summary").click();
+					form.locator("input[name=confirmed]").check();
+					// Only the HTTP response is replaced; no broker-affecting mutation reaches the server.
+					page.route(detail + "/enabled", route -> route.fulfill(new Route.FulfillOptions()
+							.setStatus(status).setContentType("text/html")
+							.setBody("<h1>Serverfeedback " + status + "</h1><p role='alert'>Controleer de actuele toestand.</p>")));
+					button(page, "Account uitschakelen").click();
+					heading(page, "Serverfeedback " + status).waitFor();
+					assertEquals(0, page.locator("#request-feedback").count());
+					assertSecretAbsent(page, secret);
+					page.unroute(detail + "/enabled");
+				}
+				logout(page);
+			}
+		});
+	}
+
 	private void secretFlow(Page page) {
 		BrowserSmokeChecks.run(Step.MQTT_CREATE, () -> {
 			var creates = countPosts(page, "/admin/ui/mqtt-identities/devices");

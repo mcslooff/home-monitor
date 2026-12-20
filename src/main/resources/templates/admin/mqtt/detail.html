@@ -11,6 +11,12 @@
       <span class="badge" th:classappend="${identity.enabled ? 'enabled' : ''}" th:text="${identity.enabled ? 'Ingeschakeld' : 'Uitgeschakeld'}"></span>
     </div>
     <p class="notice success" role="status" th:if="${notice}" th:text="${notice}"></p>
+    <aside id="request-feedback" class="notice" hidden role="alert">
+      <p>De verbinding is onderbroken; de uitkomst kan onzeker zijn.
+        Controleer de actuele accountgegevens voordat je opnieuw handelt. Probeer niet automatisch opnieuw.</p>
+      <a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}">Actuele accountgegevens bekijken</a>
+      <a th:href="@{/admin/ui/mqtt-identities}">Naar MQTT-accountoverzicht</a>
+    </aside>
     <nav class="section-nav" aria-label="Op deze pagina">
       <a href="#account">Accountgegevens</a><a href="#connection">Verbindingsgegevens</a>
       <a href="#rights">Toegangsrechten</a><a href="#actions">Beheeracties</a>
