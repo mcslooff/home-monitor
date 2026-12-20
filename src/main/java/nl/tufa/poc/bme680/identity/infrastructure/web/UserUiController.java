@@ -276,7 +276,7 @@ public class UserUiController {
 			HttpServletRequest request, HttpServletResponse response) {
 		if (id == actor.getAccountId()) {
 			new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
-			return redirect(request, response, "/admin/ui/login?accountChanged");
+			return redirect(request, response, "/login?accountChanged");
 		}
 		return redirect(request, response, ROOT + "/" + id + "?result=" + result);
 	}

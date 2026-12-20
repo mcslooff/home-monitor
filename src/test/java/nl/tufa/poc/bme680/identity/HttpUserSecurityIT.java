@@ -19,6 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -132,6 +134,60 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testSharedLoginChoosesAnAccessibleHomeFromCanonicalAndLegacyEntrances() throws Exception {
+		var roles = List.of(Set.of(Role.USER), Set.of(Role.ADMIN), Set.of(Role.USER, Role.ADMIN), Set.of(Role.SENSOR));
+		for (int index = 0; index < roles.size(); index++) {
+			String name = prefix + "sharedentry" + index;
+			String password = "test-shared-entry-secret";
+			dashboardAccount(name, password, roles.get(index));
+			for (String entry : List.of("/login", "/admin/ui/login", "/dashboard/login")) {
+				String expected = roles.get(index).contains(Role.USER) ? "/dashboard"
+						: roles.get(index).contains(Role.ADMIN) ? "/admin/ui" : "/login";
+				if (entry.equals("/admin/ui/login") && roles.get(index).contains(Role.ADMIN)) {
+					expected = "/admin/ui";
+				}
+				var result = mvc.perform(post(entry).with(csrf()).param("username", name).param("password", password))
+						.andExpect(redirectedUrl(expected)).andReturn();
+				var session = (MockHttpSession) result.getRequest().getSession(false);
+				if (expected.equals("/login")) {
+					mvc.perform(get("/login").session(session)).andExpect(status().isOk())
+							.andExpect(content().string(containsString("<h1>Geen webtoegang</h1>")))
+							.andExpect(content().string(containsString("Afmelden en ander account gebruiken")))
+							.andExpect(content().string(not(containsString("Aanmelden mislukt"))));
+				} else {
+					mvc.perform(get(expected).session(session)).andExpect(status().isOk())
+							.andExpect(content().string(containsString("aria-label=\"Hoofdnavigatie\"")));
+				}
+				mvc.perform(post("/logout").session(session).with(csrf())).andExpect(redirectedUrl("/login"));
+				assertTrue(session.isInvalid());
+			}
+		}
+	}
+
+	@Test
+	void testSharedLoginRetainsOnlyTheReadOnlyDestinationAndFailureKeepsSafeContext() throws Exception {
+		String target = "/dashboard/weather/history?metric=ta&range=4d";
+		String login = "/login?next=%2Fdashboard%2Fweather%2Fhistory%3Fmetric%3Dta%26range%3D4d";
+		mvc.perform(get(java.net.URI.create(target))).andExpect(redirectedUrl(login));
+		mvc.perform(get(java.net.URI.create(target)).header("HX-Request", "true"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", login));
+		mvc.perform(get(java.net.URI.create(login))).andExpect(status().isOk())
+				.andExpect(content().string(containsString("name=\"next\"")))
+				.andExpect(content().string(containsString("value=\"/dashboard/weather/history?metric=ta&amp;range=4d\"")));
+		String name = prefix + "sharedtarget";
+		String password = "test-shared-target-secret";
+		dashboardAccount(name, password, Set.of(Role.USER));
+		mvc.perform(post("/login").with(csrf()).param("username", name).param("password", "incorrect").param("next", target))
+				.andExpect(redirectedUrl(login + "&error"));
+		var result = mvc.perform(post("/login").with(csrf()).param("username", name).param("password", password)
+				.param("next", target)).andExpect(redirectedUrl(target)).andReturn();
+		var session = (MockHttpSession) result.getRequest().getSession(false);
+		mvc.perform(get(java.net.URI.create(target)).session(session)).andExpect(status().isOk());
+		mvc.perform(post("/admin/ui/users").with(csrf()).param("username", name).param("password", password))
+				.andExpect(redirectedUrl("/login"));
+	}
+
+	@Test
 	void testBrowserRoleDescriptionsMatchDashboardAndIngestionAccess() throws Exception {
 		var session = browserLogin(admin, adminPassword, new MockHttpSession());
 		String root = "/admin/ui/users";
@@ -198,7 +254,7 @@ class HttpUserSecurityIT {
 				.param("passwordConfirmation", replacement).param("confirmed", "true"))
 				.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", root + "/" + id + "?result=password"))
 				.andExpect(content().string(not(containsString(replacement))));
-		mvc.perform(get(root).session(targetSession)).andExpect(redirectedUrl("/admin/ui/login"));
+		mvc.perform(get(root).session(targetSession)).andExpect(redirectedUrlPattern("/login*"));
 		assertTrue(targetSession.isInvalid());
 		assertEquals(Set.of(Role.USER, Role.ADMIN), service.get(id).roles());
 		for (boolean enabled : new boolean[]{false, true}) {
@@ -292,16 +348,16 @@ class HttpUserSecurityIT {
 			var form = userForm(session, account.id(), "roles");
 			mvc.perform(post(root + "/" + account.id() + "/roles").session(session).with(csrf()).header("HX-Request", "true")
 					.param("nonce", (String) form.get("nonce")).param("roles", "ADMIN", "USER").param("confirmed", "true"))
-					.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", "/admin/ui/login?accountChanged"));
+					.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", "/login?accountChanged"));
 			assertTrue(session.isInvalid());
-			mvc.perform(get(root).session(otherSession)).andExpect(redirectedUrl("/admin/ui/login"));
+			mvc.perform(get(root).session(otherSession)).andExpect(redirectedUrlPattern("/login*"));
 			session = browserLogin(account.username(), password, new MockHttpSession());
 			form = userForm(session, account.id(), "password");
 			String replacement = "test-own-ui-replacement";
 			mvc.perform(post(root + "/" + account.id() + "/password").session(session).with(csrf())
 					.param("nonce", (String) form.get("nonce")).param("password", replacement)
 					.param("passwordConfirmation", replacement).param("confirmed", "true"))
-					.andExpect(status().isSeeOther()).andExpect(redirectedUrl("/admin/ui/login?accountChanged"))
+					.andExpect(status().isSeeOther()).andExpect(redirectedUrl("/login?accountChanged"))
 					.andExpect(content().string(not(containsString(replacement))));
 			assertTrue(session.isInvalid());
 			var updatedSession = browserLogin(account.username(), replacement, new MockHttpSession());
@@ -333,7 +389,7 @@ class HttpUserSecurityIT {
 		service.changeRoles(administratorId(), target.id(), Set.of(Role.USER));
 		mvc.perform(post(root + "/" + target.id() + "/roles").session(stale).with(csrf()).header("HX-Request", "true")
 				.param("nonce", "unused").param("roles", "USER").param("confirmed", "true"))
-				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")))
 				.andExpect(content().string(not(containsString("<html"))));
 		assertTrue(stale.isInvalid());
 		var nonAdmin = browserLogin(target.username(), "test-fragment-password", new MockHttpSession());
@@ -342,7 +398,7 @@ class HttpUserSecurityIT {
 				.andExpect(status().isForbidden()).andExpect(content().string(not(containsString("<html"))));
 		mvc.perform(post(root + "/" + target.id() + "/roles").session(new MockHttpSession()).with(csrf())
 				.header("HX-Request", "true").param("nonce", "unused").param("roles", "USER").param("confirmed", "true"))
-				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"));
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")));
 		assertEquals(Set.of(Role.USER), service.get(target.id()).roles());
 	}
 
@@ -690,11 +746,11 @@ class HttpUserSecurityIT {
 	@Test
 	void testBrowserLoginTemplatesFragmentsLogoutAndApiSeparation() throws Exception {
 		mvc.perform(get("/admin/ui")).andExpect(status().is3xxRedirection())
-				.andExpect(redirectedUrl("/admin/ui/login"));
+				.andExpect(redirectedUrlPattern("/login*"));
 		mvc.perform(get("/admin/ui").header("HX-Request", "true"))
-				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"))
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")))
 				.andExpect(content().string(not(containsString("<html"))));
-		mvc.perform(get("/admin/ui/login")).andExpect(status().isOk())
+		mvc.perform(get("/login")).andExpect(status().isOk())
 				.andExpect(content().string(containsString("name=\"_csrf\"")))
 				.andExpect(content().string(containsString("type=\"hidden\"")))
 				.andExpect(content().string(containsString("\"history\":\"reload\"")))
@@ -707,7 +763,7 @@ class HttpUserSecurityIT {
 				.andExpect(status().isForbidden());
 		mvc.perform(post("/admin/ui/login").with(csrf())
 						.param("username", admin).param("password", "incorrect"))
-				.andExpect(redirectedUrl("/admin/ui/login?error"));
+				.andExpect(redirectedUrl("/login?next=%2Fadmin%2Fui&error"));
 
 		var before = new MockHttpSession();
 		String oldId = before.getId();
@@ -733,7 +789,7 @@ class HttpUserSecurityIT {
 						.contentType("application/json").content("{\"enabled\":false}"))
 				.andExpect(status().isForbidden());
 		mvc.perform(post("/admin/ui/logout").session(session).with(csrf()))
-				.andExpect(redirectedUrl("/admin/ui/login"));
+				.andExpect(redirectedUrl("/login"));
 		assertTrue(session.isInvalid());
 	}
 
@@ -746,7 +802,7 @@ class HttpUserSecurityIT {
 		try {
 			var locked = browserLogin(name, password, new MockHttpSession());
 			service.setEnabled(administratorId(), account.id(), false);
-			mvc.perform(get("/admin/ui").session(locked)).andExpect(redirectedUrl("/admin/ui/login"));
+			mvc.perform(get("/admin/ui").session(locked)).andExpect(redirectedUrlPattern("/login*"));
 			assertTrue(locked.isInvalid());
 			service.setEnabled(administratorId(), account.id(), true);
 
@@ -754,12 +810,12 @@ class HttpUserSecurityIT {
 			service.setEnabled(administratorId(), account.id(), false);
 			service.setEnabled(administratorId(), account.id(), true);
 			mvc.perform(get("/admin/ui").session(lockUnlock).header("HX-Request", "true"))
-					.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/admin/ui/login"));
+					.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")));
 			assertTrue(lockUnlock.isInvalid());
 
 			var roles = browserLogin(name, password, new MockHttpSession());
 			service.changeRoles(administratorId(), account.id(), Set.of(Role.USER));
-			mvc.perform(get("/admin/ui").session(roles)).andExpect(redirectedUrl("/admin/ui/login"));
+			mvc.perform(get("/admin/ui").session(roles)).andExpect(redirectedUrlPattern("/login*"));
 			var nonAdmin = browserLogin(name, password, new MockHttpSession());
 			mvc.perform(get("/admin/ui").session(nonAdmin)).andExpect(status().isForbidden());
 			mvc.perform(get("/admin/ui").session(nonAdmin).header("HX-Request", "true"))
@@ -768,12 +824,12 @@ class HttpUserSecurityIT {
 
 			var reset = browserLogin(name, password, new MockHttpSession());
 			service.resetPassword(account.id(), password);
-			mvc.perform(get("/admin/ui").session(reset)).andExpect(redirectedUrl("/admin/ui/login"));
+			mvc.perform(get("/admin/ui").session(reset)).andExpect(redirectedUrlPattern("/login*"));
 			assertTrue(reset.isInvalid());
 
 			var deleted = browserLogin(name, password, new MockHttpSession());
 			service.delete(administratorId(), account.id());
-			mvc.perform(get("/admin/ui").session(deleted)).andExpect(redirectedUrl("/admin/ui/login"));
+			mvc.perform(get("/admin/ui").session(deleted)).andExpect(redirectedUrlPattern("/login*"));
 			assertTrue(deleted.isInvalid());
 		} finally {
 			if (context.getBean(HttpUserRepository.class).findById(account.id()).isPresent()) {
@@ -787,13 +843,16 @@ class HttpUserSecurityIT {
 	}
 
 	private MockHttpSession browserLogin(String root, String name, String password, MockHttpSession session) throws Exception {
-		return (MockHttpSession) mvc.perform(post(root + "/login").session(session).with(request -> {
+		var loggedIn = (MockHttpSession) mvc.perform(post(root + "/login").session(session).with(request -> {
 					request.setRequestedSessionId(session.getId());
 					request.setRequestedSessionIdValid(true);
 					return request;
 				}).with(csrf())
 						.param("username", name).param("password", password))
-				.andExpect(redirectedUrl(root)).andReturn().getRequest().getSession(false);
+				.andExpect(status().is3xxRedirection()).andReturn().getRequest().getSession(false);
+		var security = (SecurityContext) loggedIn.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+		assertEquals(name, security.getAuthentication().getName());
+		return loggedIn;
 	}
 
 	@Test
@@ -841,18 +900,18 @@ class HttpUserSecurityIT {
 				assertEquals(manager, html.contains("href=\"/admin/ui\""));
 			}
 		}
-		mvc.perform(get("/dashboard")).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get("/dashboard")).andExpect(redirectedUrlPattern("/login*"));
 		mvc.perform(get("/dashboard").header("HX-Request", "true")).andExpect(status().isUnauthorized())
-				.andExpect(header().string("HX-Redirect", "/dashboard/login"))
+				.andExpect(header().string("HX-Redirect", startsWith("/login")))
 				.andExpect(content().string(not(containsString("<html"))));
 		for (String kind : List.of("history", "periods")) {
 			mvc.perform(get("/dashboard/sources/unknown/" + kind))
-					.andExpect(redirectedUrl("/dashboard/login"));
+					.andExpect(redirectedUrlPattern("/login*"));
 			mvc.perform(get("/dashboard/sources/unknown/" + kind).header("HX-Request", "true"))
-					.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"))
+					.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")))
 					.andExpect(content().string(not(containsString("<svg"))));
 		}
-		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
+		mvc.perform(get("/login")).andExpect(status().isOk())
 				.andExpect(content().string(containsString("name=\"_csrf\"")))
 				.andExpect(content().string(containsString("\"history\":\"reload\"")));
 		for (String asset : java.util.List.of("admin.css", "admin.js", "htmx.min.js", "dashboard.js", "history.js")) {
@@ -868,7 +927,7 @@ class HttpUserSecurityIT {
 		mvc.perform(post("/dashboard/login").param("username", name).param("password", password))
 				.andExpect(status().isForbidden());
 		mvc.perform(post("/dashboard/login").with(csrf()).param("username", name).param("password", "incorrect"))
-				.andExpect(redirectedUrl("/dashboard/login?error"));
+				.andExpect(redirectedUrl("/login?next=%2Fdashboard&error"));
 		for (String root : java.util.List.of("/dashboard", "/admin/ui")) {
 			var before = new MockHttpSession();
 			String oldId = before.getId();
@@ -882,14 +941,14 @@ class HttpUserSecurityIT {
 			mvc.perform(post(root + "/logout").session(session).contentType("application/json").content("{}"))
 					.andExpect(status().isForbidden());
 			var response = mvc.perform(post(root + "/logout").session(session).with(csrf()))
-					.andExpect(redirectedUrl(root + "/login")).andReturn().getResponse();
+					.andExpect(redirectedUrl("/login")).andReturn().getResponse();
 			assertTrue(session.isInvalid());
 			for (String path : java.util.List.of("/", "/admin/ui")) {
 				assertTrue(java.util.Arrays.stream(response.getCookies()).anyMatch(cookie ->
 						cookie.getName().equals("JSESSIONID") && path.equals(cookie.getPath()) && cookie.getMaxAge() == 0));
 			}
-			mvc.perform(get("/dashboard")).andExpect(redirectedUrl("/dashboard/login"));
-			mvc.perform(get("/admin/ui")).andExpect(redirectedUrl("/admin/ui/login"));
+			mvc.perform(get("/dashboard")).andExpect(redirectedUrlPattern("/login*"));
+			mvc.perform(get("/admin/ui")).andExpect(redirectedUrlPattern("/login*"));
 		}
 	}
 
@@ -916,7 +975,7 @@ class HttpUserSecurityIT {
 		mvc.perform(post("/bme680").session(sharedSession).with(httpBasic(sensor.username(), password))
 				.contentType("application/json").content("{}")).andExpect(status().isBadRequest());
 		mvc.perform(get("/dashboard").with(httpBasic(reader.username(), password)))
-				.andExpect(redirectedUrl("/dashboard/login"));
+				.andExpect(redirectedUrlPattern("/login*"));
 	}
 
 	@Test
@@ -929,25 +988,25 @@ class HttpUserSecurityIT {
 		service.setEnabled(administratorId(), account.id(), false);
 		service.setEnabled(administratorId(), account.id(), true);
 		mvc.perform(get("/dashboard").session(locked).header("HX-Request", "true"))
-				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"));
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")));
 		assertTrue(locked.isInvalid());
 		var roleSession = browserLogin("/dashboard", name, password, new MockHttpSession());
 		service.changeRoles(administratorId(), account.id(), Set.of(Role.ADMIN));
-		mvc.perform(get("/dashboard").session(roleSession)).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get("/dashboard").session(roleSession)).andExpect(redirectedUrlPattern("/login*"));
 		var adminOnly = browserLogin("/dashboard", name, password, new MockHttpSession());
 		mvc.perform(get("/dashboard").session(adminOnly)).andExpect(status().isForbidden());
 		mvc.perform(get("/admin/ui").session(adminOnly)).andExpect(status().isOk());
 		service.changeRoles(administratorId(), account.id(), Set.of(Role.USER, Role.ADMIN));
 		var oldCombined = browserLogin("/dashboard", name, password, new MockHttpSession());
 		service.changeRoles(administratorId(), account.id(), Set.of(Role.ADMIN));
-		mvc.perform(get("/admin/ui").session(oldCombined)).andExpect(redirectedUrl("/admin/ui/login"));
+		mvc.perform(get("/admin/ui").session(oldCombined)).andExpect(redirectedUrlPattern("/login*"));
 		service.changeRoles(administratorId(), account.id(), Set.of(Role.USER));
 		var reset = browserLogin("/dashboard", name, password, new MockHttpSession());
 		service.resetPassword(account.id(), password);
-		mvc.perform(get("/dashboard").session(reset)).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get("/dashboard").session(reset)).andExpect(redirectedUrlPattern("/login*"));
 		var deleted = browserLogin("/dashboard", name, password, new MockHttpSession());
 		service.delete(administratorId(), account.id());
-		mvc.perform(get("/dashboard").session(deleted)).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get("/dashboard").session(deleted)).andExpect(redirectedUrlPattern("/login*"));
 		assertTrue(deleted.isInvalid());
 	}
 
@@ -980,7 +1039,7 @@ class HttpUserSecurityIT {
 							.andExpect(status().is(htmx ? 401 : 302))
 							.andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn().getResponse();
 					assertTrue(session.isInvalid());
-					assertEquals("/dashboard/login", response.getHeader(htmx ? "HX-Redirect" : "Location"));
+					assertTrue(response.getHeader(htmx ? "HX-Redirect" : "Location").startsWith("/login"));
 					assertFalse(response.getContentAsString().contains("<svg"));
 					assertFalse(response.getContentAsString().contains("Geen meetgegevens"));
 				}
@@ -1080,11 +1139,11 @@ class HttpUserSecurityIT {
 		var administrator = browserLogin(admin, adminPassword, new MockHttpSession());
 		String root = "/dashboard/weather";
 		for (String path : List.of(root, root + "/history")) {
-			mvc.perform(get(path)).andExpect(redirectedUrl("/dashboard/login"));
+			mvc.perform(get(path)).andExpect(redirectedUrlPattern("/login*"));
 			mvc.perform(get(path).header("HX-Request", "true")).andExpect(status().isUnauthorized());
 			mvc.perform(get(path).session(administrator)).andExpect(status().isForbidden());
 			mvc.perform(get(path).with(httpBasic(account.username(), "test-weather-page-secret")))
-					.andExpect(redirectedUrl("/dashboard/login"));
+					.andExpect(redirectedUrlPattern("/login*"));
 			mvc.perform(get(path).session(user)).andExpect(status().isOk())
 					.andExpect(header().string("Cache-Control", containsString("no-store")));
 		}
@@ -1126,7 +1185,7 @@ class HttpUserSecurityIT {
 					.andExpect(status().isBadRequest());
 			mvc.perform(get("/api/measurements").session(user)).andExpect(status().isUnauthorized());
 			mvc.perform(post("/dashboard/logout").session(user).with(csrf())).andExpect(status().is3xxRedirection());
-			mvc.perform(get(root)).andExpect(redirectedUrl("/dashboard/login"));
+			mvc.perform(get(root)).andExpect(redirectedUrlPattern("/login*"));
 		} finally {
 			jdbc.update("DELETE FROM weather_observation WHERE measured_at=?", java.time.LocalDateTime.ofInstant(time, java.time.ZoneOffset.UTC));
 		}
@@ -1180,9 +1239,9 @@ class HttpUserSecurityIT {
 				.andExpect(content().string(containsString("begrensd op 0")));
 		mvc.perform(get("/dashboard").param("after", "<private-invalid>").session(session))
 				.andExpect(status().isBadRequest()).andExpect(content().string(not(containsString("<private-invalid>"))));
-		mvc.perform(get("/dashboard/sources/" + first)).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get("/dashboard/sources/" + first)).andExpect(redirectedUrlPattern("/login*"));
 		mvc.perform(get("/dashboard/sources/" + first).header("HX-Request", "true"))
-				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"));
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")));
 	}
 
 	private nl.tufa.poc.bme680.measurement.domain.model.Measurement liveRow(String id, String label,
@@ -1249,9 +1308,9 @@ class HttpUserSecurityIT {
 				.andExpect(status().isBadRequest()).andExpect(content().string(containsString("korter rapportage venster")));
 		mvc.perform(get("/dashboard/sources/" + prefix + "unknown/history").session(session))
 				.andExpect(status().isNotFound());
-		mvc.perform(get(path + "/history")).andExpect(redirectedUrl("/dashboard/login"));
+		mvc.perform(get(path + "/history")).andExpect(redirectedUrlPattern("/login*"));
 		mvc.perform(get(path + "/periods").header("HX-Request", "true"))
-				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", "/dashboard/login"));
+				.andExpect(status().isUnauthorized()).andExpect(header().string("HX-Redirect", startsWith("/login")));
 		var administrator = browserLogin(admin, adminPassword, new MockHttpSession());
 		mvc.perform(get(path + "/history").session(administrator)).andExpect(status().isForbidden())
 				.andExpect(content().string(not(containsString("<svg"))));
@@ -1259,14 +1318,16 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
-	void testLoginPagesUseConciseHeadingsWithoutRemovedExplanatoryText() throws Exception {
-		mvc.perform(get("/dashboard/login")).andExpect(status().isOk())
-				.andExpect(content().string(containsString("<h1>Aanmelden op het dashboard</h1>")))
+	void testSharedLoginUsesOneConciseHeadingAndBothOldEntrancesRedirect() throws Exception {
+		mvc.perform(get("/dashboard/login")).andExpect(redirectedUrl("/login?next=%2Fdashboard"));
+		mvc.perform(get("/admin/ui/login")).andExpect(redirectedUrl("/login?next=%2Fadmin%2Fui"));
+		mvc.perform(get("/login")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("<h1>Aanmelden bij Home Monitor</h1>")))
 				.andExpect(content().string(not(containsString("Gebruik je HTTP-account"))))
 				.andExpect(content().string(not(containsString("Alleen actieve accounts met USER"))))
 				.andExpect(content().string(not(containsString("Dashboard en beheer delen"))));
-		mvc.perform(get("/admin/ui/login")).andExpect(status().isOk())
-				.andExpect(content().string(containsString("<h1>Beheer aanmelden</h1>")))
+		mvc.perform(get("/login")).andExpect(status().isOk())
+				.andExpect(content().string(containsString("<h1>Aanmelden bij Home Monitor</h1>")))
 				.andExpect(content().string(not(containsString("Gebruik je beheerdersaccount"))))
 				.andExpect(content().string(not(containsString("Alleen actieve beheerders"))));
 	}

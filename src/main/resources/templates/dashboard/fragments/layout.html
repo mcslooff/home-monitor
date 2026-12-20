@@ -6,25 +6,8 @@
   <script defer th:src="@{/dashboard/assets/history.js}"></script>
 </head>
 <body>
-<header class="site-header" th:fragment="navigation">
-  <a class="skip-link" href="#content">Naar inhoud</a>
-  <div class="header-inner">
-    <div class="header-top">
-      <a class="brand" th:href="@{/dashboard}">Home Monitor</a>
-      <div class="account">
-        <span th:text="${dashboardUsername}"></span>
-        <span class="badge">Metingen</span>
-        <form method="post" th:action="@{/dashboard/logout}">
-          <button type="submit">Afmelden</button>
-        </form>
-      </div>
-    </div>
-    <nav class="main-nav" aria-label="Dashboard">
-      <a th:href="@{/dashboard}" aria-current="page">Meetdashboard</a>
-      <a th:href="@{/dashboard/weather}">KNMI-weer</a>
-      <a th:if="${canManage}" th:href="@{/admin/ui}">Beheer</a>
-    </nav>
-  </div>
-</header>
+<th:block th:fragment="navigation">
+  <header th:replace="~{browser/fragments/navigation :: header(null)}"></header>
+</th:block>
 </body>
 </html>

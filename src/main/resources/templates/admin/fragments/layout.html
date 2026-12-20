@@ -4,26 +4,8 @@
   <th:block th:replace="~{browser/fragments/head :: metadata(${title}, '/admin/ui')}"></th:block>
 </head>
 <body>
-<header class="site-header" th:fragment="navigation(active)">
-  <a class="skip-link" href="#content">Naar inhoud</a>
-  <div class="header-inner">
-    <div class="header-top">
-      <a class="brand" th:href="@{/admin/ui}">Home Monitor</a>
-      <div class="account">
-        <span th:if="${adminUsername}" th:text="${adminUsername}"></span>
-        <span class="badge">Beheerder</span>
-        <form method="post" th:action="@{/admin/ui/logout}">
-          <button type="submit">Afmelden</button>
-        </form>
-      </div>
-    </div>
-    <nav class="main-nav" aria-label="Beheer">
-      <a th:href="@{/admin/ui}" th:attr="aria-current=${active == 'home' ? 'page' : null}">Beheeroverzicht</a>
-      <a th:href="@{/admin/ui/users}" th:attr="aria-current=${active == 'users' ? 'page' : null}">Gebruikers en HTTP-clients</a>
-      <a th:href="@{/admin/ui/mqtt-identities}" th:attr="aria-current=${active == 'mqtt' ? 'page' : null}">MQTT-accounts</a>
-      <a th:if="${canViewDashboard}" th:href="@{/dashboard}">Meetdashboard</a>
-    </nav>
-  </div>
-</header>
+<th:block th:fragment="navigation(active)">
+  <header th:replace="~{browser/fragments/navigation :: header(${active})}"></header>
+</th:block>
 </body>
 </html>

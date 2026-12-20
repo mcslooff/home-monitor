@@ -31,10 +31,10 @@ public class BrowserSecurity {
 			HttpUserRepository accounts, BrowserResponses responses) throws Exception {
 		var provider = new DaoAuthenticationProvider(users);
 		provider.setPasswordEncoder(encoder);
-		http.securityMatcher("/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**")
+		http.securityMatcher("/login", "/logout", "/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**")
 				.authenticationProvider(provider)
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/admin/ui/login", "/admin/ui/assets/**",
+						.requestMatchers("/login", "/logout", "/admin/ui/login", "/admin/ui/assets/**",
 								"/dashboard/login", "/dashboard/assets/**").permitAll()
 						.requestMatchers("/admin/ui", "/admin/ui/**").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.GET, "/dashboard", "/dashboard/**").hasRole("USER")
@@ -42,8 +42,8 @@ public class BrowserSecurity {
 						.anyRequest().denyAll())
 				.csrf(Customizer.withDefaults())
 				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
-				.formLogin(form -> form.loginPage("/admin/ui/login")
-						.loginProcessingUrl("/admin/ui/login")
+				.formLogin(form -> form.loginPage("/login")
+						.loginProcessingUrl("/login")
 						.withObjectPostProcessor(new ObjectPostProcessor<UsernamePasswordAuthenticationFilter>() {
 							@Override
 							public <O extends UsernamePasswordAuthenticationFilter> O postProcess(O filter) {
@@ -52,15 +52,17 @@ public class BrowserSecurity {
 							}
 						})
 						.successHandler((request, response, authentication) ->
-								response.sendRedirect(request.getContextPath() + BrowserResponses.uiRoot(request)))
+								response.sendRedirect(request.getContextPath() + BrowserNavigation.landing(
+										authentication, BrowserNavigation.loginTarget(request))))
 						.failureHandler((request, response, failure) -> {
 							if (failure instanceof InternalAuthenticationServiceException) {
 								responses.error(request, response, 503, "Aanmelden is tijdelijk niet beschikbaar.");
 							} else {
-								response.sendRedirect(request.getContextPath() + BrowserResponses.uiRoot(request) + "/login?error");
+								String url = BrowserNavigation.loginUrl(request, BrowserNavigation.loginTarget(request));
+								response.sendRedirect(url + (url.contains("?") ? "&" : "?") + "error");
 							}
 						}))
-				.logout(logout -> logout.logoutRequestMatcher(request -> isPost(request, "/logout"))
+				.logout(logout -> logout.logoutUrl("/logout").logoutRequestMatcher(request -> isPost(request, "/logout"))
 						.invalidateHttpSession(true).clearAuthentication(true)
 						.addLogoutHandler((request, response, authentication) -> {
 							BrowserSessionCookies.expireRoot(request, response);
@@ -89,6 +91,6 @@ public class BrowserSecurity {
 	private static boolean isPost(HttpServletRequest request, String operation) {
 		String path = BrowserResponses.path(request);
 		return "POST".equals(request.getMethod())
-				&& (path.equals("/admin/ui" + operation) || path.equals("/dashboard" + operation));
+				&& (path.equals(operation) || path.equals("/admin/ui" + operation) || path.equals("/dashboard" + operation));
 	}
 }

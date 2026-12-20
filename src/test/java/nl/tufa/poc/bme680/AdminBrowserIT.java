@@ -140,6 +140,94 @@ class AdminBrowserIT {
 	}
 
 	@Test
+	@Timeout(180)
+	void testOneLoginAndStableRoleBasedNavigationFromBothOldEntrancesWithoutJavascriptDependency() {
+		BrowserSmokeChecks.run(Step.LOGIN, () -> {
+			var roles = List.of(Set.of(Role.USER), Set.of(Role.ADMIN), Set.of(Role.USER, Role.ADMIN));
+			var entries = List.of("/admin/ui/login", "/dashboard/login", "/login");
+			for (int index = 0; index < roles.size(); index++) {
+				String name = prefix + "oneentry" + index;
+				String secret = UUID.randomUUID().toString();
+				credentials.add(secret);
+				application.getBean(UserAdministrationService.class).create(name, secret, true, roles.get(index));
+				boolean reader = roles.get(index).contains(Role.USER);
+				boolean manager = roles.get(index).contains(Role.ADMIN);
+				var expected = reader ? (manager ? List.of("Meetdashboard", "KNMI-weer", "Beheer")
+						: List.of("Meetdashboard", "KNMI-weer")) : List.of("Beheer");
+				for (boolean javascript : new boolean[]{true, false}) {
+					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+						var page = context.newPage();
+						page.navigate(base + entries.get(index));
+						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						page.locator("#username").fill(name);
+						page.locator("#password").fill(secret);
+						button(page, "Aanmelden").click();
+						heading(page, reader ? "Meetdashboard" : "Beheeroverzicht").waitFor();
+						var navigation = page.getByRole(AriaRole.NAVIGATION,
+								new Page.GetByRoleOptions().setName("Hoofdnavigatie").setExact(true));
+						assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
+						if (reader && manager) {
+							link(page, "Beheer").click();
+							heading(page, "Beheeroverzicht").waitFor();
+							assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
+							assertEquals(1, page.locator("nav[aria-label='Beheer']").count());
+							link(page, "Meetdashboard").click();
+							heading(page, "Meetdashboard").waitFor();
+							assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
+							page.navigate(base + "/dashboard/weather");
+							assertEquals("page", navigation.getByRole(AriaRole.LINK,
+									new Locator.GetByRoleOptions().setName("KNMI-weer").setExact(true)).getAttribute("aria-current"));
+							assertEquals(0, navigation.locator("a[href='/dashboard'][aria-current]").count());
+						}
+						page.setViewportSize(390, 844);
+						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+						button(page, "Afmelden").click();
+						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						assertTrue(page.url().endsWith("/login"));
+					}
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(120)
+	void testSharedLoginReturnsToHistoricalSelectionAfterSessionRevisionChanges() {
+		BrowserSmokeChecks.run(Step.HISTORY, () -> {
+			String name = prefix + "returnviewer";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			var service = application.getBean(UserAdministrationService.class);
+			var account = service.create(name, secret, true, Set.of(Role.USER));
+			String source = prefix + "returnsource";
+			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+			application.getBean(MeasurementRepository.class).store(browserReading(source, "Return_fixture", now, now));
+			String target = base + "/dashboard/sources/" + source + "/history?metric=humidity&range=24h";
+			try (var context = browser.newContext()) {
+				var page = context.newPage();
+				for (int login = 0; login < 2; login++) {
+					page.navigate(target);
+					heading(page, "Aanmelden bij Home Monitor").waitFor();
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Historische meetgegevens").waitFor();
+					assertTrue(page.url().endsWith("/history?metric=humidity&range=24h"));
+					assertEquals("humidity", page.locator("#history-metric").inputValue());
+					if (login == 0) {
+						long actor = application.getBean(nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository.class)
+								.findByUsername(username).orElseThrow().id();
+						service.setEnabled(actor, account.id(), false);
+						service.setEnabled(actor, account.id(), true);
+					}
+				}
+				button(page, "Afmelden").click();
+				heading(page, "Aanmelden bij Home Monitor").waitFor();
+			}
+		});
+	}
+
+	@Test
 	@Timeout(120)
 	void testWeatherStorageOnlyPagesAndHistoryWorkWithAndWithoutJavascript() {
 		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
@@ -202,7 +290,7 @@ class AdminBrowserIT {
 						assertTrue(external.isEmpty());
 						assertNoCredentials(page.content());
 						button(page, "Afmelden").click();
-						heading(page, "Aanmelden op het dashboard").waitFor();
+						heading(page, "Aanmelden bij Home Monitor").waitFor();
 					}
 				}
 			} finally {
@@ -287,12 +375,12 @@ class AdminBrowserIT {
 						service.setEnabled(actor, account.id(), false);
 						page.waitForResponse(response -> response.url().endsWith("/dashboard/sources/" + id)
 										&& response.status() == 401, () -> page.clock().runFor(10000));
-						heading(page, "Aanmelden op het dashboard").waitFor();
+						heading(page, "Aanmelden bij Home Monitor").waitFor();
 						assertEquals(0, page.locator("[data-source]").count());
 						service.setEnabled(actor, account.id(), true);
 					} else {
 						button(page, "Afmelden").click();
-						heading(page, "Aanmelden op het dashboard").waitFor();
+						heading(page, "Aanmelden bij Home Monitor").waitFor();
 					}
 				}
 			}
@@ -627,7 +715,7 @@ class AdminBrowserIT {
 					link(page, "Terug naar dashboard").click();
 					heading(page, "Meetdashboard").waitFor();
 					button(page, "Afmelden").click();
-					heading(page, "Aanmelden op het dashboard").waitFor();
+					heading(page, "Aanmelden bij Home Monitor").waitFor();
 				}
 			}
 		});
@@ -658,7 +746,7 @@ class AdminBrowserIT {
 							.setDomain("127.0.0.1").setPath("/admin/ui").setHttpOnly(true).setSameSite(SameSiteAttribute.LAX)));
 					var page = context.newPage();
 					page.navigate(base + "/dashboard/login");
-					heading(page, "Aanmelden op het dashboard").waitFor();
+					heading(page, "Aanmelden bij Home Monitor").waitFor();
 					assertTrue(context.cookies().stream().noneMatch(cookie ->
 							cookie.name.equals("JSESSIONID") && cookie.path.equals("/admin/ui")),
 							"Dashboard login must retire the old path-scoped cookie");
@@ -681,10 +769,10 @@ class AdminBrowserIT {
 					link(page, "Meetdashboard").click();
 					heading(page, "Meetdashboard").waitFor();
 					button(page, "Afmelden").click();
-					heading(page, "Aanmelden op het dashboard").waitFor();
+					heading(page, "Aanmelden bij Home Monitor").waitFor();
 					page.navigate(base + "/admin/ui");
-					heading(page, "Beheer aanmelden").waitFor();
-					assertTrue(page.url().endsWith("/admin/ui/login"), "Dashboard logout must also end administration login");
+					heading(page, "Aanmelden bij Home Monitor").waitFor();
+					assertTrue(page.url().contains("/login"), "Logout must end login for both interfaces");
 					assertTrue(context.cookies().stream().noneMatch(cookie ->
 							cookie.name.equals("JSESSIONID") && cookie.value.equals(oldSession)),
 							"Logout must not retain the old authenticated session");
@@ -882,11 +970,11 @@ class AdminBrowserIT {
 			// A refused POST refresh is an error page without navigation; navigate to an ordinary protected GET first.
 			page.navigate(base + "/admin/ui");
 			button(page, "Afmelden").click();
-			heading(page, "Beheer aanmelden").waitFor();
+			heading(page, "Aanmelden bij Home Monitor").waitFor();
 			page.goBack();
-			heading(page, "Beheer aanmelden").waitFor();
+			heading(page, "Aanmelden bij Home Monitor").waitFor();
 			page.reload();
-			heading(page, "Beheer aanmelden").waitFor();
+			heading(page, "Aanmelden bij Home Monitor").waitFor();
 			assertNoCredentials(page.content());
 		});
 	}

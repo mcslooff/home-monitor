@@ -1,0 +1,28 @@
+<header class="site-header" xmlns:th="http://www.thymeleaf.org" th:fragment="header(adminActive)">
+  <a class="skip-link" href="#content">Naar inhoud</a>
+  <div class="header-inner">
+    <div class="header-top">
+      <a class="brand" th:href="@{${browserHome}}">Home Monitor</a>
+      <div class="account">
+        <span th:text="${browserUsername}"></span>
+        <span class="badge" th:if="${canManage}">Beheerder</span>
+        <form method="post" th:action="@{/logout}"><button type="submit">Afmelden</button></form>
+      </div>
+    </div>
+    <nav class="main-nav" aria-label="Hoofdnavigatie">
+      <a th:if="${canViewDashboard}" th:href="@{/dashboard}"
+         th:attr="aria-current=${browserSection == 'dashboard' ? (browserPath == '/dashboard' ? 'page' : 'location') : null}">Meetdashboard</a>
+      <a th:if="${canViewDashboard}" th:href="@{/dashboard/weather}"
+         th:attr="aria-current=${browserSection == 'weather' ? (browserPath == '/dashboard/weather' ? 'page' : 'location') : null}">KNMI-weer</a>
+      <a th:if="${canManage}" th:href="@{/admin/ui}"
+         th:attr="aria-current=${browserSection == 'admin' ? (browserPath == '/admin/ui' ? 'page' : 'location') : null}">Beheer</a>
+    </nav>
+    <nav th:if="${canManage and browserSection == 'admin'}" class="main-nav admin-nav" aria-label="Beheer">
+      <a th:href="@{/admin/ui}" th:attr="aria-current=${adminActive == 'home' ? 'page' : null}">Beheeroverzicht</a>
+      <a th:href="@{/admin/ui/users}"
+         th:attr="aria-current=${adminActive == 'users' ? (browserPath == '/admin/ui/users' ? 'page' : 'location') : null}">Gebruikers en HTTP-clients</a>
+      <a th:href="@{/admin/ui/mqtt-identities}"
+         th:attr="aria-current=${adminActive == 'mqtt' ? (browserPath == '/admin/ui/mqtt-identities' ? 'page' : 'location') : null}">MQTT-accounts</a>
+    </nav>
+  </div>
+</header>
