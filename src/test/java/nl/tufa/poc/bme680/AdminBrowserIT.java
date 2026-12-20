@@ -275,6 +275,7 @@ class AdminBrowserIT {
 								() -> link(page, "Vernieuwen").click());
 						heading(page, "Lower_reading").waitFor();
 						assertEquals("down", page.locator("[data-reading='temperature'] ~ .reading-trend").getAttribute("data-direction"));
+						verifyRealPollingFailures(page, id);
 					} else {
 						assertEquals(0, page.locator(".reading-trend").count());
 					}
@@ -349,6 +350,100 @@ class AdminBrowserIT {
 	private static String trendReading(String source, String metric, String value) {
 		return "<article data-source='" + source + "'><dl><dd><span data-reading='" + metric
 				+ "' data-value='" + value + "'>" + value + "</span></dd></dl></article>";
+	}
+
+	private void verifyRealPollingFailures(Page page, String id) {
+		// Exercise the real HTMX fetch lifecycle, not just the virtual-time policy harness.
+		// Freeze wall-clock advancement between browser commands, including at the timeout boundary.
+		page.clock().pauseAt((String) page.evaluate("new Date(Date.now() + 1000).toISOString()"));
+		// This case tests request timing, not CSS settling; default-delay focus is covered above.
+		page.evaluate("window.htmx.config.defaultSettleDelay = 0");
+		var requests = new AtomicInteger();
+		var held = new AtomicReference<Route>();
+		page.evaluate("""
+				() => {
+				  window.completedPolls = 0;
+				  document.querySelector('[data-live-view]').addEventListener('htmx:finally:request', () => {
+				    window.completedPolls++;
+				  });
+				}
+				""");
+		String path = base + "/dashboard/sources/" + id;
+		page.route(path, route -> {
+			switch (requests.incrementAndGet()) {
+				case 1 -> route.fulfill(new Route.FulfillOptions().setStatus(503).setContentType("text/html")
+						.setBody("<p>Tijdelijk niet beschikbaar</p>"));
+				case 2 -> route.abort();
+				case 3, 5 -> held.set(route);
+				default -> route.resume();
+			}
+		});
+		try {
+			link(page, "Vernieuwen").click();
+			page.waitForCondition(() -> completedPolls(page) == 1);
+			assertEquals(1, heading(page, "Lower_reading").count());
+			assertTrue(page.locator("[data-live-status]").textContent().contains("20 s"));
+			page.clock().runFor(19999);
+			assertEquals(1, requests.get());
+			page.clock().runFor(1);
+			page.waitForCondition(() -> completedPolls(page) == 2);
+			assertEquals(1, heading(page, "Lower_reading").count());
+			assertTrue(page.locator("[data-live-status]").textContent().contains("40 s"));
+			page.clock().runFor(39999);
+			assertEquals(2, requests.get());
+			page.clock().runFor(1);
+			page.waitForCondition(() -> held.get() != null);
+			page.clock().runFor(14999);
+			assertEquals(2, ((Number) page.evaluate("window.completedPolls")).intValue());
+			page.clock().runFor(1);
+			page.waitForCondition(() -> completedPolls(page) == 3);
+			assertEquals(1, heading(page, "Lower_reading").count());
+			assertTrue(page.locator("[data-live-status]").textContent().contains("80 s"));
+			try {
+				held.get().fulfill(new Route.FulfillOptions().setStatus(200).setContentType("text/html")
+						.setBody("<h1>Expired polling response</h1>"));
+			} catch (PlaywrightException cancelled) {
+				// Chromium can already have discarded the timed-out route.
+			}
+			assertEquals(0, heading(page, "Expired polling response").count());
+			page.clock().runFor(79999);
+			assertEquals(3, requests.get());
+			page.clock().runFor(1);
+			page.waitForCondition(() -> completedPolls(page) == 4);
+			assertEquals(4, requests.get());
+			assertEquals(1, heading(page, "Lower_reading").count());
+			assertTrue(page.locator("[data-live-status]").textContent().contains("10 s"));
+			held.set(null);
+			page.evaluate("""
+					() => {
+					  window.testHidden = false;
+					  Object.defineProperty(document, 'hidden', { configurable: true, get: () => window.testHidden });
+					}
+					""");
+			link(page, "Vernieuwen").click();
+			page.waitForCondition(() -> held.get() != null);
+			page.evaluate("window.testHidden = true; document.dispatchEvent(new Event('visibilitychange'))");
+			held.get().fulfill(new Route.FulfillOptions().setStatus(200).setContentType("text/html")
+					.setBody("<h1>Hidden polling response</h1>"));
+			page.waitForCondition(() -> completedPolls(page) == 5);
+			assertEquals(0, heading(page, "Hidden polling response").count());
+			assertEquals(1, heading(page, "Lower_reading").count());
+			page.clock().runFor(300000);
+			assertEquals(5, requests.get());
+			page.evaluate("window.testHidden = false; document.dispatchEvent(new Event('visibilitychange'))");
+			page.clock().runFor(1);
+			page.waitForCondition(() -> completedPolls(page) == 6);
+			assertEquals(6, requests.get());
+		} finally {
+			page.evaluate("delete document.hidden");
+			page.evaluate("window.htmx.config.defaultSettleDelay = 1");
+			page.unroute(path);
+			page.clock().resume();
+		}
+	}
+
+	private int completedPolls(Page page) {
+		return ((Number) page.evaluate("window.completedPolls")).intValue();
 	}
 
 	@Test
@@ -488,6 +583,14 @@ class AdminBrowserIT {
 								() -> page.locator("#history-submit").click());
 						heading(page, "Relatieve vochtigheid (%)").waitFor();
 						assertTrue(page.locator("#request-feedback").isHidden());
+						// History traversal must reload a complete page, with its scripts and fresh session checks.
+						page.goBack();
+						heading(page, "Druk (hPa)").waitFor();
+						assertEquals("air_pressure", page.locator("#history-metric").inputValue());
+						assertEquals("undefined", page.evaluate("typeof window.historyFlowMarker"));
+						page.goForward();
+						heading(page, "Relatieve vochtigheid (%)").waitFor();
+						assertEquals("humidity", page.locator("#history-metric").inputValue());
 						page.route("**/history?**", route -> route.fulfill(new Route.FulfillOptions()
 								.setStatus(503).setContentType("text/html")
 								.setBody("<section id='history-view'><h1 id='error-title'>Tijdelijk niet beschikbaar</h1></section>")));
@@ -728,12 +831,11 @@ class AdminBrowserIT {
 			page.reload();
 			assertSecretAbsent(page, second);
 			assertEquals(1, rotations.get(), "History/refresh must not rotate twice");
-			// HTMX 2.0.8 keeps a path marker even with its HTML history cache disabled.
+			// HTMX 4 uses fresh full-page history reloads, with no browser storage cache.
 			assertTrue((Boolean) page.evaluate("""
 					() => localStorage.length === 0 &&
-					  Object.keys(sessionStorage).every(key => key === 'htmx-current-path-for-history') &&
-					  (sessionStorage.getItem('htmx-current-path-for-history') || '/admin/ui').startsWith('/admin/ui')
-					"""), "Only non-secret HTMX path metadata may remain; no cached HTML snapshots");
+					  sessionStorage.length === 0
+					"""), "HTMX must not persist page content or credentials in browser storage");
 			assertNoCredentials((String) page.evaluate(
 					"() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])"));
 		});

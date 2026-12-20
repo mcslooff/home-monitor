@@ -45,7 +45,7 @@ Dit voorkomt herhaling van dezelfde POST, niet twee afzonderlijk bevestigde
 acties in verschillende tabbladen.
 
 Secrets verschijnen uitsluitend in de succesvolle create/rotate-POST-response:
-een volledige `no-store`-pagina met `hx-history=false` en HTMX uitgeschakeld.
+een volledige `no-store`-pagina met `hx-ignore` en HTMX uitgeschakeld.
 Geen secret-GET, flash/session-opslag, download, URL, local/session storage of
 automatische retry. Alle invoer/metadata wordt door Thymeleaf ge-escaped.
 

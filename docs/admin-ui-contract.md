@@ -234,7 +234,7 @@ Voor #42/#45, samen met de sessiekeuze R1:
   login-navigatie, geen ingesloten loginfragment. Geen replay van mutatie na login.
   Authenticated niet-ADMIN krijgt `403`; ontbrekende CSRF eveneens `403`.
 - Alle beheer-/loginresponses `Cache-Control: no-store`; geen HTMX-history-
-  snapshots (`hx-history=false`), geen local/session storage of serviceworkercache
+  snapshots (HTMX 4 met `history: "reload"`), geen local/session storage of serviceworkercache
   voor beheerdata. Escape tekst; geen secrets in URLs, logs, foutmodellen of traces.
 - HTTP-wachtwoorden worden door ADMIN ingevoerd, niet teruggevuld of na opslag
   getoond. Behoud bestaande validatie (12 tekens, maximaal 72 UTF-8 bytes).

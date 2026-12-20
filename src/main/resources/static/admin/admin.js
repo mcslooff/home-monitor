@@ -1,20 +1,26 @@
 "use strict";
 
-document.addEventListener("htmx:configRequest", function (event) {
+const fragmentErrorStatuses = [400, 403, 404, 409, 503];
+
+document.addEventListener("htmx:config:request", function (event) {
     const token = document.querySelector('meta[name="_csrf"]');
     const header = document.querySelector('meta[name="_csrf_header"]');
-    if (token && header) event.detail.headers[header.content] = token.content;
+    if (token && header) event.detail.ctx.request.headers[header.content] = token.content;
 });
 
-document.addEventListener("htmx:beforeSwap", function (event) {
-    if ([400, 403, 404, 409, 503].includes(event.detail.xhr.status)) {
-        event.detail.shouldSwap = true;
-        event.detail.isError = false;
+document.addEventListener("htmx:before:swap", function (event) {
+    const { ctx, tasks } = event.detail;
+    // Keep the HTMX 2 error policy: only our expected HTML error fragments may swap.
+    if (ctx.response.status >= 400 && !fragmentErrorStatuses.includes(ctx.response.status)) {
+        event.preventDefault();
     }
+    // HTMX 4 removed allowScriptTags. All scripts load on full pages, never from fragments.
+    // The existing CSP separately forbids inline scripts and dynamic evaluation.
+    tasks.forEach(task => task.fragment.querySelectorAll("script").forEach(script => script.remove()));
 });
 
-document.addEventListener("htmx:afterSwap", function (event) {
-    if (!event.detail.elt?.closest("[data-live-view], #history-shell")) document.getElementById("content")?.focus();
+document.addEventListener("htmx:after:swap", function (event) {
+    if (!event.detail.ctx.sourceElement?.closest("[data-live-view], #history-shell")) document.getElementById("content")?.focus();
 });
 
 function clearPasswords(root) {
@@ -24,12 +30,15 @@ function clearPasswords(root) {
     });
 }
 
-document.addEventListener("htmx:afterRequest", function (event) {
-    clearPasswords(event.target);
+document.addEventListener("htmx:finally:request", function (event) {
+    clearPasswords(event.detail.ctx.sourceElement);
+    if (event.detail.ctx.request.form) clearPasswords(event.detail.ctx.request.form);
 });
 
-["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(name => {
-    document.addEventListener(name, function () {
+["htmx:error", "htmx:response:error"].forEach(name => {
+    document.addEventListener(name, function (event) {
+        // Expected server errors already render their own actionable HTML feedback.
+        if (name === "htmx:response:error" && fragmentErrorStatuses.includes(event.detail.ctx.response.status)) return;
         const feedback = document.getElementById("request-feedback");
         if (feedback) {
             feedback.hidden = false;

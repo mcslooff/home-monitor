@@ -73,14 +73,14 @@
         if (clearValues) values.replaceChildren();
     }
 
-    view.addEventListener("htmx:beforeRequest", event => {
-        if (event.detail.elt !== view) return;
+    view.addEventListener("htmx:before:request", event => {
+        if (event.detail.ctx.sourceElement !== view) return;
         if (stopped || document.hidden || active) {
             event.preventDefault();
             return;
         }
         cancelTimer();
-        active = event.detail.xhr;
+        active = event.detail.ctx;
     });
 
     view.addEventListener("click", event => {
@@ -90,19 +90,21 @@
         if (!active && !document.hidden) window.htmx.trigger(view, "dashboard-refresh");
     });
 
-    document.addEventListener("htmx:beforeSwap", event => {
-        if (!view.contains(event.detail.elt)) return;
+    document.addEventListener("htmx:before:swap", event => {
+        const ctx = event.detail.ctx;
+        if (ctx.sourceElement !== view) return;
         // Override the shared admin error-swap handler: never replace last good data with an error.
-        event.detail.shouldSwap = !stopped && !document.hidden && event.detail.xhr === active
-            && event.detail.xhr.status === 200;
-        if (event.detail.shouldSwap) {
-            previous = snapshot();
-            const element = document.activeElement;
-            focused = values.contains(element) ? element.id : null;
+        if (stopped || document.hidden || ctx !== active || ctx.response.status !== 200) {
+            event.preventDefault();
+            return;
         }
+        previous = snapshot();
+        const element = document.activeElement;
+        focused = values.contains(element) ? element.id : null;
     });
 
-    view.addEventListener("htmx:afterSwap", () => {
+    view.addEventListener("htmx:after:swap", event => {
+        if (event.detail.ctx !== active) return;
         showTrends();
         if (focused && document.activeElement === document.body) {
             (document.getElementById(focused) || document.getElementById("live-refresh"))?.focus();
@@ -110,12 +112,14 @@
         focused = null;
     });
 
-    view.addEventListener("htmx:afterRequest", event => {
-        if (event.detail.elt !== view || event.detail.xhr !== active) return;
-        const code = active.status;
+    // Unlike after:request, finally:request runs after swaps AND on timeout/network failure.
+    view.addEventListener("htmx:finally:request", event => {
+        if (event.detail.ctx !== active) return;
+        const code = active.response?.status || 0;
+        const redirect = active.response?.headers.get("HX-Redirect");
         active = null;
         if (stopped) return;
-        if ([400, 401, 403, 404].includes(code) || event.detail.xhr.getResponseHeader("HX-Redirect")) {
+        if ([400, 401, 403, 404].includes(code) || redirect) {
             stop("Automatisch verversen gestopt. Meld opnieuw aan of open het bronoverzicht.", code === 401 || code === 403);
             return;
         }

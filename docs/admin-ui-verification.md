@@ -109,10 +109,10 @@ volledige-pagina- en sessierevisietests blijven behouden.
 - Asserties op credentialvelden gebruiken booleans met vaste meldingen, geen
   expected/actual-output met een secret. Passwordvrije fout-/GET-responses en
   verdwenen secretvelden worden gecontroleerd.
-- Geen HTML-/credentialcache in local/session storage. HTMX 2.0.8 mag uitsluitend
-  zijn niet-geheime `htmx-current-path-for-history`-padmarker bewaren; de test
-  controleert de toegestane sleutel, het UI-pad en afwezigheid van credentials.
-  Dit is geen herstelde HTML-snapshot.
+- Geen HTML-/credentialcache in local/session storage. HTMX 4.0.2 gebruikt
+  volledige-paginaherlaadacties bij history traversal (`history: "reload"`).
+  De test controleert dat beide opslagruimten leeg blijven en terug/refresh
+  geen geheim herstelt. Zie de [HTMX 4-migratie](htmx4-migration.md).
 - Geen gevoelige browserdocumenten dumpen voor diagnose. Geheimen bestaan alleen
   in testgeheugen en tijdens de toegestane eenmalige POST-uitgifte.
 

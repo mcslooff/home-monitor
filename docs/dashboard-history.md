@@ -69,7 +69,7 @@ zie het deploymentbewijs hieronder.
 
 ## Grafiek en periodestatistieken
 
-Lokale HTMX 2.0.8 en server-rendered SVG, zonder CDN, chartlibrary, inline
+Lokale HTMX 4.0.2 en server-rendered SVG, zonder CDN, chartlibrary, inline
 script/eval, frontend-build of browser-MQTT. Zonder JavaScript werken dezelfde
 GET-formulieren, links, grafiek en tabellen.
 

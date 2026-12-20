@@ -14,7 +14,7 @@ public class AdminUiAssets implements WebMvcConfigurer {
 	@Override
 	public void addResourceHandlers(ResourceHandlerRegistry registry) {
 		registry.addResourceHandler("/admin/ui/assets/**", "/dashboard/assets/**").addResourceLocations("classpath:/static/admin/",
-				"classpath:/META-INF/resources/webjars/htmx.org/2.0.8/dist/");
+				"classpath:/META-INF/resources/webjars/htmx.org/4.0.2/dist/");
 	}
 
 	@Override

@@ -67,7 +67,8 @@ bestaande API's en leggen de door de eigenaar goedgekeurde lifecycle-/
 securityuitgangspunten vast.
 De basis uit #42 biedt `/admin/ui`: aanmelden met een bestaande actieve ADMIN,
 een server-rendered startpagina, HTMX-fragmenten en POST-afmelden. Thymeleaf en
-HTMX 2.0.8 worden lokaal uit de applicatie geleverd, zonder CDN/frontend-build.
+HTMX 4.0.2 worden lokaal uit de applicatie geleverd, zonder CDN/frontend-build.
+De [HTMX 4-migratie](docs/htmx4-migration.md) beschrijft de event-, fout- en historyafhandeling.
 Het [MQTT-beheerscherm uit #45](docs/mqtt-admin-ui.md) onder
 `/admin/ui/mqtt-identities` biedt DEVICE/SERVICE-provisioning, detail, enable/
 disable, rotatie, delete en exact grant/revoke. Secrets verschijnen uitsluitend
