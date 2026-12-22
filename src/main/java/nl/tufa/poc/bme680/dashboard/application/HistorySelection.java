@@ -14,6 +14,8 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryCursor;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementMetric;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
+import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketLimitException;
+import nl.tufa.poc.bme680.dashboard.application.HistoryFilterException.Problem;
 
 /** URL policy only: all returned boundaries are concrete UTC instants, never relative cursors. */
 public record HistorySelection(MeasurementWindow window, MeasurementMetric metric, MeasurementBucketPeriod period,
@@ -24,20 +26,26 @@ public record HistorySelection(MeasurementWindow window, MeasurementMetric metri
 			MeasurementBucketPeriod.MONTH, MeasurementBucketPeriod.QUARTER, MeasurementBucketPeriod.YEAR);
 
 	public static HistorySelection parse(String source, Map<String, String> parameters, Instant now, boolean periods) {
+		MeasurementWindow.requireDeviceId(source);
 		if (!KEYS.containsAll(parameters.keySet()) || !periods && parameters.containsKey("period")
 				|| periods && parameters.containsKey("cursor")) {
 			throw new IllegalArgumentException("Invalid history parameters");
 		}
-		var metric = MeasurementMetric.valueOf(parameters.getOrDefault("metric", "temperature").toUpperCase(Locale.ROOT));
+		MeasurementMetric metric;
+		try {
+			metric = MeasurementMetric.valueOf(parameters.getOrDefault("metric", "temperature").toUpperCase(Locale.ROOT));
+		} catch (IllegalArgumentException invalid) {
+			throw new HistoryFilterException("metric", Problem.METRIC);
+		}
 		Instant from;
 		Instant to;
 		boolean explicit = parameters.containsKey("from") || parameters.containsKey("to");
 		if (explicit) {
 			if (parameters.containsKey("range")) {
-				throw new IllegalArgumentException("Choose preset or explicit range, not both");
+				throw new HistoryFilterException("range", Problem.MIXED_WINDOW);
 			}
-			from = offsetInstant(parameters.get("from"));
-			to = offsetInstant(parameters.get("to"));
+			from = boundary(parameters.get("from"), "from");
+			to = boundary(parameters.get("to"), "to");
 		} else {
 			if (parameters.containsKey("cursor")) {
 				throw new IllegalArgumentException("Paging requires concrete bounds");
@@ -47,23 +55,69 @@ public record HistorySelection(MeasurementWindow window, MeasurementMetric metri
 				case "24h" -> Duration.ofHours(24);
 				case "7d" -> Duration.ofDays(7);
 				case "30d" -> Duration.ofDays(30);
-				default -> throw new IllegalArgumentException("Invalid preset");
+				default -> throw new HistoryFilterException("range", Problem.RANGE);
 			};
 			to = now;
 			from = to.minus(duration);
 		}
-		var window = new MeasurementWindow(source, from, to);
+		MeasurementWindow window;
+		try {
+			window = new MeasurementWindow(source, from, to);
+		} catch (IllegalArgumentException invalid) {
+			if (!from.isBefore(to)) {
+				throw new HistoryFilterException("to", Problem.ORDER);
+			}
+			if (Duration.between(from, to).compareTo(Duration.ofDays(366)) > 0) {
+				throw new HistoryFilterException(Map.of("from", Problem.WINDOW_LENGTH, "to", Problem.WINDOW_LENGTH), from, to);
+			}
+			if (from.isBefore(Instant.ofEpochSecond(1))) {
+				throw new HistoryFilterException("from", Problem.STORAGE_RANGE);
+			}
+			if (to.isAfter(Instant.ofEpochSecond(253402300800L))) {
+				throw new HistoryFilterException("to", Problem.STORAGE_RANGE);
+			}
+			throw invalid;
+		}
 		MeasurementBucketPeriod period = null;
 		if (periods) {
-			period = MeasurementBucketPeriod.valueOf(parameters.getOrDefault("period", "day").toUpperCase(Locale.ROOT));
-			if (!PERIODS.contains(period)) {
-				throw new IllegalArgumentException("Invalid calendar period");
+			try {
+				period = MeasurementBucketPeriod.valueOf(parameters.getOrDefault("period", "day").toUpperCase(Locale.ROOT));
+			} catch (IllegalArgumentException invalid) {
+				throw new HistoryFilterException("period", Problem.PERIOD);
 			}
-			period.spans(window);
+			if (!PERIODS.contains(period)) {
+				throw new HistoryFilterException("period", Problem.PERIOD);
+			}
+			try {
+				period.spans(window);
+			} catch (MeasurementBucketLimitException limit) {
+				throw new HistoryFilterException(Map.of("period", Problem.POINT_LIMIT,
+						"from", Problem.POINT_LIMIT, "to", Problem.POINT_LIMIT), from, to);
+			}
 		}
 		var selection = new HistorySelection(window, metric, period, null);
 		var cursor = parameters.containsKey("cursor") ? selection.decode(parameters.get("cursor")) : null;
 		return new HistorySelection(window, metric, period, cursor);
+	}
+
+	private static Instant boundary(String value, String field) {
+		if (value == null || value.isBlank()) {
+			throw new HistoryFilterException(field, Problem.REQUIRED);
+		}
+		if (value.length() > 64) {
+			throw new HistoryFilterException(field, Problem.ISO_OFFSET);
+		}
+		OffsetDateTime parsed;
+		try {
+			parsed = OffsetDateTime.parse(value);
+		} catch (DateTimeException invalid) {
+			throw new HistoryFilterException(field, Problem.ISO_OFFSET);
+		}
+		if (!parsed.getOffset().equals(java.time.ZoneOffset.UTC)
+				&& !MeasurementBucketPeriod.DISPLAY_ZONE.getRules().getValidOffsets(parsed.toLocalDateTime()).contains(parsed.getOffset())) {
+			throw new HistoryFilterException(field, Problem.AMSTERDAM_OFFSET);
+		}
+		return parsed.toInstant();
 	}
 
 	private static Instant offsetInstant(String value) {

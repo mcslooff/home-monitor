@@ -1130,6 +1130,75 @@ class HttpUserSecurityIT {
 		}
 	}
 
+	@Test
+	void testHistoricalFilterErrorsPreserveEditableContextAndRecoverWithoutReturningToTheDashboard() throws Exception {
+		var account = dashboardAccount(prefix + "filterrecovery", "test-filter-recovery-secret", Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), "test-filter-recovery-secret", new MockHttpSession());
+		String source = prefix + "recover";
+		var time = java.time.Instant.parse("2026-10-25T00:45:00Z");
+		context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class)
+				.store(liveRow(source, "Recovery_fixture", time, time, "21.125"));
+		String path = "/dashboard/sources/" + source + "/periods";
+		for (boolean htmx : new boolean[]{true, false}) {
+			var invalid = mvc.perform(get(path).session(session).header("HX-Request", Boolean.toString(htmx))
+							.param("metric", "humidity").param("period", "hour")
+							.param("from", "2026-10-25T02:30:00").param("to", "2026-10-25T03:30:00+01:00"))
+					.andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", containsString("no-store")))
+					.andExpect(header().string("Vary", "HX-Request")).andReturn();
+			var form = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryFilterRecovery.Form)
+					invalid.getModelAndView().getModel().get("form");
+			assertEquals("humidity", form.metric());
+			assertEquals("hour", form.period());
+			assertEquals(source, form.source());
+			assertEquals("2026-10-25T02:30:00", form.from());
+			assertEquals("2026-10-25T03:30:00+01:00", form.to());
+			assertTrue(form.errors().containsKey("from"));
+			String html = invalid.getResponse().getContentAsString();
+			assertEquals(!htmx, html.contains("<html"));
+			assertTrue(html.contains("id=\"filter-errors\""));
+			assertTrue(html.contains("aria-invalid=\"true\""));
+			assertTrue(html.contains("ISO-8601 met UTC-offset"));
+			assertTrue(html.contains("Er is geen grafiek"));
+			assertFalse(html.contains("<svg"));
+			assertFalse(html.contains("history-chart"));
+			mvc.perform(get(path).session(session).header("HX-Request", Boolean.toString(htmx))
+							.param("metric", form.metric()).param("period", form.period())
+							.param("from", "2026-10-25T02:30:00+02:00").param("to", form.to()))
+					.andExpect(status().isOk()).andExpect(content().string(containsString("<svg")))
+					.andExpect(content().string(not(containsString("id=\"filter-errors\""))));
+		}
+		var budget = mvc.perform(get(path).session(session).param("metric", "humidity").param("period", "minute")
+						.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-26T00:00:00Z"))
+				.andExpect(status().isBadRequest()).andReturn();
+		var form = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryFilterRecovery.Form)
+				budget.getModelAndView().getModel().get("form");
+		assertEquals("minute", form.period());
+		assertEquals("2026-10-25T00:00:00Z", form.from());
+		assertEquals("2026-10-26T00:00:00Z", form.to());
+		assertTrue(form.errors().get("period").contains("600"));
+	}
+
+	@Test
+	void testWeatherFilterCorrectionKeepsMetricAndRawBoundsWithoutMaskingAnInvalidSelectionAsData() throws Exception {
+		var account = dashboardAccount(prefix + "weatherrecovery", "test-weather-recovery-secret", Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), "test-weather-recovery-secret", new MockHttpSession());
+		for (boolean htmx : new boolean[]{true, false}) {
+			var invalid = mvc.perform(get("/dashboard/weather/history").session(session).header("HX-Request", Boolean.toString(htmx))
+							.param("metric", "rh").param("from", "2026-10-25T02:30:00").param("to", "2026-10-25T03:30:00+01:00"))
+					.andExpect(status().isBadRequest()).andReturn();
+			var form = (nl.tufa.poc.bme680.dashboard.infrastructure.web.HistoryFilterRecovery.Form)
+					invalid.getModelAndView().getModel().get("form");
+			assertEquals("rh", form.metric());
+			assertEquals("2026-10-25T02:30:00", form.from());
+			assertEquals("2026-10-25T03:30:00+01:00", form.to());
+			assertTrue(form.errors().containsKey("from"));
+			assertFalse(invalid.getResponse().getContentAsString().contains("<svg"));
+			mvc.perform(get("/dashboard/weather/history").session(session).header("HX-Request", Boolean.toString(htmx))
+							.param("metric", form.metric()).param("from", "2026-10-25T02:30:00+02:00").param("to", form.to()))
+					.andExpect(status().isOk()).andExpect(content().string(not(containsString("id=\"filter-errors\""))));
+		}
+	}
+
 	private UserSummary dashboardAccount(String name, String password, Set<Role> roles) {
 		var account = context.getBean(UserAdministrationService.class).create(name, password, true, roles);
 		dashboardAccounts.add(account.id());

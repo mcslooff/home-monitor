@@ -266,6 +266,15 @@ Dit adres en een groene build zijn geen nieuwe uitrol- of inrichtingstoestemming
 | Oudere gegevens / vaste link | **Vorig/volgend rapportage venster** en **Vaste link** bewaren bron/meetwaarde en concrete UTC-grenzen. Selecteer een ander venster voor oudere historie; geen export of publieke historie-API |
 | Handmatig verversen | **Vernieuwen** op actuele pagina's. JS gebruikt dezelfde begrensde requestflow als polling; zonder JS gewone GET. Historie/periodes verversen alleen op verzoek |
 
+**Filters corrigeren:** een bekende fout in een historische tijdgrens of een
+overschreden tijd-/puntenbudget toont **Controleer je invoer** met het formulier
+eronder. Bron, geldige meetwaarde/aggregatie en ingevoerde tijdgrenzen blijven
+beschikbaar; corrigeer de gemarkeerde velden en kies opnieuw **Toepassen**.
+Er staat dan geen oude grafiek als resultaat van de ongeldige selectie.
+Ook KNMI-historie en gebruik zonder JavaScript ondersteunen deze correctiestap.
+Een onbekende bron, verlopen sessie of onbeschikbare opslag blijft een andere
+fout; verander daarvoor niet willekeurig de tijdgrenzen.
+
 **Tijd en gegevens:** UI-tijden zijn Europe/Amsterdam met UTC-offset; opslag
 en filtergrenzen zijn UTC/Instant. 7/30 dagen zijn verstreken tijd, geen lokale
 kalenderweken/-maanden. Minuten/uren zijn UTC-buckets; kalenderdagen kunnen

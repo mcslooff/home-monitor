@@ -43,12 +43,16 @@ public class HistoryUiController {
 		model.addAttribute("history", history);
 		model.addAttribute("periodMode", periods);
 		model.addAttribute("metrics", HistoryMetric.ALL);
-		model.addAttribute("periodOptions", java.util.List.of(MeasurementBucketPeriod.MINUTE, MeasurementBucketPeriod.HOUR,
+		model.addAttribute("periodOptions", periodOptions());
+		return BrowserResponses.isFragment(request) ? "dashboard/history :: content" : "dashboard/history";
+	}
+
+	static java.util.List<PeriodOption> periodOptions() {
+		return java.util.List.of(MeasurementBucketPeriod.MINUTE, MeasurementBucketPeriod.HOUR,
 				MeasurementBucketPeriod.DAY, MeasurementBucketPeriod.WEEK, MeasurementBucketPeriod.MONTH,
 				MeasurementBucketPeriod.QUARTER, MeasurementBucketPeriod.YEAR).stream()
 				.map(period -> new PeriodOption(period.name().toLowerCase(java.util.Locale.ROOT), HistoryView.resolution(period), period))
-				.toList());
-		return BrowserResponses.isFragment(request) ? "dashboard/history :: content" : "dashboard/history";
+				.toList();
 	}
 
 	public record PeriodOption(String key, String label, MeasurementBucketPeriod value) { }

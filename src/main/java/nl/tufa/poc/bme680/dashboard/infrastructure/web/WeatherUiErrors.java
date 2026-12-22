@@ -6,17 +6,24 @@ import java.time.DateTimeException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.servlet.ModelAndView;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.security.BrowserResponses;
 import nl.tufa.poc.bme680.weather.domain.port.WeatherPersistenceFailure;
+import nl.tufa.poc.bme680.dashboard.application.HistoryFilterException;
 
 @ControllerAdvice(assignableTypes = WeatherUiController.class)
 @RequiredArgsConstructor
 public class WeatherUiErrors {
 	private final BrowserResponses responses;
+
+	@ExceptionHandler(HistoryFilterException.class)
+	public ModelAndView filters(HistoryFilterException failure, HttpServletRequest request, HttpServletResponse response) {
+		return HistoryFilterRecovery.view(failure, request, response);
+	}
 
 	@ExceptionHandler({IllegalArgumentException.class, DateTimeException.class, ServletRequestBindingException.class})
 	public void invalid(HttpServletRequest request, HttpServletResponse response) throws IOException {

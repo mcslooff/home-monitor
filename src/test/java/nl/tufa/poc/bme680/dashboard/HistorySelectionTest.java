@@ -17,9 +17,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import nl.tufa.poc.bme680.dashboard.application.HistorySelection;
+import nl.tufa.poc.bme680.dashboard.application.HistoryFilterException;
 import nl.tufa.poc.bme680.dashboard.application.ReadHistoricalMeasurements;
 import nl.tufa.poc.bme680.measurement.application.ReadMeasurements;
-import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketLimitException;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryCursor;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementMetric;
 
@@ -79,7 +79,7 @@ class HistorySelectionTest {
 			assertEquals(period, selected.period().name().toLowerCase(java.util.Locale.ROOT));
 			assertTrue(selected.period().spans(selected.window()).size() <= 600);
 		}
-		assertThrows(MeasurementBucketLimitException.class,
+		assertThrows(HistoryFilterException.class,
 				() -> HistorySelection.parse("Room", Map.of("period", "minute"), now, true));
 		assertThrows(IllegalArgumentException.class,
 				() -> HistorySelection.parse("Room", Map.of("period", "raw"), now, true));
