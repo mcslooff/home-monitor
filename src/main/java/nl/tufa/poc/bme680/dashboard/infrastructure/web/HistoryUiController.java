@@ -9,8 +9,10 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.view.RedirectView;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.dashboard.application.ReadHistoricalMeasurements;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
@@ -22,8 +24,8 @@ public class HistoryUiController {
 	private final ReadHistoricalMeasurements measurements;
 
 	@GetMapping({"/dashboard/sources/{deviceId}/history", "/dashboard/sources/{deviceId}/periods"})
-	public String history(@PathVariable String deviceId, @RequestParam MultiValueMap<String, String> parameters,
-			Model model, HttpServletRequest request) {
+	public Object history(@PathVariable String deviceId, @RequestParam MultiValueMap<String, String> parameters,
+			Model model, HttpServletRequest request, HttpServletResponse response) {
 		boolean periods = BrowserResponses.path(request).endsWith("/periods");
 		if (parameters.values().stream().anyMatch(values -> values.size() != 1)) {
 			throw new IllegalArgumentException("Duplicate filter");
@@ -31,7 +33,14 @@ public class HistoryUiController {
 		Map<String, String> filters = parameters.entrySet().stream()
 				.collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().getFirst()));
 		var page = measurements.load(deviceId, filters, periods);
-		model.addAttribute("history", HistoryView.from(page, request.getContextPath() + "/dashboard/sources/" + deviceId));
+		var history = HistoryView.from(page, request.getContextPath() + "/dashboard/sources/" + deviceId);
+		if (!filters.containsKey("from") && !BrowserResponses.isFragment(request)) {
+			var redirect = new RedirectView(history.links().canonical(), false);
+			redirect.setExposeModelAttributes(false);
+			return redirect;
+		}
+		response.setHeader("HX-Push-Url", history.links().canonical());
+		model.addAttribute("history", history);
 		model.addAttribute("periodMode", periods);
 		model.addAttribute("metrics", HistoryMetric.ALL);
 		model.addAttribute("periodOptions", java.util.List.of(MeasurementBucketPeriod.MINUTE, MeasurementBucketPeriod.HOUR,

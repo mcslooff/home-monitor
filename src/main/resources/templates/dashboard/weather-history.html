@@ -6,27 +6,44 @@
 <main id="content" tabindex="-1">
   <h1>Historische KNMI-waarnemingen</h1>
   <p>Rotterdam Airport, circa 24 km van Zuid-Beijerland. Tijden: Europe/Amsterdam met UTC-offset.</p>
-  <a th:href="@{/dashboard/weather}">Actuele KNMI-waarneming</a>
+  <nav class="section-nav" aria-label="KNMI-weergave">
+    <a th:href="@{/dashboard/weather}">Actuele KNMI-waarneming</a>
+    <a th:href="${canonical}">Vaste link</a>
+  </nav>
   <section class="panel">
     <h2>Filters</h2>
-    <form method="get" th:action="@{/dashboard/weather/history}" class="history-filters">
+    <form method="get" th:action="@{/dashboard/weather/history}" class="history-filters" data-window-form autocomplete="off">
       <div><label for="weather-metric">Meetwaarde</label><select name="metric" id="weather-metric">
         <option th:each="metric : ${metrics}" th:value="${metric.key}" th:text="${metric.label}" th:selected="${metric.key == history.field.key}"></option>
       </select></div>
-      <div><label for="weather-range">Venster</label><select name="range" id="weather-range">
-        <option value="1h" th:selected="${range == '1h'}">1 uur</option>
-        <option value="24h" th:selected="${range == '24h'}">24 uur</option>
-        <option value="4d" th:selected="${range == '4d'}">4 dagen (4 × 24 uur)</option>
+      <div data-window-picker hidden><label for="weather-range">Venster</label>
+        <select id="weather-range" data-window-choice disabled aria-describedby="window-help">
+        <option value="custom" selected>Aangepast tijdvak</option>
+        <option value="1h">1 uur</option>
+        <option value="24h">24 uur</option>
+        <option value="4d">4 dagen (4 × 24 uur)</option>
       </select></div>
       <button type="submit">Toepassen</button>
+      <p class="help" id="window-help">Een andere meetwaarde behoudt het getoonde tijdvak.
+        Alleen een nieuw snel venster rekent opnieuw vanaf nu.</p>
+      <details data-window-details>
+        <summary>Aangepast tijdvak — geavanceerde tijdgrenzen</summary>
+        <fieldset data-window-bounds>
+          <legend>Concrete tijdgrenzen</legend>
+          <label for="weather-from">Van, inclusief (ISO-8601 met offset)</label><input id="weather-from" name="from" required maxlength="64" th:value="${history.from}">
+          <label for="weather-to">Tot, exclusief (ISO-8601 met offset)</label><input id="weather-to" name="to" required maxlength="64" th:value="${history.to}">
+          <p>Hele seconden, maximaal vier verstreken dagen en 600 bronpunten.</p>
+        </fieldset>
+      </details>
     </form>
-    <form method="get" th:action="@{/dashboard/weather/history}" class="form-stack">
-      <input type="hidden" name="metric" th:value="${history.field.key}">
-      <label for="weather-from">Van, inclusief (ISO-8601 met offset)</label><input id="weather-from" name="from" required maxlength="64" th:value="${history.from}">
-      <label for="weather-to">Tot, exclusief (ISO-8601 met offset)</label><input id="weather-to" name="to" required maxlength="64" th:value="${history.to}">
-      <p>Hele seconden, maximaal vier verstreken dagen en 600 bronpunten.</p>
-      <button type="submit">Tijdgrenzen toepassen</button>
-    </form>
+    <noscript>
+      <p>Nieuw snel venster voor de getoonde meetwaarde. Pas een gewijzigde meetwaarde eerst toe.</p>
+      <nav class="section-nav" aria-label="Snelle vensters">
+        <a th:href="@{/dashboard/weather/history(metric=${history.field.key},range='1h')}">1 uur</a>
+        <a th:href="@{/dashboard/weather/history(metric=${history.field.key},range='24h')}">24 uur</a>
+        <a th:href="@{/dashboard/weather/history(metric=${history.field.key},range='4d')}">4 dagen (4 × 24 uur)</a>
+      </nav>
+    </noscript>
   </section>
   <section class="panel">
     <h2 th:text="${history.field.label + ' (' + history.field.unit + ')'}"></h2>

@@ -1263,6 +1263,18 @@ class HttpUserSecurityIT {
 		}
 		repository.store(liveRow(id, "Second_autumn_hour", time.plusSeconds(3600), time.plusSeconds(3601), "99"));
 		String path = "/dashboard/sources/" + id;
+		for (String preset : List.of("7d", "30d")) {
+			String canonical = mvc.perform(get(path + "/history").session(session).param("metric", "humidity").param("range", preset))
+					.andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+			assertTrue(canonical.startsWith(path + "/history?metric=humidity&from="));
+			assertFalse(canonical.contains("range="));
+			mvc.perform(get(canonical).session(session)).andExpect(status().isOk());
+			String pushed = mvc.perform(get(path + "/history").session(session).header("HX-Request", "true")
+							.param("metric", "humidity").param("range", preset))
+					.andExpect(status().isOk()).andReturn().getResponse().getHeader("HX-Push-Url");
+			assertTrue(pushed.startsWith(path + "/history?metric=humidity&from="));
+			assertFalse(pushed.contains("range="));
+		}
 		for (boolean htmx : new boolean[]{true, false}) {
 			var result = mvc.perform(get(path + "/history").session(session).header("HX-Request", Boolean.toString(htmx))
 							.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-25T03:00:00Z"))
@@ -1297,7 +1309,7 @@ class HttpUserSecurityIT {
 			assertTrue(periods.contains("Geen metingen in deze periode."));
 		}
 		mvc.perform(get(path + "/history").session(session).param("metric", "humidity"))
-				.andExpect(status().isOk()).andExpect(content().string(containsString("Relatieve vochtigheid (%)")));
+				.andExpect(status().isFound()).andExpect(redirectedUrlPattern(path + "/history?metric=humidity&from=*&to=*"));
 		mvc.perform(get(path + "/history").session(session).param("from", "2026-10-26T00:00:00Z").param("to", "2026-10-27T00:00:00Z"))
 				.andExpect(status().isOk()).andExpect(content().string(containsString("Geen metingen in dit rapportage venster.")));
 		mvc.perform(get(path + "/history").session(session).param("metric", "humidity", "temperature"))

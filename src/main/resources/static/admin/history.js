@@ -1,5 +1,36 @@
 "use strict";
 
+// Enhance a working, concrete-window GET form. Only one kind of boundary is ever submitted.
+(() => {
+    const initialized = new WeakSet();
+    function initialize() {
+        document.querySelectorAll("[data-window-form]").forEach(form => {
+            if (initialized.has(form)) return;
+            initialized.add(form);
+            const choice = form.querySelector("[data-window-choice]");
+            const bounds = form.querySelector("[data-window-bounds]");
+            const details = form.querySelector("[data-window-details]");
+            function selectWindow() {
+                const custom = choice.value === "custom";
+                bounds.disabled = !custom;
+                if (custom) choice.removeAttribute("name");
+                else {
+                    choice.name = "range";
+                    details.open = false;
+                }
+            }
+            selectWindow();
+            choice.disabled = false;
+            form.querySelector("[data-window-picker]").hidden = false;
+            choice.addEventListener("change", selectWindow);
+            // Native validation must be able to focus a field inside the collapsed advanced controls.
+            form.addEventListener("invalid", () => { details.open = true; }, true);
+        });
+    }
+    initialize();
+    document.addEventListener("htmx:after:swap", initialize);
+})();
+
 (() => {
     const shell = document.getElementById("history-shell");
     if (!shell || !window.htmx) return;

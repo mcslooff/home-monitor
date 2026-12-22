@@ -212,9 +212,11 @@ class AdminBrowserIT {
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
 					heading(page, "Historische meetgegevens").waitFor();
-					assertTrue(page.url().endsWith("/history?metric=humidity&range=24h"));
+					assertTrue(page.url().contains("/history?metric=humidity&from="));
+					assertFalse(page.url().contains("range="));
 					assertEquals("humidity", page.locator("#history-metric").inputValue());
 					if (login == 0) {
+						target = page.url();
 						long actor = application.getBean(nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository.class)
 								.findByUsername(username).orElseThrow().id();
 						service.setEnabled(actor, account.id(), false);
@@ -278,9 +280,13 @@ class AdminBrowserIT {
 						assertFalse(page.content().contains("geen lokale sensormeting"));
 						assertFalse(page.content().contains("Geen neerslagsommen"));
 						assertFalse(page.content().contains("geen aanvragen bij KNMI door deze pagina"));
-						page.locator("#weather-range").selectOption("4d");
-						button(page, "Toepassen").click();
-						assertEquals("4d", page.locator("#weather-range").inputValue());
+						if (javascript) {
+							page.locator("#weather-range").selectOption("4d");
+							button(page, "Toepassen").click();
+							page.waitForCondition(() -> page.locator("#weather-range").inputValue().equals("custom"));
+						} else {
+							link(page, "4 dagen (4 × 24 uur)").click();
+						}
 						page.locator("#weather-metric").selectOption("pwc");
 						button(page, "Toepassen").click();
 						assertEquals(0, page.locator("svg").count());
@@ -694,7 +700,7 @@ class AdminBrowserIT {
 					heading(page, "Periodeoverzicht").waitFor();
 					assertFalse(page.url().contains("cursor="));
 					page.locator("#history-period").selectOption("month");
-					assertEquals(2, page.getByLabel("Aggregatie niveau", new Page.GetByLabelOptions().setExact(true)).count());
+					assertEquals(1, page.getByLabel("Aggregatie niveau", new Page.GetByLabelOptions().setExact(true)).count());
 					page.locator("#history-submit").click();
 					page.waitForCondition(() -> page.url().contains("period=month"));
 					assertTrue(page.content().contains("Gedeeltelijke periode"));
@@ -703,11 +709,13 @@ class AdminBrowserIT {
 					page.setViewportSize(390, 844);
 					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
 					assertNoCredentials(page.content());
+					page.locator("[data-window-details] summary").click();
 					page.locator("#history-from").fill("2020-01-01T00:00:00Z");
 					page.locator("#history-to").fill("2020-01-02T00:00:00Z");
 					page.locator("#history-submit").click();
 					page.getByText("Geen metingen in dit rapportage venster.", new Page.GetByTextOptions().setExact(true)).waitFor();
 					assertEquals(0, page.locator("svg").count());
+					page.locator("[data-window-details] summary").click();
 					page.locator("#history-from").fill("2020-01-01T00:00:00");
 					page.locator("#history-submit").click();
 					heading(page, "Controleer je invoer").waitFor();
@@ -719,6 +727,156 @@ class AdminBrowserIT {
 				}
 			}
 		});
+	}
+
+	@Test
+	@Timeout(180)
+	void testSensorHistoryPresetsBecomeConcreteAndSurviveMetricAggregationAndHistoryChanges() {
+		BrowserSmokeChecks.run(Step.HISTORY, () -> {
+			String name = prefix + "windowuser";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			String source = prefix + "window";
+			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+			application.getBean(MeasurementRepository.class).store(browserReading(source, "Window_fixture", now, now));
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					page.navigate(base + "/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					var mixed = mixedWindowRequests(page);
+					for (String preset : List.of("7d", "30d")) {
+						page.navigate(base + "/dashboard/sources/" + source + "/history");
+						if (javascript) {
+							page.locator("#history-range").selectOption(preset);
+							assertTrue(page.locator("#history-from").isDisabled());
+							applyWindowFilters(page);
+							page.waitForCondition(() -> page.url().contains("from="));
+							page.waitForCondition(() -> page.locator("#history-range").inputValue().equals("custom"));
+						} else {
+							link(page, preset.equals("7d") ? "7 dagen (7 × 24 uur)" : "30 dagen (30 × 24 uur)").click();
+						}
+						var bounds = windowBounds(page, "history");
+						assertEquals(preset.equals("7d") ? 7 : 30,
+								java.time.Duration.between(Instant.parse(bounds.get(0)), Instant.parse(bounds.get(1))).toDays());
+						assertEquals("custom", page.locator("#history-range").inputValue());
+						assertEquals(1, page.locator("[data-window-form]").count());
+						assertEquals(1, page.locator("select[name=metric]").count());
+						assertEquals(1, button(page, "Toepassen").count());
+						page.locator("#history-metric").selectOption("humidity");
+						applyWindowFilters(page);
+						heading(page, "Relatieve vochtigheid (%)").waitFor();
+						assertEquals(bounds, windowBounds(page, "history"));
+						assertFalse(page.url().contains("range="));
+						page.goBack();
+						page.waitForCondition(() -> page.locator("#history-metric").inputValue().equals("temperature"));
+						assertEquals(bounds, windowBounds(page, "history"));
+						page.goForward();
+						page.waitForCondition(() -> page.locator("#history-metric").inputValue().equals("humidity"));
+						assertEquals(bounds, windowBounds(page, "history"));
+						link(page, "Vaste link").click();
+						assertEquals(bounds, windowBounds(page, "history"));
+						link(page, "Periodeoverzicht").click();
+						heading(page, "Periodeoverzicht").waitFor();
+						assertEquals(bounds, windowBounds(page, "history"));
+						page.locator("#history-period").selectOption("month");
+						applyWindowFilters(page);
+						page.waitForCondition(() -> page.url().contains("period=month"));
+						assertEquals(bounds, windowBounds(page, "history"));
+						page.goBack();
+						page.waitForCondition(() -> page.locator("#history-period").inputValue().equals("day"));
+						assertEquals(bounds, windowBounds(page, "history"));
+						page.goForward();
+						page.waitForCondition(() -> page.locator("#history-period").inputValue().equals("month"));
+						assertEquals(bounds, windowBounds(page, "history"));
+						assertEquals("humidity", page.locator("#history-metric").inputValue());
+						page.setViewportSize(390, 844);
+						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+						assertEquals(0, page.locator("#history-view > table").count());
+					}
+					assertEquals(0, mixed.get(), "Preset and concrete boundaries must never be submitted together");
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(120)
+	void testWeatherHistoryUsesOneMetricAndPreservesExplicitWindowWithAndWithoutJavascript() {
+		BrowserSmokeChecks.run(Step.HISTORY, () -> {
+			String name = prefix + "weatherwindow";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					page.navigate(base + "/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					var mixed = mixedWindowRequests(page);
+					page.navigate(base + "/dashboard/weather/history?range=4d");
+					var bounds = windowBounds(page, "weather");
+					assertEquals(4, java.time.Duration.between(Instant.parse(bounds.get(0)), Instant.parse(bounds.get(1))).toDays());
+					assertEquals("custom", page.locator("#weather-range").inputValue());
+					assertEquals(1, page.locator("[data-window-form]").count());
+					assertEquals(1, page.locator("[name=metric]").count());
+					assertEquals(1, button(page, "Toepassen").count());
+					page.locator("#weather-metric").selectOption("pwc");
+					// Open the advanced controls with the keyboard; there is still only one metric and submit.
+					page.locator("[data-window-details] summary").focus();
+					page.keyboard().press("Enter");
+					assertTrue(page.locator("#weather-from").isVisible());
+					page.locator("#weather-from").fill("2026-10-25T02:00:00+02:00");
+					page.locator("#weather-to").fill("2026-10-25T03:00:00+01:00");
+					applyWindowFilters(page);
+					page.waitForCondition(() -> page.url().contains("metric=pwc"));
+					var explicit = List.of("2026-10-25T00:00:00Z", "2026-10-25T02:00:00Z");
+					assertEquals(explicit, windowBounds(page, "weather"));
+					assertFalse(page.url().contains("range="));
+					page.locator("#weather-metric").selectOption("ta");
+					applyWindowFilters(page);
+					page.waitForCondition(() -> page.url().contains("metric=ta"));
+					assertEquals(explicit, windowBounds(page, "weather"));
+					page.goBack();
+					page.waitForCondition(() -> page.locator("#weather-metric").inputValue().equals("pwc"));
+					assertEquals(explicit, windowBounds(page, "weather"));
+					page.goForward();
+					page.waitForCondition(() -> page.locator("#weather-metric").inputValue().equals("ta"));
+					assertEquals(explicit, windowBounds(page, "weather"));
+					assertEquals(0, mixed.get());
+				}
+			}
+		});
+	}
+
+	private void applyWindowFilters(Page page) {
+		page.locator("[data-window-form]").evaluate("form => form.dataset.browserBeforeFilter = 'true'");
+		button(page, "Toepassen").click();
+		// URL updates alone can precede the HTMX swap; wait for the actual new server-rendered form.
+		page.waitForCondition(() -> page.locator("[data-browser-before-filter]").count() == 0);
+	}
+
+	private List<String> windowBounds(Page page, String id) {
+		return List.of(page.locator("#" + id + "-from").inputValue(), page.locator("#" + id + "-to").inputValue());
+	}
+
+	private AtomicInteger mixedWindowRequests(Page page) {
+		var count = new AtomicInteger();
+		page.onRequest(request -> {
+			if (request.url().contains("range=") && (request.url().contains("from=") || request.url().contains("to="))) {
+				count.incrementAndGet();
+			}
+		});
+		return count;
 	}
 
 	private void loadScript(Page page, String resource) throws Exception {

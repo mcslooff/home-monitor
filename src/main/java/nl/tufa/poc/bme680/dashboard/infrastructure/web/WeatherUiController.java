@@ -7,6 +7,10 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.view.RedirectView;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.dashboard.application.ReadWeather;
@@ -25,11 +29,21 @@ public class WeatherUiController {
 	}
 
 	@GetMapping("/history")
-	public String history(@RequestParam(required = false) String metric, @RequestParam(required = false) String from,
-			@RequestParam(required = false) String to, @RequestParam(required = false) String range, Model model) {
-		model.addAttribute("history", WeatherHistoryView.from(weather.history(metric, from, to, range)));
+	public Object history(@RequestParam(required = false) String metric, @RequestParam(required = false) String from,
+			@RequestParam(required = false) String to, @RequestParam(required = false) String range, Model model,
+			HttpServletRequest request) {
+		var history = WeatherHistoryView.from(weather.history(metric, from, to, range));
+		String canonical = UriComponentsBuilder.fromPath(request.getContextPath() + "/dashboard/weather/history")
+				.queryParam("metric", history.field().key()).queryParam("from", history.from()).queryParam("to", history.to())
+				.build().encode().toUriString();
+		if (from == null) {
+			var redirect = new RedirectView(canonical, false);
+			redirect.setExposeModelAttributes(false);
+			return redirect;
+		}
+		model.addAttribute("history", history);
+		model.addAttribute("canonical", canonical);
 		model.addAttribute("metrics", Arrays.stream(WeatherParameter.values()).map(WeatherField::of).toList());
-		model.addAttribute("range", range == null ? "24h" : range);
 		return "dashboard/weather-history";
 	}
 }

@@ -55,10 +55,25 @@ zie het deploymentbewijs hieronder.
   een niet-bestaande lentetijd, verkeerde lokale offset of offsetloze tijd is 400.
   Bij handmatig samenstellen van URLs moet `+` als `%2B` worden geëncodeerd;
   de formulieren doen dit en gegenereerde links gebruiken canonieke UTC-grenzen.
-- Preset en aangepaste grenzen zijn **twee afzonderlijke GET-formulieren**;
-  beide tegelijk, dubbele/onbekende parameters, ongeldige metriek/bron/cursor
+- Er is **één GET-formulier** met één meetwaardekeuze en één knop **Toepassen**.
+  Na een presetrequest staat het getoonde concrete venster als **Aangepast tijdvak**
+  geselecteerd. Alleen bewust een nieuw snel venster kiezen rekent opnieuw vanaf
+  nu; een andere meetwaarde of aggregatie verstuurt dezelfde concrete grenzen.
+  ISO-grenzen zijn bereikbaar via de toetsenbordbedienbare geavanceerde optie.
+  De browser verstuurt nooit tegelijk `range` en `from`/`to`.
+  Beide tegelijk, dubbele/onbekende parameters, ongeldige metriek/bron/cursor
   of meer dan 366 verstreken dagen geven 400. Date-only en impliciete lokale
   `datetime-local`-invoer worden niet aangeboden.
+- Volledige preset-/standaardrequests worden naar een concrete URL verwezen;
+  HTMX gebruikt dezelfde concrete URL via `HX-Push-Url`. Daardoor berekenen
+  refresh, vaste links en terug/vooruit niet ongemerkt een nieuw “nu”.
+  Ook KNMI-historie gebruikt één meetwaardekeuze, concrete URLs en dezelfde
+  formulierbediening, met de bestaande vensters van één uur, 24 uur en vier dagen.
+- Zonder JavaScript werkt het concrete formulier inclusief de geavanceerde
+  grenzen. Snelle vensters zijn gewone GET-links voor de getoonde meetwaarde
+  (en bij periodes het getoonde aggregatieniveau). Pas een gewijzigde keuze
+  eerst toe voordat je zo'n link gebruikt. Er is geen verborgen, verouderde
+  tweede meetwaardeselectie en geen browseropslag.
 - Periodeselectie: `minute|hour|day|week|month|quarter|year`, standaard dag.
   Minuten/uren op UTC-grenzen; dag/week/maand/kwartaal/jaar volgens Amsterdam.
   ISO-weekjaar/start op maandag; kwartalen januari/april/juli/oktober.
