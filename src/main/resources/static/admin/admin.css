@@ -50,6 +50,8 @@ main { padding-top: 2rem; padding-bottom: 4rem; }
 .reading-trend { display: inline-block; margin-inline-start: .5rem; font-weight: 700; }
 .history-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
 .history-filters > div { min-width: 0; flex: 1 1 12rem; }
+.history-filters > .help, .history-filters > details { flex: 1 1 100%; margin: 0; }
+.history-filters [data-window-bounds] { display: grid; gap: .75rem; }
 .chart-scroll { overflow-x: auto; }
 .history-chart { display: block; width: 100%; min-width: 40rem; font-size: 12px; }
 .chart-axis { stroke: #526277; stroke-width: 1; }

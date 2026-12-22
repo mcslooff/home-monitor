@@ -182,7 +182,11 @@ class HttpUserSecurityIT {
 		var result = mvc.perform(post("/login").with(csrf()).param("username", name).param("password", password)
 				.param("next", target)).andExpect(redirectedUrl(target)).andReturn();
 		var session = (MockHttpSession) result.getRequest().getSession(false);
-		mvc.perform(get(java.net.URI.create(target)).session(session)).andExpect(status().isOk());
+		String canonical = mvc.perform(get(java.net.URI.create(target)).session(session))
+				.andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+		assertTrue(canonical.startsWith("/dashboard/weather/history?metric=ta&from="));
+		assertFalse(canonical.contains("range="));
+		mvc.perform(get(java.net.URI.create(canonical)).session(session)).andExpect(status().isOk());
 		mvc.perform(post("/admin/ui/users").with(csrf()).param("username", name).param("password", password))
 				.andExpect(redirectedUrl("/login"));
 	}
@@ -1144,8 +1148,17 @@ class HttpUserSecurityIT {
 			mvc.perform(get(path).session(administrator)).andExpect(status().isForbidden());
 			mvc.perform(get(path).with(httpBasic(account.username(), "test-weather-page-secret")))
 					.andExpect(redirectedUrlPattern("/login*"));
-			mvc.perform(get(path).session(user)).andExpect(status().isOk())
+			var authorized = mvc.perform(get(path).session(user))
 					.andExpect(header().string("Cache-Control", containsString("no-store")));
+			if (path.endsWith("/history")) {
+				String canonical = authorized.andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+				assertTrue(canonical.startsWith(path + "?metric=ta&from="));
+				assertFalse(canonical.contains("range="));
+				mvc.perform(get(java.net.URI.create(canonical)).session(user)).andExpect(status().isOk())
+						.andExpect(header().string("Cache-Control", containsString("no-store")));
+			} else {
+				authorized.andExpect(status().isOk());
+			}
 		}
 		var repository = context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class);
 		var time = java.time.Instant.parse("2026-10-25T00:30:00Z");
@@ -1263,6 +1276,18 @@ class HttpUserSecurityIT {
 		}
 		repository.store(liveRow(id, "Second_autumn_hour", time.plusSeconds(3600), time.plusSeconds(3601), "99"));
 		String path = "/dashboard/sources/" + id;
+		for (String preset : List.of("7d", "30d")) {
+			String canonical = mvc.perform(get(path + "/history").session(session).param("metric", "humidity").param("range", preset))
+					.andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+			assertTrue(canonical.startsWith(path + "/history?metric=humidity&from="));
+			assertFalse(canonical.contains("range="));
+			mvc.perform(get(canonical).session(session)).andExpect(status().isOk());
+			String pushed = mvc.perform(get(path + "/history").session(session).header("HX-Request", "true")
+							.param("metric", "humidity").param("range", preset))
+					.andExpect(status().isOk()).andReturn().getResponse().getHeader("HX-Push-Url");
+			assertTrue(pushed.startsWith(path + "/history?metric=humidity&from="));
+			assertFalse(pushed.contains("range="));
+		}
 		for (boolean htmx : new boolean[]{true, false}) {
 			var result = mvc.perform(get(path + "/history").session(session).header("HX-Request", Boolean.toString(htmx))
 							.param("from", "2026-10-25T00:00:00Z").param("to", "2026-10-25T03:00:00Z"))
@@ -1297,7 +1322,7 @@ class HttpUserSecurityIT {
 			assertTrue(periods.contains("Geen metingen in deze periode."));
 		}
 		mvc.perform(get(path + "/history").session(session).param("metric", "humidity"))
-				.andExpect(status().isOk()).andExpect(content().string(containsString("Relatieve vochtigheid (%)")));
+				.andExpect(status().isFound()).andExpect(redirectedUrlPattern(path + "/history?metric=humidity&from=*&to=*"));
 		mvc.perform(get(path + "/history").session(session).param("from", "2026-10-26T00:00:00Z").param("to", "2026-10-27T00:00:00Z"))
 				.andExpect(status().isOk()).andExpect(content().string(containsString("Geen metingen in dit rapportage venster.")));
 		mvc.perform(get(path + "/history").session(session).param("metric", "humidity", "temperature"))

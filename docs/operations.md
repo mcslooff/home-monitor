@@ -262,7 +262,7 @@ Dit adres en een groene build zijn geen nieuwe uitrol- of inrichtingstoestemming
 | Actueel brondetail | `/dashboard/sources/{deviceId}`: nieuwste **meettijd**, niet nieuwste ontvangst/insert-ID. Bron-ID is hoofdlettergevoelig; naam is de opgeslagen naamsnapshot. Late backlog zet de kaart niet terug |
 | Historische meetgegevens | `/dashboard/sources/{deviceId}/history`: één meetwaarde in een grafiek, automatisch passend interval. Maximaal 600 losse punten of buckets; geen meetrijtabel/paginering |
 | Periodeoverzicht | `/dashboard/sources/{deviceId}/periods`: kies **Aggregatie niveau** minuut/uur/dag/week/maand/kwartaal/jaar. Grafiek van gekozen meetwaarde plus aantal/min/max/gemiddelde voor alle vijf ruwe meetwaarden |
-| Rapportage venster | Kies 1 uur, 24 uur, 7 × 24 uur of 30 × 24 uur; standaard 24 uur. Of vul beide ISO-8601-grenzen met offset in, **Van inclusief, Tot exclusief**. Kies één formulier, niet preset én grenzen |
+| Rapportage venster | Kies bewust een nieuw snel venster: 1 uur, 24 uur, 7 × 24 uur of 30 × 24 uur; standaard 24 uur. Daarna staat het venster vast als **Aangepast tijdvak**. Een andere meetwaarde/aggregatie behoudt de grenzen. Onder de geavanceerde optie kun je beide ISO-8601-grenzen met offset wijzigen, **Van inclusief, Tot exclusief**. Eén formulier en één knop **Toepassen**; nooit preset én grenzen tegelijk |
 | Oudere gegevens / vaste link | **Vorig/volgend rapportage venster** en **Vaste link** bewaren bron/meetwaarde en concrete UTC-grenzen. Selecteer een ander venster voor oudere historie; geen export of publieke historie-API |
 | Handmatig verversen | **Vernieuwen** op actuele pagina's. JS gebruikt dezelfde begrensde requestflow als polling; zonder JS gewone GET. Historie/periodes verversen alleen op verzoek |
 

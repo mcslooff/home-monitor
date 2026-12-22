@@ -53,6 +53,22 @@ public record HistoryView(HistorySelection selection, HistoryMetric metric, Hist
 		}
 	}
 
+	public List<QuickRange> quickRanges() {
+		return List.of(new QuickRange("1 uur", presetUrl("1h")), new QuickRange("24 uur", presetUrl("24h")),
+				new QuickRange("7 dagen (7 × 24 uur)", presetUrl("7d")),
+				new QuickRange("30 dagen (30 × 24 uur)", presetUrl("30d")));
+	}
+
+	private String presetUrl(String range) {
+		var builder = UriComponentsBuilder.fromPath(links.action()).queryParam("metric", metric.key()).queryParam("range", range);
+		if (selection.period() != null) {
+			builder.queryParam("period", selection.period().name().toLowerCase(Locale.ROOT));
+		}
+		return builder.build().encode().toUriString();
+	}
+
+	public record QuickRange(String label, String url) { }
+
 	private static String url(String action, HistorySelection selection, MeasurementWindow window) {
 		var builder = UriComponentsBuilder.fromPath(action).queryParam("metric", HistoryMetric.of(selection.metric()).key())
 				.queryParam("from", window.from()).queryParam("to", window.to());

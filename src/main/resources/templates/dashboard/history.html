@@ -23,31 +23,7 @@
   </nav>
   <section class="panel" aria-labelledby="filter-title">
     <h2 id="filter-title">Filters</h2>
-    <form method="get" class="history-filters" th:action="${history.links.action}"
-          th:attr="hx-get=${history.links.action}" hx-target="#history-view" hx-swap="outerHTML"
-          hx-push-url="true" hx-sync="#history-shell:replace">
-      <div><label for="preset-metric">Meetwaarde</label>
-        <select id="preset-metric" name="metric">
-          <option th:each="option : ${metrics}" th:value="${option.key()}" th:text="${option.label + ' (' + option.unit + ')'}"
-                  th:selected="${option.metric == history.selection.metric}"></option>
-        </select>
-      </div>
-      <div><label for="history-range">Rapportage venster</label>
-        <select id="history-range" name="range">
-          <option value="1h">1 uur</option><option value="24h" selected>24 uur</option>
-          <option value="7d">7 dagen (7 × 24 uur)</option><option value="30d">30 dagen (30 × 24 uur)</option>
-        </select>
-      </div>
-      <div th:if="${periodMode}"><label for="preset-period">Aggregatie niveau</label>
-        <select id="preset-period" name="period">
-          <option th:each="option : ${periodOptions}" th:value="${option.key}" th:text="${option.label}"
-                  th:selected="${option.value == history.selection.period}"></option>
-        </select>
-      </div>
-      <button id="preset-submit" type="submit">Toepassen</button>
-    </form>
-    <hr>
-    <form method="get" class="form-stack" th:action="${history.links.action}"
+    <form method="get" class="history-filters" data-window-form autocomplete="off" th:action="${history.links.action}"
           th:attr="hx-get=${history.links.action}" hx-target="#history-view" hx-swap="outerHTML"
           hx-push-url="true" hx-sync="#history-shell:replace">
       <div><label for="history-metric">Meetwaarde</label>
@@ -56,22 +32,43 @@
                   th:selected="${option.metric == history.selection.metric}"></option>
         </select>
       </div>
-      <div><label for="history-from">Van (inclusief)</label>
-        <input id="history-from" name="from" type="text" required maxlength="64" th:value="${history.selection.window.from}"
-               aria-describedby="range-help"></div>
-      <div><label for="history-to">Tot (exclusief)</label>
-        <input id="history-to" name="to" type="text" required maxlength="64" th:value="${history.selection.window.to}"
-               aria-describedby="range-help"></div>
+      <div data-window-picker hidden><label for="history-range">Rapportage venster</label>
+        <select id="history-range" data-window-choice disabled aria-describedby="window-help">
+          <option value="custom" selected>Aangepast tijdvak</option>
+          <option value="1h">1 uur</option><option value="24h">24 uur</option>
+          <option value="7d">7 dagen (7 × 24 uur)</option><option value="30d">30 dagen (30 × 24 uur)</option>
+        </select>
+      </div>
       <div th:if="${periodMode}"><label for="history-period">Aggregatie niveau</label>
         <select id="history-period" name="period">
           <option th:each="option : ${periodOptions}" th:value="${option.key}" th:text="${option.label}"
                   th:selected="${option.value == history.selection.period}"></option>
         </select>
       </div>
-      <p class="help" id="range-help">Gebruik ISO-8601 met UTC-offset, bijvoorbeeld 2026-10-25T02:30:00+02:00.
-        Maximaal 366 dagen en 50.000 metingen.</p>
       <button id="history-submit" type="submit">Toepassen</button>
+      <p class="help" id="window-help">Een andere meetwaarde of aggregatie behoudt het getoonde tijdvak.
+        Alleen een nieuw snel venster rekent opnieuw vanaf nu.</p>
+      <details data-window-details>
+        <summary>Aangepast tijdvak — geavanceerde tijdgrenzen</summary>
+        <fieldset data-window-bounds>
+          <legend>Concrete tijdgrenzen</legend>
+          <div><label for="history-from">Van (inclusief)</label>
+            <input id="history-from" name="from" type="text" required maxlength="64" th:value="${history.selection.window.from}"
+                   aria-describedby="range-help"></div>
+          <div><label for="history-to">Tot (exclusief)</label>
+            <input id="history-to" name="to" type="text" required maxlength="64" th:value="${history.selection.window.to}"
+                   aria-describedby="range-help"></div>
+          <p class="help" id="range-help">Gebruik ISO-8601 met UTC-offset, bijvoorbeeld 2026-10-25T02:30:00+02:00.
+            Maximaal 366 dagen en 50.000 metingen.</p>
+        </fieldset>
+      </details>
     </form>
+    <noscript>
+      <p>Nieuw snel venster voor de getoonde meetwaarde. Pas een gewijzigde meetwaarde of aggregatie eerst toe.</p>
+      <nav class="section-nav" aria-label="Snelle vensters">
+        <a th:each="preset : ${history.quickRanges}" th:href="${preset.url}" th:text="${preset.label}"></a>
+      </nav>
+    </noscript>
   </section>
   <nav class="actions" aria-label="Rapportage venster navigatie">
     <a th:if="${history.links.previous != null}" th:href="${history.links.previous}">Vorig rapportage venster</a>
