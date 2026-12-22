@@ -182,7 +182,11 @@ class HttpUserSecurityIT {
 		var result = mvc.perform(post("/login").with(csrf()).param("username", name).param("password", password)
 				.param("next", target)).andExpect(redirectedUrl(target)).andReturn();
 		var session = (MockHttpSession) result.getRequest().getSession(false);
-		mvc.perform(get(java.net.URI.create(target)).session(session)).andExpect(status().isOk());
+		String canonical = mvc.perform(get(java.net.URI.create(target)).session(session))
+				.andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+		assertTrue(canonical.startsWith("/dashboard/weather/history?metric=ta&from="));
+		assertFalse(canonical.contains("range="));
+		mvc.perform(get(java.net.URI.create(canonical)).session(session)).andExpect(status().isOk());
 		mvc.perform(post("/admin/ui/users").with(csrf()).param("username", name).param("password", password))
 				.andExpect(redirectedUrl("/login"));
 	}
@@ -1144,8 +1148,17 @@ class HttpUserSecurityIT {
 			mvc.perform(get(path).session(administrator)).andExpect(status().isForbidden());
 			mvc.perform(get(path).with(httpBasic(account.username(), "test-weather-page-secret")))
 					.andExpect(redirectedUrlPattern("/login*"));
-			mvc.perform(get(path).session(user)).andExpect(status().isOk())
+			var authorized = mvc.perform(get(path).session(user))
 					.andExpect(header().string("Cache-Control", containsString("no-store")));
+			if (path.endsWith("/history")) {
+				String canonical = authorized.andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+				assertTrue(canonical.startsWith(path + "?metric=ta&from="));
+				assertFalse(canonical.contains("range="));
+				mvc.perform(get(java.net.URI.create(canonical)).session(user)).andExpect(status().isOk())
+						.andExpect(header().string("Cache-Control", containsString("no-store")));
+			} else {
+				authorized.andExpect(status().isOk());
+			}
 		}
 		var repository = context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class);
 		var time = java.time.Instant.parse("2026-10-25T00:30:00Z");
