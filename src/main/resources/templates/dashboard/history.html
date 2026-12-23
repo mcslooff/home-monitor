@@ -32,11 +32,14 @@
                   th:selected="${option.metric == history.selection.metric}"></option>
         </select>
       </div>
+      <input type="hidden" name="preset" data-window-preset th:value="${history.preset}">
       <div data-window-picker hidden><label for="history-range">Rapportage venster</label>
         <select id="history-range" data-window-choice disabled aria-describedby="window-help">
-          <option value="custom" selected>Aangepast tijdvak</option>
-          <option value="1h">1 uur</option><option value="24h">24 uur</option>
-          <option value="7d">7 dagen (7 × 24 uur)</option><option value="30d">30 dagen (30 × 24 uur)</option>
+          <option value="custom" th:selected="${history.preset == 'custom'}">Aangepast tijdvak</option>
+          <option value="1h" th:selected="${history.preset == '1h'}">1 uur</option>
+          <option value="24h" th:selected="${history.preset == '24h'}">24 uur</option>
+          <option value="7d" th:selected="${history.preset == '7d'}">7 dagen (7 × 24 uur)</option>
+          <option value="30d" th:selected="${history.preset == '30d'}">30 dagen (30 × 24 uur)</option>
         </select>
       </div>
       <div th:if="${periodMode}"><label for="history-period">Aggregatie niveau</label>

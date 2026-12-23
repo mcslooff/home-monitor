@@ -10,10 +10,16 @@
             const choice = form.querySelector("[data-window-choice]");
             const bounds = form.querySelector("[data-window-bounds]");
             const details = form.querySelector("[data-window-details]");
-            function selectWindow() {
+            const preset = form.querySelector("[data-window-preset]");
+            function selectWindow(changed = false) {
                 const custom = choice.value === "custom";
-                bounds.disabled = !custom;
-                if (custom) choice.removeAttribute("name");
+                const relative = !custom && changed;
+                bounds.disabled = relative;
+                if (preset) {
+                    preset.disabled = custom || relative;
+                    preset.value = choice.value;
+                }
+                if (!relative) choice.removeAttribute("name");
                 else {
                     choice.name = "range";
                     details.open = false;
@@ -22,7 +28,11 @@
             selectWindow();
             choice.disabled = false;
             form.querySelector("[data-window-picker]").hidden = false;
-            choice.addEventListener("change", selectWindow);
+            choice.addEventListener("change", () => selectWindow(true));
+            bounds.addEventListener("input", () => {
+                choice.value = "custom";
+                selectWindow();
+            });
             // Native validation must be able to focus a field inside the collapsed advanced controls.
             form.addEventListener("invalid", () => { details.open = true; }, true);
         });

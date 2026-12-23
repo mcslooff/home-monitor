@@ -32,8 +32,13 @@ public class HistoryUiController {
 		}
 		Map<String, String> filters = parameters.entrySet().stream()
 				.collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().getFirst()));
-		var page = measurements.load(deviceId, filters, periods);
-		var history = HistoryView.from(page, request.getContextPath() + "/dashboard/sources/" + deviceId);
+		var dataFilters = new java.util.HashMap<>(filters);
+		dataFilters.remove("preset");
+		var page = measurements.load(deviceId, dataFilters, periods);
+		String requestedPreset = filters.containsKey("from") ? filters.get("preset") : filters.getOrDefault("range", "24h");
+		String preset = HistoryWindowChoice.selected(requestedPreset, page.selection().window().from(),
+				page.selection().window().to(), false);
+		var history = HistoryView.from(page, request.getContextPath() + "/dashboard/sources/" + deviceId, preset);
 		if (!filters.containsKey("from") && !BrowserResponses.isFragment(request)) {
 			var redirect = new RedirectView(history.links().canonical(), false);
 			redirect.setExposeModelAttributes(false);

@@ -14,7 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /** Bounded, read-only browser destinations; never save requests, credentials or form bodies. */
 public final class BrowserNavigation {
-	private static final Set<String> HISTORY_FILTERS = Set.of("metric", "range", "from", "to", "period", "cursor");
+	private static final Set<String> HISTORY_FILTERS = Set.of("metric", "range", "from", "to", "period", "cursor", "preset");
 
 	private BrowserNavigation() {
 	}
@@ -108,7 +108,7 @@ public final class BrowserNavigation {
 			return Set.of();
 		}
 		if (path.equals("/dashboard/weather/history")) {
-			return Set.of("metric", "range", "from", "to");
+			return Set.of("metric", "range", "from", "to", "preset");
 		}
 		if (path.matches("/dashboard/sources/[A-Za-z0-9_-]{1,64}")) {
 			return Set.of();

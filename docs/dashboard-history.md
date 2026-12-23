@@ -56,9 +56,14 @@ zie het deploymentbewijs hieronder.
   Bij handmatig samenstellen van URLs moet `+` als `%2B` worden geëncodeerd;
   de formulieren doen dit en gegenereerde links gebruiken canonieke UTC-grenzen.
 - Er is **één GET-formulier** met één meetwaardekeuze en één knop **Toepassen**.
-  Na een presetrequest staat het getoonde concrete venster als **Aangepast tijdvak**
-  geselecteerd. Alleen bewust een nieuw snel venster kiezen rekent opnieuw vanaf
-  nu; een andere meetwaarde of aggregatie verstuurt dezelfde concrete grenzen.
+  Na een presetrequest blijft **1 uur**, **24 uur**, **7 dagen** of **30 dagen**
+  geselecteerd, ook bij weergavewissel, een andere meetwaarde/aggregatie,
+  vernieuwen en terug/vooruit. Concrete URLs bewaren daarvoor `preset` als
+  weergavemetadata naast `from`/`to`; dit rekent nooit opnieuw vanaf nu.
+  Alleen bewust een nieuw snel venster kiezen rekent opnieuw vanaf nu.
+  Handmatig gewijzigde grenzen gebruiken **Aangepast tijdvak**. Zonder metadata,
+  bij een onbekende preset of een niet-overeenkomende tijdsduur wordt eveneens
+  **Aangepast tijdvak** getoond, niet een misleidend vensterlabel.
   ISO-grenzen zijn bereikbaar via de toetsenbordbedienbare geavanceerde optie.
   De browser verstuurt nooit tegelijk `range` en `from`/`to`.
   Beide tegelijk, dubbele/onbekende parameters, ongeldige metriek/bron/cursor

@@ -33,11 +33,13 @@
           </select>
           <p class="field-error" th:id="${form.id + '-metric-error'}" th:text="${form.errors.get('metric')}"></p>
         </div>
+        <input type="hidden" name="preset" data-window-preset th:value="${form.preset}">
         <div data-window-picker hidden><label th:for="${form.id + '-range'}">Rapportage venster</label>
           <select data-window-choice disabled th:id="${form.id + '-range'}"
                   th:attr="aria-invalid=${form.errors.containsKey('range') ? 'true' : null},aria-describedby=${form.id + '-range-error'}">
-            <option value="custom" selected>Aangepast tijdvak</option>
-            <option th:each="preset : ${form.presets}" th:value="${preset.key}" th:text="${preset.label}"></option>
+            <option value="custom" th:selected="${form.preset == 'custom'}">Aangepast tijdvak</option>
+            <option th:each="preset : ${form.presets}" th:value="${preset.key}" th:text="${preset.label}"
+                    th:selected="${form.preset == preset.key}"></option>
           </select>
           <p class="field-error" th:id="${form.id + '-range-error'}" th:text="${form.errors.get('range')}"></p>
         </div>

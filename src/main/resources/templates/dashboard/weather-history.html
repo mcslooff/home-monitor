@@ -17,12 +17,13 @@
       <div><label for="weather-metric">Meetwaarde</label><select name="metric" id="weather-metric">
         <option th:each="metric : ${metrics}" th:value="${metric.key}" th:text="${metric.label}" th:selected="${metric.key == history.field.key}"></option>
       </select></div>
+      <input type="hidden" name="preset" data-window-preset th:value="${windowPreset}">
       <div data-window-picker hidden><label for="weather-range">Venster</label>
         <select id="weather-range" data-window-choice disabled aria-describedby="window-help">
-        <option value="custom" selected>Aangepast tijdvak</option>
-        <option value="1h">1 uur</option>
-        <option value="24h">24 uur</option>
-        <option value="4d">4 dagen (4 × 24 uur)</option>
+        <option value="custom" th:selected="${windowPreset == 'custom'}">Aangepast tijdvak</option>
+        <option value="1h" th:selected="${windowPreset == '1h'}">1 uur</option>
+        <option value="24h" th:selected="${windowPreset == '24h'}">24 uur</option>
+        <option value="4d" th:selected="${windowPreset == '4d'}">4 dagen (4 × 24 uur)</option>
       </select></div>
       <button type="submit">Toepassen</button>
       <p class="help" id="window-help">Een andere meetwaarde behoudt het getoonde tijdvak.
