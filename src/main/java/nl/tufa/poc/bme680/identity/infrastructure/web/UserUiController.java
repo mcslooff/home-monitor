@@ -38,6 +38,11 @@ public class UserUiController {
 	private final UserAdministrationService users;
 	private final AdminFormNonces nonces;
 
+	@ModelAttribute("overview")
+	public AccountOverview overview(HttpServletRequest request) {
+		return AccountOverview.from(request, AccountOverview.Section.HTTP);
+	}
+
 	@ModelAttribute("availableRoles")
 	public List<Role> availableRoles() {
 		return List.of(Role.USER, Role.ADMIN, Role.SENSOR);
@@ -56,8 +61,14 @@ public class UserUiController {
 		model.addAttribute("q", q);
 		model.addAttribute("role", role);
 		model.addAttribute("status", status);
-		model.addAttribute("notice", "deleted".equals(result)
-				? "Het HTTP-account is verwijderd. De naam blijft gereserveerd; meetgeschiedenis en MQTT-accounts zijn behouden." : null);
+		model.addAttribute("notice", switch (result) {
+			case "created" -> "Het HTTP-account is aangemaakt.";
+			case "roles" -> "De rollen zijn bijgewerkt. Een werkelijke wijziging beëindigt bestaande browsersessies.";
+			case "enabled" -> "De accountstatus is bijgewerkt.";
+			case "password" -> "Het wachtwoord is vervangen. Bestaande browsersessies van dit account zijn ongeldig.";
+			case "deleted" -> "Het HTTP-account is verwijderd. De naam blijft gereserveerd; meetgeschiedenis en MQTT-accounts zijn behouden.";
+			default -> null;
+		});
 		return view("list", request);
 	}
 
@@ -276,7 +287,7 @@ public class UserUiController {
 			HttpServletRequest request, HttpServletResponse response) {
 		if (id == actor.getAccountId()) {
 			new SecurityContextLogoutHandler().logout(request, response, SecurityContextHolder.getContext().getAuthentication());
-			return redirect(request, response, "/login?accountChanged");
+			return redirect(request, response, "/login?accountChanged" + AccountOverview.from(request, AccountOverview.Section.HTTP).loginNext());
 		}
 		return redirect(request, response, ROOT + "/" + id + "?result=" + result);
 	}
@@ -286,7 +297,7 @@ public class UserUiController {
 	}
 
 	private static String redirect(HttpServletRequest request, HttpServletResponse response, String path) {
-		String location = request.getContextPath() + path;
+		String location = request.getContextPath() + AccountOverview.from(request, AccountOverview.Section.HTTP).afterSuccess(path);
 		if (BrowserResponses.isFragment(request)) {
 			response.setHeader("HX-Redirect", location);
 		} else {

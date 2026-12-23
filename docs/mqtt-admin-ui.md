@@ -18,7 +18,8 @@ beveiliging vallen. Er zijn geen nieuwe migraties of Moquette-wijzigingen.
   toegekend; eerdere handmatige intrekkingen worden niet hersteld.
   SERVICE-defaults zijn geen opt-out voor toekomstige DEVICE-topics.
 - Enable/disable en grant/revoke hebben een verplichte gevolgenbevestiging.
-  HTMX navigeert na succes expliciet naar de actuele detailpagina; zonder
+  Zonder overzichtscontext navigeert HTMX na succes naar de actuele detailpagina;
+  met context naar dezelfde gefilterde resultaten met resultaatmelding. Zonder
   JavaScript werkt hetzelfde formulier met een 303-redirect.
 - Rotatie gebruikt een gewone bevestigingspagina en POST; status/grants blijven
   behouden. Werk de nieuwe secret en aanbevolen client-ID's handmatig bij.
@@ -50,11 +51,12 @@ Geen secret-GET, flash/session-opslag, download, URL, local/session storage of
 automatische retry. Alle invoer/metadata wordt door Thymeleaf ge-escaped.
 
 Met JavaScript vervangt de secretpagina de huidige history-URL door het read-only
-accountdetail, zodat refresh een GET is. `pagehide` wist de secret uit het DOM;
-een bfcache-restore navigeert naar het detail. Een gewone eenmalige submitknop
+accountdetail, of bij overzichtscontext door de gefilterde resultaten met
+resultaatmelding, zodat refresh een GET is. `pagehide` wist de secret uit het DOM;
+een bfcache-restore navigeert naar diezelfde veilige GET. Een gewone eenmalige submitknop
 wordt na indienen uitgeschakeld. Zonder JavaScript blijft de servernonce de
 uitvoering bij resubmit blokkeren; annuleer een browservoorstel tot opnieuw
-verzenden en gebruik de detail-link. Browserinterne geheugencaches, screenshots,
+verzenden en gebruik de expliciete exit-link. Browserinterne geheugencaches, screenshots,
 clipboard en externe credentialopslag zijn geen servergarantie.
 
 De knop **Kopieer geheim** gebruikt uitsluitend na een bewuste klik de browser-
@@ -62,6 +64,22 @@ Clipboard API. De knop verschijnt alleen met JavaScript in een secure context
 met Clipboard API (zoals HTTPS of loopback); anders blijft handmatig selecteren
 en kopiëren mogelijk. Bij een geweigerde kopieeractie verschijnt uitleg. Het
 klembord valt buiten DOM-/history-opruiming; wis het na veilige opslag zelf.
+
+## Zoekresultaten behouden (#105)
+
+De `overview`-navigatiehint bewaart alleen zoekterm (maximaal 64 tekens), type
+DEVICE/SERVICE en enabled/disabled-filter. De lokale overzichtsroute staat vast;
+geen vrije return-URL, accountgegevens, secrets, nonces of andere POST-inhoud
+worden erin opgenomen. Ongeldige, dubbele, onbekende of te grote context valt
+terug op het normale overzicht. De hint verandert geen autorisatie of noncebinding.
+
+Detail, **Terug naar resultaten**, breadcrumbs en annuleren bewaren de selectie,
+ook zonder JavaScript en in afzonderlijke tabbladen. Geslaagde wijzigingen keren
+bij aanwezige context terug naar de actuele gefilterde lijst, ook als het account
+door de wijziging buiten de filters valt. De eenmalige secretresponse blijft eerst
+zichtbaar; haar exit-link en veilige history-URL gebruiken daarna dezelfde lijst.
+Zonder context blijven detail-/terug-/secret-exitlinks werken zoals voorheen.
+Er zijn geen gedeelde sessievoorkeuren of local/session storage.
 
 ## Indeling en gebruiksgemak
 

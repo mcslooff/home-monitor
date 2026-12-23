@@ -16,6 +16,7 @@
       <p class="notice">Namen en apparaat-ID's zijn hoofdlettergevoelig en niet wijzigbaar. Na verwijdering blijven ze permanent gereserveerd.</p>
       <p th:if="${errors != null and !errors.isEmpty()}" role="alert">Controleer de gemarkeerde velden. Er is nog geen account aangemaakt.</p>
       <form class="form-stack" method="post" th:action="${device} ? @{/admin/ui/mqtt-identities/prepare-device} : @{/admin/ui/mqtt-identities/prepare-service}">
+        <input th:replace="~{admin/fragments/overview :: field}">
         <div>
           <label for="username">Gebruikersnaam</label>
           <input id="username" name="username" required maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" autocomplete="off"
@@ -32,7 +33,7 @@
         </div>
         <div class="actions">
           <button class="primary" type="submit">Verder naar controleren</button>
-          <a th:href="@{/admin/ui/mqtt-identities}">Annuleren</a>
+          <a th:href="${overview.list()}">Annuleren</a>
         </div>
       </form>
     </section>

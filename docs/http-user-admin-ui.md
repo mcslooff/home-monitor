@@ -39,6 +39,28 @@ MQTT-accountmutaties of Moquette-wijzigingen.
   permanent gereserveerd. Er is geen herstel-/hergebruikfunctie of automatisch
   permanent herstelaccount.
 
+## Zoekresultaten behouden (#105)
+
+Vanuit een gefilterd overzicht nemen detail- en formulierlinks een begrensde
+`overview`-navigatiehint mee: uitsluitend zoekterm (maximaal 64 tekens), een
+toegestane rol en enabled/disabled-filter. De hint bevat geen vrije terug-URL,
+accountmodel, password, nonce of overige POST-inhoud. Onbekende, dubbele,
+ongeldige of te grote context wordt genegeerd; de vaste lokale overzichtsroute
+blijft de fallback. Dit is geen autorisatie- of bevestigingsbewijs.
+
+**Terug naar resultaten**, breadcrumbs en annuleren herstellen dezelfde filters,
+ook zonder JavaScript. Een geslaagde actie met context keert terug naar die
+actuele lijst met de bestaande resultaatmelding. Als het gewijzigde account niet
+meer past, blijft het buiten de resultaten; filters worden niet stilzwijgend
+aangepast. Rechtstreeks geopend detail zonder context houdt de oude teruglink.
+Eigen rol-/passwordwijzigingen blijven afmelden; bij aanwezige context bevat de
+login alleen een veilige GET-bestemming naar de gefilterde lijst, geen replay.
+
+De context staat uitsluitend in de betreffende navigatie/formulieren. Er is geen
+local/session storage of globale sessievoorkeur, zodat tabbladen onafhankelijk
+kunnen zoeken. Alleen de echte actiegegevens blijven onder de bestaande
+CSRF-/nonce-/bevestigings- en backendregels vallen.
+
 ## Sessies, rollen en machineverkeer
 
 De bestaande browserchain vereist een actuele, actieve ADMIN en CSRF op iedere
@@ -103,6 +125,27 @@ de wijziging kan al opgeslagen zijn. Geen succesmelding of automatische retry;
 eerst de actuele toestand inspecteren na herstel. Een onderbroken HTMX-verbinding
 toont dezelfde voorzichtige vervolgstap en wist passwordvelden. Een nieuwe
 bewuste actie vereist opnieuw een formulier en zo nodig het wachtwoord.
+
+## Verificatie filtercontext (#105)
+
+Op 23 december 2026 lokaal geverifieerd met Java 21 en disposable rootless
+Podman-data:
+`mvn -B -ntp -Dit.test=AdminBrowserIT,HttpUserSecurityIT verify`.
+**235 tests geslaagd**: 181 unit/architectuur en 54 HTTP-/browserintegratie,
+zonder failures, errors of skips; Checkstyle en `git diff --check` slagen.
+
+Nieuwe checks dekken begrensde/allowlisted context, encoding, lokale vaste
+bestemmingen, contextpad, onafhankelijke tabbladen, behoud van nonce-/actorbeleid,
+eigen wijziging met logout en veilige GET-loginbestemming, directe details zonder
+context en terugkeer naar ongewijzigde filters na een geslaagde wijziging.
+Chromium verifieert HTTP-/MQTT-detail, annuleren, twee tabbladen, wijzigingen die
+een account buiten de filters plaatsen en eenmalige MQTT-uitgifte zonder replay,
+steeds met en zonder JavaScript.
+
+Geen standalone opslag-/broker-/migratie-integratierun voor deze navigatiewijziging.
+Andere browsers, echte proxies/HTTPS en browserinterne passwordmanagers zijn
+hiermee niet end-to-end aangetoond. Log buiten Git:
+`/tmp/opencode/105-http-browser-regression.log`. Dit autoriseert geen deployment.
 
 ## Verificatie en scope
 

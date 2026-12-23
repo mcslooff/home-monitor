@@ -975,6 +975,165 @@ class AdminBrowserIT {
 		}
 	}
 
+	@Test
+	@Timeout(180)
+	void testHttpAccountFiltersRemainIndependentAcrossTabsAndSurviveCancelAndRoleChanges() {
+		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
+			for (boolean javascript : new boolean[]{true, false}) {
+				String first = prefix + (javascript ? "filterhttpjs" : "filterhttpplain");
+				String second = first + "other";
+				var users = application.getBean(UserAdministrationService.class);
+				users.create(first, UUID.randomUUID().toString(), true, Set.of(Role.SENSOR));
+				users.create(second, UUID.randomUUID().toString(), false, Set.of(Role.USER));
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var a = context.newPage();
+					login(a);
+					var b = context.newPage();
+					openAccountFilters(a, "/admin/ui/users", first, "role", "SENSOR", "enabled");
+					openAccountFilters(b, "/admin/ui/users", second, "role", "USER", "disabled");
+					link(a, first).click();
+					link(b, second).click();
+					assertTrue(a.url().contains("overview="));
+					assertTrue(b.url().contains("overview="));
+					link(a, "Rollen wijzigen…").click();
+					assertTrue(a.locator("input[name=overview]").inputValue().contains("role=SENSOR"));
+					link(a, "Terug naar account").click();
+					link(a, "Terug naar resultaten").click();
+					assertAccountFilters(a, "/admin/ui/users", first, "role", "SENSOR", "enabled");
+					link(b, "Wachtwoord vervangen…").click();
+					link(b, "Terug naar resultaten").click();
+					assertAccountFilters(b, "/admin/ui/users", second, "role", "USER", "disabled");
+					link(a, "HTTP-account toevoegen").click();
+					link(a, "Annuleren").click();
+					assertAccountFilters(a, "/admin/ui/users", first, "role", "SENSOR", "enabled");
+					link(a, first).click();
+					link(a, "Rollen wijzigen…").click();
+					a.locator("#role-USER").check();
+					a.locator("#role-SENSOR").uncheck();
+					confirm(a);
+					button(a, "Rollen opslaan").click();
+					assertAccountFilters(a, "/admin/ui/users", first, "role", "SENSOR", "enabled");
+					assertEquals(0, link(a, first).count(), "Do not silently change a filter to keep the edited account visible");
+					assertTrue(a.locator("[role=status]").textContent().contains("De rollen zijn bijgewerkt"));
+					assertAccountFilters(b, "/admin/ui/users", second, "role", "USER", "disabled");
+					assertEquals(1, link(b, second).count());
+					assertNoCredentials(a.content());
+					logout(a);
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(180)
+	void testMqttAccountFiltersRemainIndependentAcrossTabsAndSurviveCancelAndStatusChanges() {
+		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
+			for (boolean javascript : new boolean[]{true, false}) {
+				String first = prefix + (javascript ? "filtermqttjs" : "filtermqttplain");
+				String second = first + "other";
+				var mqtt = application.getBean(nl.tufa.poc.bme680.identity.application.MqttAdministrationService.class);
+				mqtt.createDevice(first, first);
+				mqtt.createService(second);
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var a = context.newPage();
+					login(a);
+					var b = context.newPage();
+					openAccountFilters(a, "/admin/ui/mqtt-identities", first, "kind", "DEVICE", "enabled");
+					openAccountFilters(b, "/admin/ui/mqtt-identities", second, "kind", "SERVICE", "enabled");
+					link(a, first).click();
+					link(b, second).click();
+					link(a, "Verbindingsgeheim vervangen…").click();
+					link(a, "Annuleren").click();
+					assertAccountFilters(a, "/admin/ui/mqtt-identities", first, "kind", "DEVICE", "enabled");
+					link(b, "Account permanent verwijderen…").click();
+					link(b, "Annuleren").click();
+					assertAccountFilters(b, "/admin/ui/mqtt-identities", second, "kind", "SERVICE", "enabled");
+					link(a, first).click();
+					link(a, "Terug naar resultaten").click();
+					assertAccountFilters(a, "/admin/ui/mqtt-identities", first, "kind", "DEVICE", "enabled");
+					link(a, "Apparaataccount toevoegen").click();
+					link(a, "Annuleren").click();
+					assertAccountFilters(a, "/admin/ui/mqtt-identities", first, "kind", "DEVICE", "enabled");
+					link(a, first).click();
+					var form = a.locator("form[action$='/enabled']");
+					form.locator("..").locator("summary").click();
+					form.locator("input[name=confirmed]").check();
+					button(a, "Account uitschakelen").click();
+					assertAccountFilters(a, "/admin/ui/mqtt-identities", first, "kind", "DEVICE", "enabled");
+					assertEquals(0, link(a, first).count());
+					assertTrue(a.locator("[role=status]").textContent().contains("De accountstatus is bijgewerkt"));
+					assertAccountFilters(b, "/admin/ui/mqtt-identities", second, "kind", "SERVICE", "enabled");
+					assertEquals(1, link(b, second).count());
+					assertNoCredentials(a.content());
+					logout(a);
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(180)
+	void testFilteredMqttProvisioningKeepsOverviewContextWithoutReissuingSecrets() {
+		BrowserSmokeChecks.run(Step.MQTT_CREATE, () -> {
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					login(page);
+					String search = prefix + "noresult";
+					openAccountFilters(page, "/admin/ui/mqtt-identities", search, "kind", "DEVICE", "enabled");
+					var creates = countPosts(page, "/admin/ui/mqtt-identities/devices");
+					String name = prefix + (javascript ? "ctxissuejs" : "ctxissueplain");
+					for (boolean cancel : List.of(true, false)) {
+						link(page, "Apparaataccount toevoegen").click();
+						String token = page.locator("input[name=overview]").inputValue();
+						page.locator("#username").fill(name);
+						page.locator("#deviceId").fill(name);
+						button(page, "Verder naar controleren").click();
+						heading(page, "Account controleren").waitFor();
+						assertEquals(token, page.locator("input[name=overview]").inputValue());
+						if (cancel) {
+							link(page, "Annuleren").click();
+							assertAccountFilters(page, "/admin/ui/mqtt-identities", search, "kind", "DEVICE", "enabled");
+							assertEquals(0, creates.get());
+						} else {
+							confirm(page);
+							button(page, "Account aanmaken en geheim tonen").click();
+							String secret = issuedSecret(page);
+							assertFalse(page.locator("#secret-exit").getAttribute("href").contains(secret));
+							page.locator("#secret-exit").click();
+							assertAccountFilters(page, "/admin/ui/mqtt-identities", search, "kind", "DEVICE", "enabled");
+							assertEquals(0, link(page, name).count());
+							assertTrue(page.locator("[role=status]").textContent().contains("Het MQTT-account is aangemaakt"));
+							assertSecretAbsent(page, secret);
+							assertEquals(1, creates.get());
+							page.reload();
+							assertEquals(1, creates.get(), "Read-only return/refresh must not repeat credential issuance");
+							assertNoCredentials(page.content());
+						}
+					}
+					logout(page);
+				}
+			}
+		});
+	}
+
+	private void openAccountFilters(Page page, String root, String search, String facetKey, String facet, String status) {
+		page.navigate(base + root);
+		page.locator("#q").fill(search);
+		page.locator("#" + facetKey).selectOption(facet);
+		page.locator("#status").selectOption(status);
+		button(page, "Toepassen").click();
+		assertAccountFilters(page, root, search, facetKey, facet, status);
+	}
+
+	private void assertAccountFilters(Page page, String root, String search, String facetKey, String facet, String status) {
+		heading(page, root.endsWith("/users") ? "Gebruikers en HTTP-clients" : "MQTT-accounts").waitFor();
+		assertTrue(page.url().startsWith(base + root + "?"));
+		assertEquals(search, page.locator("#q").inputValue());
+		assertEquals(facet, page.locator("#" + facetKey).inputValue());
+		assertEquals(status, page.locator("#status").inputValue());
+	}
+
 	private void applyWindowFilters(Page page) {
 		page.locator("[data-window-form]").evaluate("form => form.dataset.browserBeforeFilter = 'true'");
 		button(page, "Toepassen").click();

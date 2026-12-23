@@ -8,8 +8,8 @@
     <div class="page-heading">
       <div><h1>MQTT-accounts</h1><p>Beheer de toegang van apparaten en backendservices.</p></div>
       <div class="actions">
-        <a class="button primary" th:href="@{/admin/ui/mqtt-identities/new-device}">Apparaataccount toevoegen</a>
-        <a class="button" th:href="@{/admin/ui/mqtt-identities/new-service}">Serviceaccount toevoegen</a>
+        <a class="button primary" th:href="${overview.link('/new-device')}">Apparaataccount toevoegen</a>
+        <a class="button" th:href="${overview.link('/new-service')}">Serviceaccount toevoegen</a>
       </div>
     </div>
     <p class="notice success" role="status" th:if="${notice}" th:text="${notice}"></p>
@@ -37,7 +37,7 @@
           <caption th:text="'Accounts (' + ${#lists.size(identities)} + ')'">Accounts</caption>
           <thead><tr><th scope="col">Naam</th><th scope="col">Accounttype</th><th scope="col">Apparaat-ID</th><th scope="col">Accountstatus</th></tr></thead>
           <tbody><tr th:each="identity : ${identities}">
-            <td><a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}" th:text="${identity.username}"></a></td>
+            <td><a th:href="${overview.link('/' + identity.id)}" th:text="${identity.username}"></a></td>
             <td th:text="${identity.kind.name() == 'DEVICE' ? 'Apparaat' : 'Service'}"></td>
             <td><code th:text="${identity.deviceId ?: 'Niet van toepassing'}"></code></td>
             <td><span class="badge" th:classappend="${identity.enabled ? 'enabled' : ''}" th:text="${identity.enabled ? 'Ingeschakeld' : 'Uitgeschakeld'}"></span></td>

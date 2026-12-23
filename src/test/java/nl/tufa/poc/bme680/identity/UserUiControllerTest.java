@@ -95,6 +95,45 @@ class UserUiControllerTest {
 	}
 
 	@Test
+	void testConfirmedChangeReturnsToTheSameFiltersWithoutChangingNonceOrActorPolicy() {
+		var actor = actor();
+		when(users.get(99)).thenReturn(new UserSummary(99, "target", true, Set.of(Role.SENSOR)));
+		for (boolean htmx : List.of(true, false)) {
+			var request = new MockHttpServletRequest("POST", "/monitor/admin/ui/users/99/roles");
+			request.setContextPath("/monitor");
+			request.setServletPath("/admin/ui/users/99/roles");
+			request.addHeader("HX-Request", Boolean.toString(htmx));
+			request.addParameter("overview", "q=target&role=SENSOR&status=enabled");
+			var nonce = nonces.issue(request.getSession(), "http-users:roles:99");
+			var response = new MockHttpServletResponse();
+			controller.changeRoles(99, List.of("USER"), nonce, true, actor, new ExtendedModelMap(), request, response);
+			assertEquals("/monitor/admin/ui/users?q=target&role=SENSOR&status=enabled&result=roles",
+					response.getHeader(htmx ? "HX-Redirect" : "Location"));
+			assertThrows(AdminFormNonces.ExpiredFormException.class,
+					() -> nonces.consume(request.getSession(), nonce, "http-users:roles:99"));
+		}
+		verify(users, org.mockito.Mockito.times(2)).changeRoles(actor.getAccountId(), 99, Set.of(Role.USER));
+	}
+
+	@Test
+	void testOwnChangeLogsOutAndKeepsOnlyTheReadOnlyFilteredOverviewAsLoginDestination() {
+		var actor = actor();
+		when(users.get(7)).thenReturn(new UserSummary(7, "operator", true, Set.of(Role.ADMIN)));
+		var request = new MockHttpServletRequest("POST", "/admin/ui/users/7/roles");
+		request.setServletPath("/admin/ui/users/7/roles");
+		request.addParameter("overview", "q=operator&role=ADMIN&status=enabled");
+		var session = new MockHttpSession();
+		request.setSession(session);
+		var nonce = nonces.issue(session, "http-users:roles:7");
+		var response = new MockHttpServletResponse();
+		controller.changeRoles(7, List.of("ADMIN", "USER"), nonce, true, actor, new ExtendedModelMap(), request, response);
+		assertTrue(session.isInvalid());
+		assertEquals("/login?accountChanged&next=%2Fadmin%2Fui%2Fusers%3Fq%3Doperator%26role%3DADMIN%26status%3Denabled",
+				response.getHeader("Location"));
+		verify(users).changeRoles(7, 7, Set.of(Role.ADMIN, Role.USER));
+	}
+
+	@Test
 	void testUncertainPasswordMutationCannotBeReplayedAndDoesNotSavePassword() {
 		var actor = actor();
 		when(users.get(99)).thenReturn(new UserSummary(99, "target", true, Set.of(Role.SENSOR)));

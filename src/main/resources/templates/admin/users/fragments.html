@@ -3,7 +3,7 @@
 <body>
 <nav class="breadcrumbs" aria-label="Kruimelpad" th:fragment="breadcrumbs(label)">
   <ol><li><a th:href="@{/admin/ui}">Beheer</a></li>
-    <li><a th:href="@{/admin/ui/users}">Gebruikers en HTTP-clients</a></li>
+    <li><a th:href="${overview.list()}">Gebruikers en HTTP-clients</a></li>
     <li aria-current="page" th:text="${label}"></li></ol>
 </nav>
 <section class="panel" th:fragment="metadata(account)">
@@ -64,7 +64,7 @@
 <aside id="request-feedback" hidden role="alert" th:fragment="requestFeedback">
   De verbinding is onderbroken; de uitkomst kan onzeker zijn. Probeer niet automatisch opnieuw.
   Open het accountoverzicht om de actuele toestand te controleren. Vul een wachtwoord alleen opnieuw in bij een bewuste nieuwe actie.
-  <a th:href="@{/admin/ui/users}">Naar accountoverzicht</a>
+  <a th:href="${overview.list()}">Naar accountoverzicht</a>
 </aside>
 </body>
 </html>

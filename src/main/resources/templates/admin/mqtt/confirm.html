@@ -27,12 +27,13 @@
     <form class="form-stack panel" method="post" th:action="@{/admin/ui/mqtt-identities/{id}/{operation}(id=${identity.id},operation=${operation})}"
           data-once="true">
       <input type="hidden" name="nonce" th:value="${nonce}">
+      <input th:replace="~{admin/fragments/overview :: field}">
       <div th:if="${operation == 'delete'}"><label for="confirm-username">Typ de exacte accountnaam opnieuw</label>
         <input id="confirm-username" name="username" required autocomplete="off" maxlength="64"></div>
       <label class="check"><input type="checkbox" name="confirmed" value="true" required>Ik bevestig de actie voor dit account en alle getoonde gevolgen.</label>
       <button th:class="${operation == 'delete' ? 'danger' : 'primary'}" type="submit" th:text="${operation == 'delete' ? 'Permanent verwijderen' : 'Vervangen en nieuw geheim tonen'}"></button>
     </form>
-    <p><a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}">Annuleren</a></p>
+    <p><a th:href="${overview.active ? overview.list() : overview.link('/' + identity.id)}">Annuleren</a></p>
     <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
   </section>
 </main>

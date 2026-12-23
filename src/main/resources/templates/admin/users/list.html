@@ -7,7 +7,7 @@
   <section th:fragment="content">
     <div class="page-heading">
       <div><h1>Gebruikers en HTTP-clients</h1><p>Eén account kan meerdere rollen hebben, voor menselijk gebruik en HTTP-meetaanlevering.</p></div>
-      <a class="button primary" th:href="@{/admin/ui/users/new}">HTTP-account toevoegen</a>
+      <a class="button primary" th:href="${overview.link('/new')}">HTTP-account toevoegen</a>
     </div>
     <p class="notice success" role="status" th:if="${notice}" th:text="${notice}"></p>
     <section class="panel" aria-label="HTTP-accounts zoeken en filteren">
@@ -33,7 +33,7 @@
           <caption th:text="'HTTP-accounts (' + ${#lists.size(accounts)} + ')'">HTTP-accounts</caption>
           <thead><tr><th scope="col">Gebruikersnaam</th><th scope="col">Rollen</th><th scope="col">Accountstatus</th></tr></thead>
           <tbody><tr th:each="account : ${accounts}">
-            <td><a th:href="@{/admin/ui/users/{id}(id=${account.id})}" th:text="${account.username}"></a></td>
+            <td><a th:href="${overview.link('/' + account.id)}" th:text="${account.username}"></a></td>
             <td><ul class="role-list"><li th:each="role : ${availableRoles}" th:if="${account.roles.contains(role)}" th:text="${role.name()}"></li></ul></td>
             <td><span class="badge" th:classappend="${account.enabled ? 'enabled' : ''}" th:text="${account.enabled ? 'Ingeschakeld' : 'Vergrendeld'}"></span></td>
           </tr></tbody>

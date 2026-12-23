@@ -14,8 +14,8 @@
     <aside id="request-feedback" class="notice" hidden role="alert">
       <p>De verbinding is onderbroken; de uitkomst kan onzeker zijn.
         Controleer de actuele accountgegevens voordat je opnieuw handelt. Probeer niet automatisch opnieuw.</p>
-      <a th:href="@{/admin/ui/mqtt-identities/{id}(id=${identity.id})}">Actuele accountgegevens bekijken</a>
-      <a th:href="@{/admin/ui/mqtt-identities}">Naar MQTT-accountoverzicht</a>
+      <a th:href="${overview.link('/' + identity.id)}">Actuele accountgegevens bekijken</a>
+      <a th:href="${overview.list()}">Naar MQTT-accountoverzicht</a>
     </aside>
     <nav class="section-nav" aria-label="Op deze pagina">
       <a href="#account">Accountgegevens</a><a href="#connection">Verbindingsgegevens</a>
@@ -39,6 +39,7 @@
             <form class="form-stack" method="post" th:action="@{/admin/ui/mqtt-identities/{id}/grants/revoke(id=${identity.id})}"
                   th:attr="hx-post=@{/admin/ui/mqtt-identities/{id}/grants/revoke(id=${identity.id})}" hx-target="#content">
               <input type="hidden" name="nonce" th:value="${revokeNonce}">
+              <input th:replace="~{admin/fragments/overview :: field}">
               <input type="hidden" name="grant" th:value="${#strings.substring(grant.topic, 8, #strings.length(grant.topic) - 7) + ':' + grant.permission}">
               <label class="check"><input type="checkbox" name="confirmed" value="true" required>
                 Ik bevestig het intrekken, de onderbreking van alle verbindingen, mogelijk berichtenverlies en het handmatig bijwerken van client-ID's.</label>
@@ -55,6 +56,7 @@
               th:action="@{/admin/ui/mqtt-identities/{id}/grants/add(id=${identity.id})}"
               th:attr="hx-post=@{/admin/ui/mqtt-identities/{id}/grants/add(id=${identity.id})}" hx-target="#content">
           <input type="hidden" name="nonce" th:value="${grantNonce}">
+          <input th:replace="~{admin/fragments/overview :: field}">
           <div><label for="grant">Recht en meettopic</label><select id="grant" name="grant" required>
             <option th:each="option : ${options}" th:value="${option.value()}" th:text="${option.permission + ' — ' + option.topic}"></option>
           </select></div>
@@ -67,7 +69,7 @@
     <section class="panel" id="actions">
       <h2>Beheeracties</h2>
       <p>Bij verlies van het verbindingsgeheim kun je een nieuw geheim laten maken. Het oude vervalt dan.</p>
-      <p><a class="button" th:href="@{/admin/ui/mqtt-identities/{id}/rotate(id=${identity.id})}">Verbindingsgeheim vervangen…</a></p>
+      <p><a class="button" th:href="${overview.link('/' + identity.id + '/rotate')}">Verbindingsgeheim vervangen…</a></p>
       <details>
         <summary th:text="${identity.enabled ? 'Account uitschakelen…' : 'Account inschakelen…'}"></summary>
         <aside th:if="${identity.enabled}" th:insert="~{admin/mqtt/fragments :: interruption}"></aside>
@@ -76,6 +78,7 @@
         <form class="form-stack" method="post" th:action="@{/admin/ui/mqtt-identities/{id}/enabled(id=${identity.id})}"
               th:attr="hx-post=@{/admin/ui/mqtt-identities/{id}/enabled(id=${identity.id})}" hx-target="#content">
           <input type="hidden" name="nonce" th:value="${statusNonce}">
+          <input th:replace="~{admin/fragments/overview :: field}">
           <input type="hidden" name="enabled" th:value="${!identity.enabled}">
           <label class="check"><input type="checkbox" name="confirmed" value="true" required>Ik bevestig de statuswijziging en de getoonde gevolgen.</label>
           <div><button type="submit" th:text="${identity.enabled ? 'Account uitschakelen' : 'Account inschakelen'}"></button></div>
@@ -85,10 +88,10 @@
     <section class="panel danger-zone">
       <h2>Gevarenzone</h2>
       <p>Verwijderen is definitief. De gebruikersnaam en het apparaat-ID blijven permanent gereserveerd; meetgeschiedenis blijft behouden.</p>
-      <a class="button danger" th:href="@{/admin/ui/mqtt-identities/{id}/delete(id=${identity.id})}">Account permanent verwijderen…</a>
+      <a class="button danger" th:href="${overview.link('/' + identity.id + '/delete')}">Account permanent verwijderen…</a>
     </section>
     <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
-    <a th:href="@{/admin/ui/mqtt-identities}">Terug naar MQTT-accounts</a>
+    <a th:href="${overview.list()}" th:text="${overview.active ? 'Terug naar resultaten' : 'Terug naar MQTT-accounts'}"></a>
   </section>
 </main>
 </body>
