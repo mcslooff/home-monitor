@@ -29,6 +29,7 @@
     }
     initialize();
     document.addEventListener("htmx:after:swap", initialize);
+    document.querySelector("[data-history-errors]")?.focus();
 })();
 
 (() => {
@@ -50,6 +51,14 @@
     });
     document.addEventListener("htmx:after:swap", event => {
         if (event.detail.ctx !== active) return;
+        const errors = shell.querySelector("[data-history-errors]");
+        if (errors) {
+            const feedback = document.getElementById("request-feedback");
+            if (feedback) feedback.hidden = true;
+            errors.focus();
+            focused = null;
+            return;
+        }
         if (active.response.status === 200) document.getElementById("request-feedback").hidden = true;
         if (focused) {
             const target = document.getElementById(focused) || document.getElementById("history-title")

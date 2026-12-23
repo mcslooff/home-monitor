@@ -129,6 +129,20 @@ GET-formulieren, links, grafiek en tabellen.
   404 na autorisatie. Limiet/validatiefout 400; opslag-/query-/capaciteitsfout
   503 zonder ruwe exceptiontekst. No-store, geen HX-historysnapshots of
   local/session-storage en bfcache-herautorisatie blijven gelden.
+- Bekende fouten in meetwaarde, aggregatie of tijdgrenzen en overschreden
+  tijd-/sample-/puntenbudgetten houden een corrigeerbaar filterformulier op
+  hetzelfde scherm. De foutensamenvatting krijgt focus; velden hebben specifieke
+  meldingen en gekoppelde hulptekst. Geldige bron/meetwaarde/aggregatie en de
+  ingevoerde grenzen blijven behouden. Tijdvelden worden niet automatisch
+  geïnterpreteerd, gecorrigeerd of naar een andere offset omgezet.
+  Een preset die een querybudget overschrijdt bewaart de al opgeloste concrete
+  grenzen, zodat de gebruiker datzelfde venster kan verkorten.
+- Het foutscherm bevat geen grafiek die op een geslaagde nieuwe selectie lijkt.
+  Corrigeren en opnieuw toepassen werkt via HTMX en gewone GET zonder JavaScript.
+  Alleen allowlisted filtervelden worden teruggegeven; onbekende parameters,
+  dubbele filters, autorisatie-, bron- en infrastructuurfouten houden hun
+  afzonderlijke afhandeling. Onbekende meetwaarde-/aggregatieteksten worden niet
+  als opties teruggekaatst. Tijdinvoer blijft begrensd tot 64 tekens per veld.
 - Het historische scherm gebruikt het bestaande **50.000-samplebudget**
   voor grafieken. De zelfstandige backend-historiepagina behoudt 200.000;
   dit UI-scherm kan geen groter venster presenteren alsof de grafiek volledig is.
@@ -143,6 +157,25 @@ GET-formulieren, links, grafiek en tabellen.
   parameters. De bestaande losse series-/periode-use-cases blijven hun
   geteste split-statistics/gaps-pad gebruiken. Tussen aparte requests
   is geen bevroren export: nieuwe metingen kunnen de grafiek veranderen.
+
+## Verificatie filterherstel (#103)
+
+Op 22 december 2026 lokaal geverifieerd met Java 21 en disposable rootless
+Podman-data:
+`mvn -B -ntp -Dit.test=AdminBrowserIT,HttpUserSecurityIT verify`.
+**224 tests geslaagd**: 174 unit/architectuur en 50 HTTP-/browserintegratie,
+zonder failures, errors of skips; Checkstyle en `git diff --check` slagen.
+
+Getest: specifieke veldproblemen, offset/DST-afwijzing zonder herinterpretatie,
+begrensde invoerretentie, vastgezette vensters bij querybudgetten, onderscheid
+met opslag-/onverwachte fouten, full/HX-400 met corrigeerbare velden en
+fout → correctie → resultaat op sensor- en KNMI-historie.
+De browsertests verifiëren focus, veldkoppelingen, afwezigheid van oude grafieken
+en behoud van meetwaarde/aggregatie/tijdgrenzen met en zonder JavaScript.
+De aparte opslag-/broker-/migratie-integratiesuites zijn niet opnieuw gedraaid;
+andere browsers en assistieve technologie zijn niet end-to-end aangetoond.
+Log buiten Git: `/tmp/opencode/103-http-browser-regression.log`.
+Dit bewijs autoriseert geen deployment.
 
 ## Verificatie tekstopschoning
 

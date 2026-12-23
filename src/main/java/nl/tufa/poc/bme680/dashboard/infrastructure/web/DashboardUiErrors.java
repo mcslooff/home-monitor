@@ -5,6 +5,7 @@ import java.io.IOException;
 import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.servlet.ModelAndView;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -14,11 +15,17 @@ import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundExcep
 import nl.tufa.poc.bme680.measurement.application.MeasurementAggregationLimitException;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketLimitException;
 import nl.tufa.poc.bme680.security.BrowserResponses;
+import nl.tufa.poc.bme680.dashboard.application.HistoryFilterException;
 
 @ControllerAdvice(assignableTypes = {DashboardUiController.class, HistoryUiController.class})
 @RequiredArgsConstructor
 public class DashboardUiErrors {
 	private final BrowserResponses responses;
+
+	@ExceptionHandler(HistoryFilterException.class)
+	public ModelAndView filters(HistoryFilterException failure, HttpServletRequest request, HttpServletResponse response) {
+		return HistoryFilterRecovery.view(failure, request, response);
+	}
 
 	@ExceptionHandler({IllegalArgumentException.class, ServletRequestBindingException.class})
 	public void invalid(HttpServletRequest request, HttpServletResponse response) throws IOException {

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Controleer je filters')}"></head>
+<body>
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+<div id="history-shell">
+  <div id="request-feedback" role="alert" hidden>Niet ververst. Corrigeer je filters en probeer opnieuw.</div>
+  <section id="history-view" th:fragment="content" aria-labelledby="history-title">
+    <h1 id="history-title" th:text="${form.weather ? 'Historische KNMI-waarnemingen' : (form.periods ? 'Periodeoverzicht' : 'Historische meetgegevens')}"></h1>
+    <p th:unless="${form.weather}">Bron-ID: <code th:text="${form.source}"></code>.</p>
+    <section class="notice" id="filter-errors" data-history-errors role="alert" tabindex="-1" autofocus aria-labelledby="filter-error-title">
+      <h2 id="filter-error-title">Controleer je invoer</h2>
+      <p>Er is geen grafiek voor deze ongeldige selectie. Corrigeer de filters hieronder en pas ze opnieuw toe.</p>
+      <ul>
+        <li th:each="error : ${form.errors}">
+          <a th:href="${'#' + form.id + '-' + (error.key == 'range' ? 'from' : error.key)}"
+             th:text="${form.label(error.key) + ': ' + error.value}"></a>
+        </li>
+      </ul>
+    </section>
+    <section class="panel" aria-labelledby="filter-title">
+      <h2 id="filter-title">Filters corrigeren</h2>
+      <form method="get" class="history-filters" data-window-form autocomplete="off" th:action="${form.action}"
+            th:attr="hx-get=${form.weather ? null : form.action}" hx-target="#history-view" hx-swap="outerHTML"
+            hx-push-url="true" hx-sync="#history-shell:replace">
+        <div><label th:for="${form.id + '-metric'}">Meetwaarde</label>
+          <select name="metric" th:id="${form.id + '-metric'}" required
+                  th:attr="aria-invalid=${form.errors.containsKey('metric') ? 'true' : null},aria-describedby=${form.id + '-metric-error'}">
+            <option th:if="${form.metric.isEmpty()}" value="" selected>Kies een meetwaarde</option>
+            <option th:each="option : ${form.metrics}" th:value="${option.key}" th:text="${option.label}"
+                    th:selected="${option.key == form.metric}"></option>
+          </select>
+          <p class="field-error" th:id="${form.id + '-metric-error'}" th:text="${form.errors.get('metric')}"></p>
+        </div>
+        <div data-window-picker hidden><label th:for="${form.id + '-range'}">Rapportage venster</label>
+          <select data-window-choice disabled th:id="${form.id + '-range'}"
+                  th:attr="aria-invalid=${form.errors.containsKey('range') ? 'true' : null},aria-describedby=${form.id + '-range-error'}">
+            <option value="custom" selected>Aangepast tijdvak</option>
+            <option th:each="preset : ${form.presets}" th:value="${preset.key}" th:text="${preset.label}"></option>
+          </select>
+          <p class="field-error" th:id="${form.id + '-range-error'}" th:text="${form.errors.get('range')}"></p>
+        </div>
+        <div th:if="${form.periods}"><label for="history-period">Aggregatie niveau</label>
+          <select id="history-period" name="period" required
+                  th:attr="aria-invalid=${form.errors.containsKey('period') ? 'true' : null}" aria-describedby="history-period-error">
+            <option th:if="${form.period.isEmpty()}" value="" selected>Kies een aggregatie niveau</option>
+            <option th:each="option : ${form.periodOptions}" th:value="${option.key}" th:text="${option.label}"
+                    th:selected="${option.key == form.period}"></option>
+          </select>
+          <p class="field-error" id="history-period-error" th:text="${form.errors.get('period')}"></p>
+        </div>
+        <button type="submit" th:id="${form.id + '-submit'}">Toepassen</button>
+        <details data-window-details open>
+          <summary>Aangepast tijdvak — geavanceerde tijdgrenzen</summary>
+          <fieldset data-window-bounds>
+            <legend>Concrete tijdgrenzen</legend>
+            <div><label th:for="${form.id + '-from'}">Van (inclusief)</label>
+              <input name="from" type="text" required maxlength="64" th:id="${form.id + '-from'}" th:value="${form.from}"
+                     th:attr="aria-invalid=${form.errors.containsKey('from') ? 'true' : null},aria-describedby=${form.id + '-range-help ' + form.id + '-from-error'}">
+              <p class="field-error" th:id="${form.id + '-from-error'}" th:text="${form.errors.get('from')}"></p>
+            </div>
+            <div><label th:for="${form.id + '-to'}">Tot (exclusief)</label>
+              <input name="to" type="text" required maxlength="64" th:id="${form.id + '-to'}" th:value="${form.to}"
+                     th:attr="aria-invalid=${form.errors.containsKey('to') ? 'true' : null},aria-describedby=${form.id + '-range-help ' + form.id + '-to-error'}">
+              <p class="field-error" th:id="${form.id + '-to-error'}" th:text="${form.errors.get('to')}"></p>
+            </div>
+            <p class="help" th:id="${form.id + '-range-help'}">
+              Gebruik ISO-8601 met UTC-offset, bijvoorbeeld 2026-10-25T02:30:00+02:00.
+              <span th:if="${form.weather}">Hele seconden, maximaal vier verstreken dagen en 600 bronpunten.</span>
+              <span th:unless="${form.weather}">Voor lokale Amsterdamse tijden moet de offset bij de datum passen.
+                Maximaal 366 dagen, 50.000 metingen en 600 grafiekpunten of periodes.</span>
+            </p>
+          </fieldset>
+        </details>
+      </form>
+      <noscript th:unless="${form.metric.isEmpty() or (form.periods and form.period.isEmpty())}">
+        <p>Of kies bewust een nieuw snel venster voor de gekozen meetwaarde:</p>
+        <nav class="section-nav" aria-label="Snelle vensters">
+          <a th:each="preset : ${form.presets}" th:href="${form.quickUrl(preset.key)}" th:text="${preset.label}"></a>
+        </nav>
+      </noscript>
+    </section>
+    <a th:href="@{/dashboard}">Terug naar dashboard</a>
+  </section>
+</div>
+</main>
+</body>
+</html>

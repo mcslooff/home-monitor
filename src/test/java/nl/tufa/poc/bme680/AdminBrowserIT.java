@@ -858,6 +858,123 @@ class AdminBrowserIT {
 		});
 	}
 
+	@Test
+	@Timeout(180)
+	void testHistoricalFilterErrorsCanBeCorrectedInPlaceWithAndWithoutJavascript() {
+		BrowserSmokeChecks.run(Step.HISTORY, () -> {
+			String name = prefix + "recoverviewer";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			String source = prefix + "recoverwindow";
+			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+			application.getBean(MeasurementRepository.class).store(browserReading(source, "Recovery_fixture", now, now));
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					page.navigate(base + "/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					page.navigate(base + "/dashboard/sources/" + source + "/periods?range=24h&period=hour");
+					var bounds = windowBounds(page, "history");
+					page.locator("[data-window-details] summary").click();
+					String invalid = bounds.get(0).substring(0, bounds.get(0).length() - 1);
+					page.locator("#history-from").fill(invalid);
+					page.locator("#history-metric").selectOption("humidity");
+					submitRecoveryFilters(page, 400);
+					assertEquals(invalid, page.locator("#history-from").inputValue());
+					assertEquals(bounds.get(1), page.locator("#history-to").inputValue());
+					assertEquals("humidity", page.locator("#history-metric").inputValue());
+					assertEquals("hour", page.locator("#history-period").inputValue());
+					assertTrue(page.locator("#history-view").textContent().contains(source));
+					assertEquals("true", page.locator("#history-from").getAttribute("aria-invalid"));
+					assertTrue(page.locator("#history-from").getAttribute("aria-describedby").contains("history-from-error"));
+					assertEquals(0, page.locator("svg").count(), "Old data must not remain as the failed selection");
+					assertEquals(1, page.locator("[data-window-form]").count());
+					page.locator("#history-from").fill(bounds.get(0));
+					submitRecoveryFilters(page, 200);
+					assertEquals(bounds, windowBounds(page, "history"));
+					assertEquals(1, page.locator("svg").count());
+					page.locator("#history-period").selectOption("minute");
+					submitRecoveryFilters(page, 400);
+					assertEquals(bounds, windowBounds(page, "history"));
+					assertEquals("minute", page.locator("#history-period").inputValue());
+					assertTrue(page.locator("#history-period-error").textContent().contains("600"));
+					page.locator("#history-from").fill(Instant.parse(bounds.get(1)).minusSeconds(600).toString());
+					submitRecoveryFilters(page, 200);
+					assertEquals("minute", page.locator("#history-period").inputValue());
+					assertEquals("humidity", page.locator("#history-metric").inputValue());
+					assertNoCredentials(page.content());
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(120)
+	void testWeatherFilterTyposAndOversizedWindowCanBeCorrectedInPlaceWithoutLosingMetric() {
+		BrowserSmokeChecks.run(Step.HISTORY, () -> {
+			String name = prefix + "recoverweather";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					page.navigate(base + "/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					page.navigate(base + "/dashboard/weather/history?range=4d");
+					var bounds = windowBounds(page, "weather");
+					page.locator("[data-window-details] summary").click();
+					String invalid = bounds.get(0).substring(0, bounds.get(0).length() - 1);
+					page.locator("#weather-from").fill(invalid);
+					page.locator("#weather-metric").selectOption("rh");
+					submitRecoveryFilters(page, 400);
+					assertEquals(invalid, page.locator("#weather-from").inputValue());
+					assertEquals(bounds.get(1), page.locator("#weather-to").inputValue());
+					assertEquals("rh", page.locator("#weather-metric").inputValue());
+					assertEquals("true", page.locator("#weather-from").getAttribute("aria-invalid"));
+					assertEquals(0, page.locator("svg").count());
+					page.locator("#weather-from").fill(bounds.get(0));
+					submitRecoveryFilters(page, 200);
+					assertEquals(bounds, windowBounds(page, "weather"));
+					page.locator("[data-window-details] summary").click();
+					String oversized = Instant.parse(bounds.get(1)).minus(java.time.Duration.ofDays(5)).toString();
+					page.locator("#weather-from").fill(oversized);
+					submitRecoveryFilters(page, 400);
+					assertEquals(oversized, page.locator("#weather-from").inputValue());
+					assertTrue(page.locator("#weather-from-error").textContent().contains("vier"));
+					page.locator("#weather-from").fill(Instant.parse(bounds.get(1)).minus(java.time.Duration.ofDays(3)).toString());
+					submitRecoveryFilters(page, 200);
+					assertEquals("rh", page.locator("#weather-metric").inputValue());
+					assertNoCredentials(page.content());
+				}
+			}
+		});
+	}
+
+	private void submitRecoveryFilters(Page page, int status) {
+		page.locator("[data-window-form]").evaluate("form => form.dataset.browserBeforeFilter = 'true'");
+		var response = page.waitForResponse(result -> result.request().method().equals("GET")
+						&& (result.url().contains("/history?") || result.url().contains("/periods?")),
+				() -> button(page, "Toepassen").click());
+		assertEquals(status, response.status());
+		page.waitForCondition(() -> page.locator("[data-browser-before-filter]").count() == 0);
+		if (status == 400) {
+			heading(page, "Controleer je invoer").waitFor();
+			page.waitForFunction("document.activeElement.id === 'filter-errors'");
+		} else {
+			assertEquals(0, page.locator("#filter-errors").count());
+		}
+	}
+
 	private void applyWindowFilters(Page page) {
 		page.locator("[data-window-form]").evaluate("form => form.dataset.browserBeforeFilter = 'true'");
 		button(page, "Toepassen").click();
