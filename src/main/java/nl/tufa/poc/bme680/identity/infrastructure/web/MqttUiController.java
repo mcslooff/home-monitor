@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +34,11 @@ public class MqttUiController {
 	private final MqttAdministrationService mqtt;
 	private final MqttFormNonces nonces;
 
+	@ModelAttribute("overview")
+	public AccountOverview overview(HttpServletRequest request) {
+		return AccountOverview.from(request, AccountOverview.Section.MQTT);
+	}
+
 	@GetMapping
 	public String list(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "") String kind,
 			@RequestParam(defaultValue = "") String status, @RequestParam(defaultValue = "") String result,
@@ -47,8 +53,15 @@ public class MqttUiController {
 		model.addAttribute("q", q);
 		model.addAttribute("kind", kind);
 		model.addAttribute("status", status);
-		model.addAttribute("notice", "deleted".equals(result)
-				? "Het account is verwijderd. Controleer de verbindingsgegevens van getroffen serviceaccounts." : null);
+		model.addAttribute("notice", switch (result) {
+			case "created" -> "Het MQTT-account is aangemaakt. Controleer de verbindingsgegevens van betrokken clients.";
+			case "rotated" -> "Het verbindingsgeheim is vervangen. Werk het geheim en de client-ID's handmatig bij.";
+			case "enabled" -> "De accountstatus is bijgewerkt. Controleer de actuele client-ID's.";
+			case "granted" -> "Het toegangsrecht is toegevoegd. Werk indien nodig de externe clientconfiguratie bij.";
+			case "revoked" -> "Het toegangsrecht is ingetrokken. Controleer ook de client-ID's van getroffen serviceaccounts.";
+			case "deleted" -> "Het account is verwijderd. Controleer de verbindingsgegevens van getroffen serviceaccounts.";
+			default -> null;
+		});
 		return view("list", request);
 	}
 
@@ -117,6 +130,7 @@ public class MqttUiController {
 		requireConfirmation(confirmed);
 		requireOrdinaryPost(request);
 		model.addAttribute("issued", mqtt.createDevice(username, deviceId));
+		model.addAttribute("issuedResult", "created");
 		return "admin/mqtt/issued";
 	}
 
@@ -127,6 +141,7 @@ public class MqttUiController {
 		requireConfirmation(confirmed);
 		requireOrdinaryPost(request);
 		model.addAttribute("issued", mqtt.createService(username));
+		model.addAttribute("issuedResult", "created");
 		return "admin/mqtt/issued";
 	}
 
@@ -159,6 +174,7 @@ public class MqttUiController {
 		requireConfirmation(confirmed);
 		requireOrdinaryPost(request);
 		model.addAttribute("issued", mqtt.rotate(id));
+		model.addAttribute("issuedResult", "rotated");
 		return "admin/mqtt/issued";
 	}
 
@@ -248,7 +264,7 @@ public class MqttUiController {
 	}
 
 	private static ResponseEntity<Void> redirect(HttpServletRequest request, String path) {
-		String location = request.getContextPath() + path;
+		String location = request.getContextPath() + AccountOverview.from(request, AccountOverview.Section.MQTT).afterSuccess(path);
 		return BrowserResponses.isFragment(request) ? ResponseEntity.ok().header("HX-Redirect", location).build()
 				: ResponseEntity.status(HttpStatus.SEE_OTHER).location(URI.create(location)).build();
 	}

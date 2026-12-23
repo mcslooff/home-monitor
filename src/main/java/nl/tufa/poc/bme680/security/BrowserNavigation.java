@@ -126,11 +126,11 @@ public final class BrowserNavigation {
 			return Set.of("q", "kind", "status", "result");
 		}
 		if (path.matches("/admin/ui/(users|mqtt-identities)/[1-9][0-9]{0,18}")) {
-			return Set.of("result");
+			return Set.of("result", "overview");
 		}
 		if (path.matches("/admin/ui/users/(new|[1-9][0-9]{0,18}/(roles|password|enabled|delete))")
 				|| path.matches("/admin/ui/mqtt-identities/(new-device|new-service|[1-9][0-9]{0,18}/(rotate|delete))")) {
-			return Set.of();
+			return Set.of("overview");
 		}
 		return null;
 	}

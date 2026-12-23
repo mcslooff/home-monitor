@@ -48,6 +48,26 @@ class MqttUiControllerTest {
 	}
 
 	@Test
+	void testConfirmedStatusChangeReturnsToTheSameOverviewForOrdinaryAndHtmxForms() {
+		var mqtt = mock(MqttAdministrationService.class);
+		var nonces = new MqttFormNonces();
+		var controller = new MqttUiController(mqtt, nonces);
+		for (boolean htmx : List.of(true, false)) {
+			var request = new MockHttpServletRequest("POST", "/monitor/admin/ui/mqtt-identities/7/enabled");
+			request.setContextPath("/monitor");
+			request.setServletPath("/admin/ui/mqtt-identities/7/enabled");
+			request.addHeader("HX-Request", Boolean.toString(htmx));
+			request.addParameter("overview", "q=room&kind=DEVICE&status=enabled");
+			var nonce = nonces.issue(request.getSession(), "enabled:7");
+			var response = controller.enabled(7, nonce, false, true, request);
+			assertEquals("/monitor/admin/ui/mqtt-identities?q=room&kind=DEVICE&status=enabled&result=enabled",
+					response.getHeaders().getFirst(htmx ? "HX-Redirect" : "Location"));
+			assertThrows(MqttManagementException.class, () -> nonces.consume(request.getSession(), nonce, "enabled:7"));
+		}
+		verify(mqtt, org.mockito.Mockito.times(2)).setEnabled(7, false);
+	}
+
+	@Test
 	void testInvalidAccountFieldsPreserveInputWithoutProvisioningOrIssuingNonce() {
 		var mqtt = mock(MqttAdministrationService.class);
 		var nonces = mock(MqttFormNonces.class);

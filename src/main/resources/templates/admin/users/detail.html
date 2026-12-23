@@ -12,9 +12,9 @@
     <section class="panel">
       <h2>Beheeracties</h2>
       <div class="actions">
-        <a class="button" th:href="@{/admin/ui/users/{id}/roles(id=${account.id})}">Rollen wijzigen…</a>
-        <a class="button" th:href="@{/admin/ui/users/{id}/password(id=${account.id})}">Wachtwoord vervangen…</a>
-        <a class="button" th:unless="${ownAccount}" th:href="@{/admin/ui/users/{id}/enabled(id=${account.id})}" th:text="${account.enabled ? 'Account vergrendelen…' : 'Account inschakelen…'}"></a>
+        <a class="button" th:href="${overview.link('/' + account.id + '/roles')}">Rollen wijzigen…</a>
+        <a class="button" th:href="${overview.link('/' + account.id + '/password')}">Wachtwoord vervangen…</a>
+        <a class="button" th:unless="${ownAccount}" th:href="${overview.link('/' + account.id + '/enabled')}" th:text="${account.enabled ? 'Account vergrendelen…' : 'Account inschakelen…'}"></a>
       </div>
       <p class="help" th:if="${ownAccount}">Je eigen account vergrendelen of verwijderen en je eigen beheerdersrol intrekken zijn niet toegestaan.
         Je eigen wachtwoord vervangen mag wel; daarna moet je opnieuw aanmelden.</p>
@@ -22,9 +22,9 @@
     <section class="panel danger-zone" th:unless="${ownAccount}">
       <h2>Gevarenzone</h2>
       <p>Verwijderen is definitief. De gebruikersnaam blijft permanent gereserveerd. Meetgeschiedenis en MQTT-accounts blijven behouden.</p>
-      <a class="button danger" th:href="@{/admin/ui/users/{id}/delete(id=${account.id})}">HTTP-account permanent verwijderen…</a>
+      <a class="button danger" th:href="${overview.link('/' + account.id + '/delete')}">HTTP-account permanent verwijderen…</a>
     </section>
-    <a th:href="@{/admin/ui/users}">Terug naar gebruikers en HTTP-clients</a>
+    <a th:href="${overview.list()}" th:text="${overview.active ? 'Terug naar resultaten' : 'Terug naar gebruikers en HTTP-clients'}"></a>
   </section>
 </main>
 </body>

@@ -17,7 +17,7 @@
 <nav class="breadcrumbs" aria-label="Kruimelpad" th:fragment="breadcrumbs(label)">
   <ol>
     <li><a th:href="@{/admin/ui}">Beheer</a></li>
-    <li><a th:href="@{/admin/ui/mqtt-identities}">MQTT-accounts</a></li>
+    <li><a th:href="${overview.list()}">MQTT-accounts</a></li>
     <li aria-current="page" th:text="${label}"></li>
   </ol>
 </nav>

@@ -20,7 +20,9 @@
   <section th:replace="~{admin/mqtt/fragments :: connection(${issued.identity})}"></section>
   <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
   <p>Deze gegevens betreffen de bevestigde uitgifte. Werk het verbindingsgeheim en de client-ID's handmatig bij in de externe configuratie.</p>
-  <p><a class="button primary" id="secret-exit" th:href="@{/admin/ui/mqtt-identities/{id}(id=${issued.identity.id})}">Geheimweergave verlaten en account bekijken</a></p>
+  <p><a class="button primary" id="secret-exit"
+        th:href="${overview.active ? overview.success(issuedResult) : overview.link('/' + issued.identity.id)}"
+        th:text="${overview.active ? 'Geheimweergave verlaten en terug naar resultaten' : 'Geheimweergave verlaten en account bekijken'}"></a></p>
   <noscript><p>JavaScript staat uit. Bij een browservoorstel om het formulier opnieuw te verzenden: annuleer dat voorstel.
     De eenmalige formuliernonce voorkomt een tweede uitvoering; gebruik de accountlink hierboven.</p></noscript>
 </main>

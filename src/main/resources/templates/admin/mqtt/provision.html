@@ -31,10 +31,11 @@
     <input type="hidden" name="username" th:value="${username}">
     <input th:if="${operation == 'devices'}" type="hidden" name="deviceId" th:value="${deviceId}">
     <input type="hidden" name="nonce" th:value="${nonce}">
+    <input th:replace="~{admin/fragments/overview :: field}">
     <label class="check"><input type="checkbox" name="confirmed" value="true" required>Ik bevestig deze accountgegevens, toegangsrechten en eenmalige uitgifte.</label>
     <button class="primary" type="submit">Account aanmaken en geheim tonen</button>
   </form>
-  <p><a th:href="@{/admin/ui/mqtt-identities}">Annuleren</a></p>
+  <p><a th:href="${overview.list()}">Annuleren</a></p>
   <aside th:replace="~{admin/mqtt/fragments :: boundaries}"></aside>
 </main>
 </body>

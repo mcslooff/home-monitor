@@ -12,6 +12,7 @@
     <section class="panel">
       <form class="form-stack" method="post" th:action="@{/admin/ui/users}" th:attr="hx-post=@{/admin/ui/users}" hx-target="#content" data-once="true">
         <input type="hidden" name="nonce" th:value="${nonce}">
+        <input th:replace="~{admin/fragments/overview :: field}">
         <div><label for="username">Gebruikersnaam</label>
           <input id="username" name="username" required maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" autocomplete="off" th:value="${username}"
             aria-describedby="username-help username-error" th:attr="aria-invalid=${errors.containsKey('username') ? 'true' : null}">
@@ -25,7 +26,7 @@
         </select><p class="field-error" id="enabled-error" th:text="${errors.get('enabled')}"></p></div>
         <div th:replace="~{admin/users/fragments :: password}"></div>
         <div th:replace="~{admin/users/fragments :: confirmation}"></div>
-        <div class="actions"><button class="primary" type="submit">HTTP-account aanmaken</button><a th:href="@{/admin/ui/users}">Annuleren</a></div>
+        <div class="actions"><button class="primary" type="submit">HTTP-account aanmaken</button><a th:href="${overview.list()}">Annuleren</a></div>
       </form>
     </section>
     <p class="muted">Bij SENSOR-toegang moeten HTTP-clients dit wachtwoord en de gebruikersnaam in hun beveiligde configuratie gebruiken.

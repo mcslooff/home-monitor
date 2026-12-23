@@ -24,6 +24,7 @@
       method="post" th:action="@{/admin/ui/users/{id}/{operation}(id=${account.id},operation=${operation})}"
       th:attr="hx-post=@{/admin/ui/users/{id}/{operation}(id=${account.id},operation=${operation})}" hx-target="#content" data-once="true">
       <input type="hidden" name="nonce" th:value="${nonce}">
+      <input th:replace="~{admin/fragments/overview :: field}">
       <div th:if="${operation == 'roles'}" th:insert="~{admin/users/fragments :: roles}"></div>
       <div th:if="${operation == 'password'}" th:insert="~{admin/users/fragments :: password}"></div>
       <div th:if="${operation == 'enabled'}">
@@ -44,7 +45,8 @@
       <button type="submit" th:class="${operation == 'delete' ? 'danger' : 'primary'}"
         th:text="${operation == 'roles' ? 'Rollen opslaan' : (operation == 'password' ? 'Wachtwoord vervangen' : (operation == 'delete' ? 'Permanent verwijderen' : 'Accountstatus opslaan'))}"></button>
     </form>
-    <a th:href="@{/admin/ui/users/{id}(id=${account.id})}">Terug naar account</a>
+    <a th:href="${overview.link('/' + account.id)}">Terug naar account</a>
+    <a th:if="${overview.active}" th:href="${overview.list()}">Terug naar resultaten</a>
   </section>
 </main>
 </body>

@@ -1199,6 +1199,45 @@ class HttpUserSecurityIT {
 		}
 	}
 
+	@Test
+	void testFilteredAccountContextSurvivesViewsAndConfirmedChangesWithoutChangingTheFilters() throws Exception {
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		for (boolean htmx : new boolean[]{true, false}) {
+			String name = prefix + (htmx ? "overviewhttpjs" : "overviewhttpplain");
+			var account = dashboardAccount(name, "test-overview-account-secret", Set.of(Role.SENSOR));
+			String root = "/admin/ui/users";
+			var list = mvc.perform(get(root).session(session).param("q", name).param("role", "SENSOR").param("status", "enabled"))
+					.andExpect(status().isOk()).andReturn();
+			var overview = (nl.tufa.poc.bme680.identity.infrastructure.web.AccountOverview) list.getModelAndView().getModel().get("overview");
+			assertTrue(overview.active());
+			assertEquals("q=" + name + "&role=SENSOR&status=enabled", overview.token());
+			mvc.perform(get(root + "/" + account.id()).session(session).param("overview", overview.token()))
+					.andExpect(status().isOk()).andExpect(content().string(containsString("Terug naar resultaten")));
+			var edit = mvc.perform(get(root + "/" + account.id() + "/roles").session(session).param("overview", overview.token()))
+					.andExpect(status().isOk()).andReturn();
+			assertEquals(overview, edit.getModelAndView().getModel().get("overview"));
+			String nonce = (String) edit.getModelAndView().getModel().get("nonce");
+			var changed = mvc.perform(post(root + "/" + account.id() + "/roles").session(session).with(csrf())
+							.header("HX-Request", Boolean.toString(htmx)).param("overview", overview.token())
+							.param("nonce", nonce).param("roles", "USER").param("confirmed", "true"))
+					.andReturn();
+			assertEquals(htmx ? 200 : 303, changed.getResponse().getStatus());
+			String location = changed.getResponse().getHeader(htmx ? "HX-Redirect" : "Location");
+			assertEquals(root + "?q=" + name + "&role=SENSOR&status=enabled&result=roles", location);
+			var returned = mvc.perform(get(java.net.URI.create(location)).session(session))
+					.andExpect(status().isOk()).andReturn();
+			var model = returned.getModelAndView().getModel();
+			assertEquals(name, model.get("q"));
+			assertEquals("SENSOR", model.get("role"));
+			assertEquals("enabled", model.get("status"));
+			assertEquals(List.of(), model.get("accounts"));
+			assertTrue(model.get("notice").toString().contains("De rollen zijn bijgewerkt"));
+			mvc.perform(get(root + "/" + account.id()).session(session)).andExpect(status().isOk())
+					.andExpect(content().string(containsString("Terug naar gebruikers en HTTP-clients")))
+					.andExpect(content().string(not(containsString("Terug naar resultaten"))));
+		}
+	}
+
 	private UserSummary dashboardAccount(String name, String password, Set<Role> roles) {
 		var account = context.getBean(UserAdministrationService.class).create(name, password, true, roles);
 		dashboardAccounts.add(account.id());
