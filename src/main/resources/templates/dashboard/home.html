@@ -28,6 +28,7 @@
         <h2><a th:id="${'source-' + reading.deviceId}" th:href="@{/dashboard/sources/{id}(id=${reading.deviceId})}" th:text="${reading.label}"></a></h2>
         <p>Bron-ID: <code th:text="${reading.deviceId}"></code></p>
         <nav class="section-nav" aria-label="Meetgegevens">
+          <a th:if="${deviceId != null}" th:href="@{/dashboard/sources/{id}(id=${reading.deviceId})}" aria-current="page">Actuele waarden</a>
           <a th:href="@{/dashboard/sources/{id}/history(id=${reading.deviceId})}">Historische meetgegevens</a>
           <a th:href="@{/dashboard/sources/{id}/periods(id=${reading.deviceId})}">Periodeoverzicht</a>
         </nav>

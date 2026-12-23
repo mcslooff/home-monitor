@@ -970,6 +970,8 @@ class AdminBrowserIT {
 		if (status == 400) {
 			heading(page, "Controleer je invoer").waitFor();
 			page.waitForFunction("document.activeElement.id === 'filter-errors'");
+			assertCurrentNavigation(page, "Hoofdnavigatie",
+					page.url().startsWith(base + "/dashboard/weather/") ? "KNMI-weer" : "Meetdashboard", "location");
 		} else {
 			assertEquals(0, page.locator("#filter-errors").count());
 		}
@@ -1132,6 +1134,100 @@ class AdminBrowserIT {
 		assertEquals(search, page.locator("#q").inputValue());
 		assertEquals(facet, page.locator("#" + facetKey).inputValue());
 		assertEquals(status, page.locator("#status").inputValue());
+	}
+
+	@Test
+	@Timeout(180)
+	void testCurrentNavigationAcrossAllDashboardViewsFiltersRefreshAndHistoryWithoutJavascriptDependency() {
+		BrowserSmokeChecks.run(Step.HISTORY, () -> {
+			String name = prefix + "navviewer";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			String source = prefix + "navsource";
+			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+			application.getBean(MeasurementRepository.class).store(browserReading(source, "Navigation_fixture", now, now));
+			for (boolean javascript : List.of(true, false)) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					page.navigate(base + "/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "page");
+					assertEquals(0, page.locator("nav[aria-label='Meetgegevens'] [aria-current]").count());
+					assertEquals(0, link(page, "Beheer").count());
+					page.navigate(base + "/dashboard/sources/" + source);
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "location");
+					assertCurrentNavigation(page, "Meetgegevens", "Actuele waarden", "page");
+					page.locator("nav[aria-label='Meetgegevens']").evaluate("nav => nav.dataset.browserNavMarker = 'true'");
+					link(page, "Vernieuwen").click();
+					page.waitForCondition(() -> page.locator("[data-browser-nav-marker]").count() == 0);
+					assertCurrentNavigation(page, "Meetgegevens", "Actuele waarden", "page");
+					link(page, "Historische meetgegevens").click();
+					heading(page, "Historische meetgegevens").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "location");
+					assertCurrentNavigation(page, "Meetweergave", "Historische meetgegevens", "page");
+					assertEquals(null, link(page, "Vaste link").getAttribute("aria-current"));
+					page.locator("#history-metric").selectOption("humidity");
+					applyWindowFilters(page);
+					assertCurrentNavigation(page, "Meetweergave", "Historische meetgegevens", "page");
+					if (javascript) {
+						page.waitForFunction("document.activeElement.id === 'history-submit'");
+					}
+					link(page, "Periodeoverzicht").click();
+					heading(page, "Periodeoverzicht").waitFor();
+					assertCurrentNavigation(page, "Meetweergave", "Periodeoverzicht", "page");
+					page.goBack();
+					heading(page, "Historische meetgegevens").waitFor();
+					assertCurrentNavigation(page, "Meetweergave", "Historische meetgegevens", "page");
+					page.goForward();
+					heading(page, "Periodeoverzicht").waitFor();
+					assertCurrentNavigation(page, "Meetweergave", "Periodeoverzicht", "page");
+					page.locator("#history-period").selectOption("month");
+					applyWindowFilters(page);
+					assertCurrentNavigation(page, "Meetweergave", "Periodeoverzicht", "page");
+					page.navigate(base + "/dashboard/weather");
+					heading(page, "KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "page");
+					assertCurrentNavigation(page, "KNMI-weergave", "Vernieuwen uit eigen opslag", "page");
+					link(page, "Historische KNMI-waarnemingen").click();
+					heading(page, "Historische KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "location");
+					assertCurrentNavigation(page, "KNMI-weergave", "Historische KNMI-waarnemingen", "page");
+					assertEquals(null, link(page, "Vaste link").getAttribute("aria-current"));
+					page.goBack();
+					heading(page, "KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "page");
+					page.goForward();
+					heading(page, "Historische KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "location");
+					page.locator("#weather-metric").selectOption("pwc");
+					applyWindowFilters(page);
+					assertCurrentNavigation(page, "KNMI-weergave", "Historische KNMI-waarnemingen", "page");
+					page.setViewportSize(390, 844);
+					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+					page.locator(".skip-link").focus();
+					page.keyboard().press("Enter");
+					page.waitForFunction("document.activeElement.id === 'content'");
+					assertEquals(0, link(page, "Beheer").count());
+					assertNoCredentials(page.content());
+				}
+			}
+		});
+	}
+
+	private void assertCurrentNavigation(Page page, String group, String label, String current) {
+		var navigation = page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName(group).setExact(true));
+		assertEquals(1, navigation.locator("[aria-current]").count(), "One current item per navigation group");
+		var selected = navigation.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(label).setExact(true));
+		assertEquals(current, selected.getAttribute("aria-current"));
+		var primary = page.locator("nav[aria-label='Hoofdnavigatie'] a[aria-current]");
+		Object background = primary.evaluate("node => getComputedStyle(node).backgroundColor");
+		assertFalse("rgba(0, 0, 0, 0)".equals(background));
+		assertEquals(background, selected.evaluate("node => getComputedStyle(node).backgroundColor"));
 	}
 
 	private void applyWindowFilters(Page page) {

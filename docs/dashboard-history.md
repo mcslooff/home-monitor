@@ -82,6 +82,39 @@ zie het deploymentbewijs hieronder.
   Het `datetime`-attribuut bewaart de UTC-Instant. Filterlinks bewaren dezelfde
   bron/metric/grenzen; een gewijzigde filterselectie bevat geen oude tabelcursor.
 
+## Actieve locatie (#104)
+
+De bestaande hoofdnavigatie gebruikt `page` voor haar exacte startpagina en
+`location` voor de bovenliggende sectie van een onderliggende pagina.
+De lokale weergavekeuze krijgt `page` voor precies de getoonde weergave:
+
+| Scherm | Hoofdnavigatie | Lokale huidige weergave |
+| --- | --- | --- |
+| Bronoverzicht | Meetdashboard (`page`) | Geen; bronkaarten linken naar andere weergaven |
+| Actueel brondetail | Meetdashboard (`location`) | Actuele waarden |
+| Sensorhistorie | Meetdashboard (`location`) | Historische meetgegevens |
+| Periodeoverzicht | Meetdashboard (`location`) | Periodeoverzicht |
+| Actueel KNMI-weer | KNMI-weer (`page`) | Vernieuwen uit eigen opslag (dezelfde actuele pagina) |
+| KNMI-historie | KNMI-weer (`location`) | Historische KNMI-waarnemingen |
+
+Per navigatiegroep is hoogstens één item huidig. **Vaste link** blijft een
+hulplink, geen tweede huidige weergave, ook als de URL gelijk is. De actuele
+bron-/KNMI-historielink vult alleen de bestaande weergavegroep aan waar een
+eigen huidige link ontbrak; geen nieuw menu of clientrouter.
+De bestaande actieve kleuren volgen rechtstreeks dezelfde `aria-current`-
+attributen in hoofd- en subnavigatie. Filter-/livefragmenten renderen hun
+markering opnieuw op de server; JavaScript-routeherkenning is niet nodig.
+Rolzichtbaarheid, skiplink en focus-/historyafhandeling blijven ongewijzigd.
+
+Verificatie: gerichte model-, HTTP-template- en Chromium-browsertests controleren
+alle zes routes, fragmenten, filterwijzigingen, live vernieuwen en terug/vooruit.
+De browsertest draait met en zonder JavaScript en controleert ook de skiplink,
+behouden filterfocus, mobiele overflow en overeenkomst tussen actieve CSS en
+`aria-current`. Een afzonderlijke disposable app/database leverde desktop-
+(1440 px) en mobiele (390 px) screenshots op; actieve markering en wrapping zijn
+visueel nagekeken. KNMI-import stond daarbij uit: echte KNMI-gegevens en
+screenreaderuitspraak zijn niet handmatig geverifieerd. Geen live-uitrol.
+
 ## Grafiek en periodestatistieken
 
 Lokale HTMX 4.0.2 en server-rendered SVG, zonder CDN, chartlibrary, inline

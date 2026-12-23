@@ -17,8 +17,8 @@
   <p>Bron-ID: <code th:text="${history.selection.window.deviceId}"></code>. Tijden: Europe/Amsterdam met UTC-offset.</p>
   <nav class="section-nav" aria-label="Meetweergave">
     <a th:href="${history.links.source}">Actuele waarden</a>
-    <a th:href="${history.links.history}">Historische meetgegevens</a>
-    <a th:href="${history.links.periods}">Periodeoverzicht</a>
+    <a th:href="${history.links.history}" th:attr="aria-current=${periodMode ? null : 'page'}">Historische meetgegevens</a>
+    <a th:href="${history.links.periods}" th:attr="aria-current=${periodMode ? 'page' : null}">Periodeoverzicht</a>
     <a th:href="${history.links.canonical}">Vaste link</a>
   </nav>
   <section class="panel" aria-labelledby="filter-title">

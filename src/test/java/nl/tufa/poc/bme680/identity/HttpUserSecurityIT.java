@@ -1238,6 +1238,53 @@ class HttpUserSecurityIT {
 		}
 	}
 
+	@Test
+	void testCurrentNavigationIsRenderedServerSideForAllDashboardViewsAndHistoryFragments() throws Exception {
+		var account = dashboardAccount(prefix + "navviewer", "test-navigation-viewer-secret", Set.of(Role.USER));
+		var session = browserLogin("/dashboard", account.username(), "test-navigation-viewer-secret", new MockHttpSession());
+		String source = prefix + "navsource";
+		var now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+		context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class)
+				.store(liveRow(source, "Navigation_fixture", now.minusSeconds(60), now, "21.125"));
+		String root = "/dashboard/sources/" + source;
+		var routes = List.of(
+				new String[]{"/dashboard", "Meetdashboard", "page", "", ""},
+				new String[]{root, "Meetdashboard", "location", "Meetgegevens", "Actuele waarden"},
+				new String[]{root + "/history", "Meetdashboard", "location", "Meetweergave", "Historische meetgegevens"},
+				new String[]{root + "/periods", "Meetdashboard", "location", "Meetweergave", "Periodeoverzicht"},
+				new String[]{"/dashboard/weather", "KNMI-weer", "page", "KNMI-weergave", "Vernieuwen uit eigen opslag"},
+				new String[]{"/dashboard/weather/history", "KNMI-weer", "location", "KNMI-weergave", "Historische KNMI-waarnemingen"});
+		for (String[] route : routes) {
+			for (boolean htmx : List.of(false, true)) {
+				var request = get(route[0]).session(session).header("HX-Request", Boolean.toString(htmx));
+				if (route[0].endsWith("/history") || route[0].endsWith("/periods")) {
+					request.param("from", now.minusSeconds(3600).toString()).param("to", now.toString());
+				}
+				String html = mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+				if (!htmx || route[0].startsWith("/dashboard/weather")) {
+					assertCurrentGroup(html, "Hoofdnavigatie", route[1], route[2]);
+				} else {
+					assertFalse(html.contains("aria-label=\"Hoofdnavigatie\""));
+				}
+				if (!route[3].isEmpty()) {
+					assertCurrentGroup(html, route[3], route[4], "page");
+				}
+				assertFalse(html.contains(">Beheer</a>"), "USER-only navigation must not gain an administration link");
+			}
+		}
+	}
+
+	private void assertCurrentGroup(String html, String label, String selected, String value) {
+		var navigation = java.util.regex.Pattern.compile("<nav[^>]*aria-label=\"" + java.util.regex.Pattern.quote(label)
+				+ "\"[^>]*>(.*?)</nav>", java.util.regex.Pattern.DOTALL).matcher(html);
+		assertTrue(navigation.find(), "Expected navigation group");
+		String links = navigation.group(1);
+		assertEquals(1L, java.util.regex.Pattern.compile("aria-current=\"[^\"]+\"").matcher(links).results().count());
+		var current = java.util.regex.Pattern.compile("<a\\b([^>]*)>\\s*" + java.util.regex.Pattern.quote(selected) + "\\s*</a>").matcher(links);
+		assertTrue(current.find(), "Expected current view link");
+		assertTrue(current.group(1).contains("aria-current=\"" + value + "\""));
+	}
+
 	private UserSummary dashboardAccount(String name, String password, Set<Role> roles) {
 		var account = context.getBean(UserAdministrationService.class).create(name, password, true, roles);
 		dashboardAccounts.add(account.id());

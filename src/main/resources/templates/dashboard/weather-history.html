@@ -8,6 +8,7 @@
   <p>Rotterdam Airport, circa 24 km van Zuid-Beijerland. Tijden: Europe/Amsterdam met UTC-offset.</p>
   <nav class="section-nav" aria-label="KNMI-weergave">
     <a th:href="@{/dashboard/weather}">Actuele KNMI-waarneming</a>
+    <a th:href="${canonical}" aria-current="page">Historische KNMI-waarnemingen</a>
     <a th:href="${canonical}">Vaste link</a>
   </nav>
   <section class="panel">
