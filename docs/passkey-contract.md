@@ -1,6 +1,7 @@
 # Passkeys: RP-, account- en integratiecontract (#113)
 
-**Status:** ontwerp voor review, 24 december 2026; basis `origin/main` op
+**Status:** contract uit #113, bijgewerkt na eigenaarsbesluit op 24 december 2026;
+basis van het oorspronkelijke onderzoek: `origin/main` op
 `afded0e` (merge van #124). Dit is de eerste stap van [#112][parent].
 Geen passkeyfunctie, dependency, configuratie of databaseschema wordt hiermee
 ingeschakeld. Geen live registratie, DNS-/CA-wijziging of deployment toegestaan.
@@ -13,7 +14,7 @@ wijziging; werkelijk client-/HTTPS-bewijs volgt bij #114 en #122.
 | --- | --- |
 | Integratie | Spring Security WebAuthn **7.2.1**, door Boot **4.2.1** beheerd; standaard WebAuthn4J-verificatie, eigen account-/sessieadapters |
 | RP ID / naam | Exact **`pai01.home`** / **Home Monitor** |
-| LAN-browserorigin | Alleen **`https://pai01.home`**, HTTPS-poort **443**, applicatie op `/` |
+| LAN-browserorigin | Alleen **`https://pai01.home:8443`**, applicatie op `/`; Bij-Houden behoudt **443** |
 | Aanmelden | Expliciete knop **Aanmelden met passkey**, discoverable credentials, zonder vooraf ingevoerde gebruikersnaam |
 | Authenticator | Resident/discoverable credential **required**, user verification **required**, user presence vereist; attestation **none** |
 | Account | Alleen bestaand, actief HTTP-account met USER en/of ADMIN; nooit automatisch accounts of rollen aanmaken |
@@ -91,15 +92,17 @@ is nog geen bewijs dat deze volledige runtime-integratie is gerealiseerd.
 
 ## 3. Origin, poort, TLS en proxyvertrouwen
 
-De RP ID bevat **geen** scheme, poort of pad. De origin wel: HTTPS en poort 443
-(in canonieke vorm zonder `:443`). Geen `http://pai01.home`, IP-origin,
+De RP ID bevat **geen** scheme, poort of pad. De Home Monitor-origin wel:
+**`https://pai01.home:8443`**. De oorspronkelijke 443-keuze is vervallen:
+de eigenaar reserveert die poort voor Bij-Houden. Geen `https://pai01.home`
+(Bij-Houden), `http://pai01.home`, IP-origin,
 `https://home`, subdomeinwildcard, alternatieve poort of automatisch uit
 `Host`/`Forwarded` afgeleide origin toevoegen.
 
 | Omgeving | Passkeys | RP ID | Toegestane origin | Headervertrouwen |
 | --- | --- | --- | --- | --- |
 | Bestaande HTTP-dev op LAN, poort 8180 | Uit | Niet gebruiken | Geen | Geen nieuwe forwarded-headerondersteuning |
-| Beoogde private HTTPS-dev, na #114 | Aan na aparte uitrol | `pai01.home` | Alleen `https://pai01.home` | Alleen de hieronder gekozen on-host TLS-proxy |
+| Beoogde private HTTPS-dev, na #114 | Aan na aparte uitrol | `pai01.home` | Alleen `https://pai01.home:8443` | Alleen de hieronder gekozen on-host TLS-proxy |
 | Geïsoleerde HTTPS-browserfixture | Alleen disposable testdata | `pai01.home` | Alleen `https://pai01.home:18443` | Geen proxy; TLS rechtstreeks in fixture |
 | Overige lokale/unit-/compatibiliteitschecks | Uit, of alleen gemockte policy | Niet live gebruiken | Geen live origin | Geen proxy |
 
@@ -113,7 +116,13 @@ of CA-compatibiliteit.
 - Private DNS laat `pai01.home` naar de LAN-host wijzen. Een SAN-certificaat
   voor exact die naam komt van een interne CA die op de gebruikte clients en
   waar nodig in hun browsertruststore wordt vertrouwd.
-- Kies één on-host reverse proxy op **LAN-HTTPS 443**, geen publiek listener/
+- Kies een afzonderlijke on-host reverse proxy op **LAN-HTTPS 8443**; Bij-Houden
+  behoudt zijn eigen proxy op 443. Geen gedeelde Nginx-config, unit, PID of
+  privésleutel. Hergebruik de bestaande Bij-Houden-CA met een **nieuwe eigen
+  Home Monitor-leaf en sleutel**, SAN `pai01.home`. Geen nieuwe root-CA maken.
+  Het bestaande geaccepteerde CA-beheer blijft gelden: de versleutelde CA-key
+  blijft op de Pi, wordt niet geëxporteerd en wordt niet naar Home Monitor
+  gekopieerd. Geen publiek listener/
   router-forwarding/cloudtunnel. De bestaande HTTP/Basic-/SENSOR-toegang op
   LAN-poort 8180 blijft beschikbaar; niet zonder clientmigratie naar een
   onbereikbare loopback-only upstream omzetten.
@@ -129,7 +138,7 @@ of CA-compatibiliteit.
   Vertrouw geen standaardbreed intern-IP-patroon of clientaangeleverde
   proxyketen. Dit is een voorstel voor #114, geen nu toegevoegde configuratie.
 - De proxy verwijdert inkomende `Forwarded` en `X-Forwarded-*` en zet zelf
-  vaste waarden voor HTTPS, `pai01.home` en 443; clientadreslogging gebruikt
+  vaste waarden voor HTTPS, `pai01.home` en 8443; clientadreslogging gebruikt
   uitsluitend de echte clientverbinding. Een ander Host/SNI wordt niet naar
   Home Monitor gerouteerd. De applicatie valideert WebAuthn tegen de vaste
   configuratie, onafhankelijk van headerafleiding.
@@ -371,7 +380,7 @@ nu draaien zou geen bewijs voor nog niet geschreven passkeycode opleveren.
 
 | Vervolgissue | Contract en gericht te leveren bewijs |
 | --- | --- |
-| #114 | LAN-DNS, CA-trust/vernieuwing, exact HTTPS-origin/443, bevestigde proxy-peer/configuratie, Secure-cookie-/HTTP-browsermigratie en behoud Basic-/SENSOR-bereikbaarheid |
+| #114 | LAN-DNS, bestaande CA met eigen leaf/key, exact HTTPS-origin/8443, Bij-Houden/443 intact, bevestigde proxy-peer/configuratie, Secure-cookie-/HTTP-browsermigratie en behoud Basic-/SENSOR-bereikbaarheid |
 | #119 | Stabiele account/handle-koppeling, duurzame librarydata, unieke credential, limieten, transacties/lockvolgorde en geen heractivering na intrekken |
 | #120 | Normale eigen registratie, verse controle, vereiste UV/discoverability en begrensde eenmalige ceremonies; policy-unitchecks voor TTL/eigendom/concurrentie |
 | #115 | Beide loginmethoden; StoredUserDetails/revisie, actuele accountstatus/rollen, sessiefixatie/contextopslag, CSRF en GET-bestemming; Basic/JSON blijft apart |
@@ -380,7 +389,7 @@ nu draaien zou geen bewijs voor nog niet geschreven passkeycode opleveren.
 
 Gebruik toegestane normale integratieflows en policy-unitchecks. Geen
 uitgesloten aanvalsstijl-/brokerproeven toevoegen. Review van #113 bevestigt
-met name **discoverable + UV required**, **443 met exact proxyvertrouwen**,
+met name **discoverable + UV required**, **8443 met exact proxyvertrouwen**,
 **behoud passkeys bij gewone reset** en **accountbrede sessie-intrekking bij
 credentialrevocatie**. Onbevestigde echte client-/proxywerking blijft expliciet
 een implementatie-/uitrolvoorwaarde, geen stilzwijgende versoepeling.

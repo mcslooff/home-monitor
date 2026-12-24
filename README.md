@@ -133,7 +133,10 @@ Dit is ontwerpdocumentatie: passkeys zijn nog niet geïmplementeerd of aangezet;
 wachtwoordlogin en Basic/JSON-/SENSOR-clients blijven behouden.
 Het [private-HTTPS-runbook uit #114](docs/private-https.md) en de niet-actieve
 voorbeelden onder `config/private-https/` bereiden DNS, interne CA, proxy en
-Secure-cookies voor. Live inrichting en clientacceptatie vereisen aparte toestemming.
+Secure-cookies voor. De afzonderlijk goedgekeurde devinrichting is nu actief op
+**https://pai01.home:8443/login**, met een eigen Nginx-instantie en leaf/key onder
+de bestaande CA; Bij-Houden behoudt 443. Passkeys blijven uit. Echte desktop-/
+mobielacceptatie staat nog open; zie het live bewijs en de beheergrenzen in het runbook.
 
 **Begin als beheerder bij het [bedieningsrunbook](docs/operations.md#dagelijks-browserbeheer).**
 Daar staan de normale accounttaken, tweede-ADMIN-inrichting, veilige vervolgstappen

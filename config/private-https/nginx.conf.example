@@ -1,6 +1,7 @@
 # Preparation only: standalone nginx configuration, not an automatic installation.
 # Requires separate approval, real private-CA certificates and confirmed LAN IP.
-# Bind only this private IPv4 address. No 0.0.0.0, [::], port 80 or global redirect.
+# Bind only this private IPv4 address on 8443. Bij-Houden retains 443.
+# No 0.0.0.0, [::], port 80/443 or global redirect.
 worker_processes auto;
 pid /run/home-monitor-https/nginx.pid;
 error_log /var/log/home-monitor-https/error.log warn;
@@ -16,7 +17,7 @@ http {
     proxy_temp_path /var/lib/home-monitor-https/proxy;
 
     server {
-        listen 192.168.1.92:443 ssl default_server;
+        listen 192.168.1.92:8443 ssl default_server;
         server_name pai01.home;
 
         ssl_certificate /etc/home-monitor-https/tls/pai01.home.fullchain.pem;
@@ -31,6 +32,15 @@ http {
         # Keep the normal nginx baseline outside the future ceremony endpoints.
         # The existing direct HTTP/Basic/SENSOR listener is not redirected.
         client_max_body_size 1m;
+
+        # Browser entry points must not fall through to the stateless Basic API.
+        location = / {
+            return 302 /login;
+        }
+        location = /favicon.ico {
+            access_log off;
+            return 204;
+        }
 
         location ~ ^/(webauthn/(authenticate/options|register(/options)?)|login/webauthn)$ {
             client_max_body_size 128k;
