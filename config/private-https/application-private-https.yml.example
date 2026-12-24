@@ -1,0 +1,22 @@
+# Opt-in external configuration only. Not imported by application.yml.
+# Apply only after approval and verification of the on-host nginx peer.
+# Preserve existing datasource/secrets, SERVER_ADDRESS/PORT and all MQTT settings.
+server:
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '192\.168\.1\.92'
+      trusted-proxies: ''
+      protocol-header: X-Forwarded-Proto
+      protocol-header-https-value: https
+      host-header: X-Forwarded-Host
+      port-header: X-Forwarded-Port
+      remote-ip-header: X-Forwarded-For
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        same-site: lax
+        path: /
+        # No Domain attribute: host-only browser cookie.

@@ -1,0 +1,4 @@
+; Desired record, NOT an instruction to replace the existing resolver or zone.
+; Translate this A record into the existing internal resolver's configuration.
+pai01.home. 300 IN A 192.168.1.92
+; No public DNS record, wildcard or AAAA until separately designed and approved.

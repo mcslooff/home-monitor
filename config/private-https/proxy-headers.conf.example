@@ -1,0 +1,42 @@
+# Used inside each location. Fixed peer must match Tomcat's exact trusted proxy.
+proxy_bind 192.168.1.92;
+proxy_pass http://192.168.1.92:8180;
+proxy_http_version 1.1;
+proxy_connect_timeout 3s;
+proxy_send_timeout 60s;
+proxy_read_timeout 60s;
+proxy_redirect off;
+
+# Allowlist input headers instead of forwarding arbitrary Forwarded/X-Forwarded-*.
+# Never use $proxy_add_x_forwarded_for with a client-supplied proxy chain.
+proxy_pass_request_headers off;
+proxy_set_header Host pai01.home;
+proxy_set_header X-Forwarded-Host pai01.home;
+proxy_set_header X-Forwarded-Proto https;
+proxy_set_header X-Forwarded-Port 443;
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header Connection "";
+
+# Existing password/session, HTTP Basic/JSON, CSRF and ordinary browser requests.
+proxy_set_header Authorization $http_authorization;
+proxy_set_header Cookie $http_cookie;
+proxy_set_header Origin $http_origin;
+proxy_set_header Referer $http_referer;
+proxy_set_header Accept $http_accept;
+proxy_set_header Accept-Language $http_accept_language;
+proxy_set_header User-Agent $http_user_agent;
+proxy_set_header Content-Type $http_content_type;
+# Let nginx calculate framing/Content-Length, including for buffered chunked input.
+proxy_set_header X-CSRF-TOKEN $http_x_csrf_token;
+proxy_set_header If-None-Match $http_if_none_match;
+proxy_set_header If-Modified-Since $http_if_modified_since;
+
+# Current HTMX contract; response HX-* and Set-Cookie pass through unchanged.
+proxy_set_header HX-Request $http_hx_request;
+proxy_set_header HX-Request-Type $http_hx_request_type;
+proxy_set_header HX-Target $http_hx_target;
+proxy_set_header HX-Current-URL $http_hx_current_url;
+proxy_set_header HX-Trigger $http_hx_trigger;
+proxy_set_header HX-Trigger-Name $http_hx_trigger_name;
+proxy_set_header HX-Boosted $http_hx_boosted;
+proxy_set_header HX-History-Restore-Request $http_hx_history_restore_request;
