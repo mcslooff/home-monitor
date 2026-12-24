@@ -2,8 +2,12 @@
 
 **Status: live geactiveerd op 24 december 2026 na expliciete toestemming.**
 Home Monitor is bereikbaar op **https://pai01.home:8443/login**.
-Desktop-/mobielacceptatie door de eigenaar staat nog open; #114 blijft daarom
-open. Passkeys zelf zijn nog niet geïmplementeerd/geactiveerd.
+De eigenaar bevestigt werkende login en navigatie op desktop en mobiel.
+Exacte OS-/browsercombinaties zijn niet opgegeven.
+Passkeys zelf zijn nog niet geïmplementeerd/geactiveerd.
+Bij menselijke controle is een Basic-/formulierloginconflict gevonden; de
+[browser-entrycorrectie](#browser-entry-en-csrf-correctie) is getest; de eigenaar
+bevestigt na toepassing dat redirect, login en alle navigatie werken.
 De eigenaar heeft gekozen voor een eigen
 Home Monitor-instantie op **8443**, met een eigen leaf/key onder de **bestaande
 Bij-Houden-CA**. Bij-Houden behoudt zijn eigen dienst en poort **443**.
@@ -491,3 +495,48 @@ bewijs van de volledige opstartvolgorde na reboot.
   De vorige container heet `home-monitor-dev-before-https114-20261224t104714z`.
   Een rollback stopt alleen de nieuwe proxy en herstelt de oude Home
   Monitor-container/runtime; geen databaseschemadowngrade of Bij-Houden-wijziging.
+
+## Browser-entry en CSRF-correctie
+
+Bij menselijke Chrome/Edge-controle bleek dat het hoofdadres `/` een
+HTTP-Basic-pop-up veroorzaakte, terwijl `/login` de bedoelde formulierlogin is.
+De hoofdpagina en automatische `/favicon.ico`-aanvragen vielen onbedoeld door
+naar de stateless Basic-securitychain. Met door de browser onthouden Basic-
+inloggegevens interfereerde het favicon-verzoek met de browsersessie/CSRF-state:
+de daaropvolgende gewone formulierlogin kon de gemelde CSRF-403 geven.
+
+Het probleem is met normale, geautoriseerde browserflows gereproduceerd.
+Diagnostiek bewaarde alleen methoden/paden/statussen en lokale sessielabels;
+geen wachtwoorden, Authorization/Cookie/CSRF-waarden of requestbodies gelogd.
+
+De beperkte correctie in het Nginx-voorbeeld:
+
+- exact `/` geeft een redirect naar `/login`, met behoud van HTTPS/8443;
+- exact `/favicon.ico` geeft lokaal 204, zonder Basic-challenge of backendrequest;
+- overige routes blijven dezelfde proxyconfiguratie gebruiken, waaronder de
+  bestaande Basic-API. CSRF, accountrollen en applicatiecode veranderen niet.
+
+Verificatie vóór live toepassing:
+
+- De geïsoleerde proxyproef controleert expliciet root-redirect en favicon-204,
+  naast normale TLS-/secure-context-/proxychecks.
+- Een tijdelijke loopback-TLS-proxy met deze correctie is ook tegen de **echte**
+  Home Monitor-backend getest: eerst een normale geautoriseerde Basic-API-read,
+  daarna tweemaal formulierlogin, navigatie naar HTTP-/MQTT-accountoverzichten
+  en logout. Geen CSRF-403 of sessieverlies. Geen account-/rolmutatie uitgevoerd.
+- Toepassing op productie vereist
+  een gecontroleerde configuratiebackup, vergelijking met de bekende
+  live hash, syntaxcontrole als serviceaccount en reload van uitsluitend
+  `home-monitor-https.service`. Geen app- of Bij-Houden-herstart nodig.
+
+Omdat sudo-authenticatie niet beschikbaar was voor de agent, is de beperkte,
+hash-gepinde operatorhelper aan de eigenaar aangeboden. Bij onbekende live
+configuratiewijzigingen stopt hij; bij een reloadfout herstelt hij de vorige
+configuratie. De eigenaar bevestigt vervolgens dat het hoofdadres direct naar
+de loginpagina leidt en dat login en alle navigatie werken. Daarmee is de
+gemelde browser-entry-/CSRF-storing voor deze client opgelost.
+
+De eerdere clientopgave was Chrome/Edge op desktop. De eigenaar bevestigt
+vervolgens ook een mobiele test. Functionele desktop- en mobiele praktijkcontrole
+zijn daarmee bevestigd; exacte OS-/browsercombinaties zijn niet opgegeven.
+Dit is geen passkeyacceptatie.

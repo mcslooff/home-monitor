@@ -33,6 +33,15 @@ http {
         # The existing direct HTTP/Basic/SENSOR listener is not redirected.
         client_max_body_size 1m;
 
+        # Browser entry points must not fall through to the stateless Basic API.
+        location = / {
+            return 302 /login;
+        }
+        location = /favicon.ico {
+            access_log off;
+            return 204;
+        }
+
         location ~ ^/(webauthn/(authenticate/options|register(/options)?)|login/webauthn)$ {
             client_max_body_size 128k;
             include /etc/home-monitor-https/proxy-headers.conf;

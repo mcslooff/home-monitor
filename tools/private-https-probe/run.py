@@ -91,7 +91,19 @@ try:
     command(nginx + ["-t"])
     command(nginx)
     started = True
-    url = "https://pai01.home:" + str(tls_port) + "/"
+    base = "https://pai01.home:" + str(tls_port)
+    url = base + "/probe"
+    root = subprocess.run(["curl", "--silent", "--show-error", "--noproxy", "*",
+                           "--cacert", str(work / "ca.pem"), "--resolve", "pai01.home:" + str(tls_port) + ":127.0.0.1",
+                           "--output", "/dev/null", "--write-out", "%{http_code} %{redirect_url}", base + "/"],
+                          check=True, capture_output=True, text=True)
+    assert root.stdout == "302 " + base + "/login", "Browser root must redirect to the form login, not Basic"
+    icon = subprocess.run(["curl", "--silent", "--show-error", "--noproxy", "*",
+                           "--cacert", str(work / "ca.pem"), "--resolve", "pai01.home:" + str(tls_port) + ":127.0.0.1",
+                           "--output", "/dev/null", "--write-out", "%{http_code}", base + "/favicon.ico"],
+                          check=True, capture_output=True, text=True)
+    assert icon.stdout == "204", "Browser favicon must not trigger the Basic API"
+    print("Browser entry: root redirects to the HTTPS form login; favicon returns local 204 without a Basic challenge.")
     result = subprocess.run(["curl", "--silent", "--show-error", "--fail", "--noproxy", "*",
                              "--cacert", str(work / "ca.pem"), "--resolve", "pai01.home:" + str(tls_port) + ":127.0.0.1",
                              url], check=True, capture_output=True, text=True)
