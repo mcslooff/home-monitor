@@ -16,6 +16,7 @@ import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
 public class JpaHttpUserRepositoryAdapter implements HttpUserRepository {
 	private final SpringDataHttpUserRepository users;
 	private final SpringDataHttpUserReservationRepository reservations;
+	private final SpringDataPasskeyCredentialRepository passkeys;
 
 	@Override
 	@Transactional
@@ -65,6 +66,7 @@ public class JpaHttpUserRepositoryAdapter implements HttpUserRepository {
 	@Override
 	@Transactional
 	public void delete(long id) {
+		passkeys.revokeForAccount(id, java.time.Instant.now());
 		users.deleteById(id);
 		users.flush();
 	}

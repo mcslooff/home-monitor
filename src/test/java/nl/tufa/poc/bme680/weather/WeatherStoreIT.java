@@ -103,7 +103,7 @@ class WeatherStoreIT {
 				""");
 		jdbc.update("UPDATE measurement_calculation_backfill SET last_id=42,processed_rows=1,completed=1 WHERE version=1");
 		legacy = snapshot();
-		assertEquals(2, database.flyway().migrate().migrationsExecuted);
+		assertEquals(3, database.flyway().migrate().migrationsExecuted);
 		open();
 	}
 
@@ -163,7 +163,7 @@ class WeatherStoreIT {
 
 	@Test
 	void testCurrentMigrationAndWeatherWritesPreserveV9RawDerivedIdentityAndCheckpoint() {
-		assertEquals("11", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("12", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		database.flyway().validate();
 		assertEquals(StoreResult.STORED, repository.store(sample()));
@@ -364,7 +364,9 @@ class WeatherStoreIT {
 		var result = new LinkedHashMap<String, List<Map<String, Object>>>();
 		// Names originate only from this test-owned schema, not application/user input.
 		for (String table : jdbc.queryForList("SHOW TABLES", String.class)) {
-			if (!table.startsWith("weather_") && !table.equals("flyway_schema_history")) {
+			// Compare only the pre-existing V9 tables, not new additive tables from later migrations.
+			if (!table.startsWith("weather_") && !table.equals("flyway_schema_history")
+					&& (legacy == null || legacy.containsKey(table))) {
 				result.put(table, jdbc.queryForList("SELECT * FROM `" + table + "`"));
 			}
 		}
