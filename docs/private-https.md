@@ -1,6 +1,9 @@
 # Private HTTPS voor pai01.home voorbereiden (#114)
 
-**Status: niet geactiveerd.** Dit runbook en de voorbeelden bereiden stap 02
+**Status: niet geactiveerd.** De eigenaar heeft gekozen voor een eigen
+Home Monitor-instantie op **8443**, met een eigen leaf/key onder de **bestaande
+Bij-Houden-CA**. Bij-Houden behoudt zijn eigen dienst en poort **443**.
+Dit runbook en de voorbeelden bereiden stap 02
 van #112 voor op basis van het [contract uit #113](passkey-contract.md).
 Ze wijzigen geen live resolver, CA, truststore, certificaat, applicatie of
 proxyservice. #114 blijft open totdat afzonderlijk goedgekeurde inrichting en
@@ -10,17 +13,18 @@ representatieve clientacceptatie zijn vastgelegd. Passkeys zelf blijven uit.
 
 | Onderdeel | Beoogde instelling |
 | --- | --- |
-| Browserorigin | `https://pai01.home`, HTTPS **443**, applicatiepad `/` |
+| Browserorigin | `https://pai01.home:8443`, applicatiepad `/` |
 | RP ID | Exact `pai01.home`; geen `home`, wildcard, IP of alternatieve naam |
 | DNS | Bestaande interne resolver: A `pai01.home` → `192.168.1.92`, TTL 300 |
-| TLS-terminatie | Eén on-host Nginx-proxy op **192.168.1.92:443**, geen IPv6/public bind |
+| TLS-terminatie | Eigen Nginx-proxy op **192.168.1.92:8443**, geen IPv6/public bind; Bij-Houden/443 blijft intact |
+| Certificaat | Eigen Home Monitor-leaf/key met SAN `pai01.home`, uitgegeven door de bestaande CA; geen bestaande sleutel delen |
 | Upstream | Bestaande app op `192.168.1.92:8180`, expliciete proxybron eveneens `192.168.1.92` |
 | Vertrouwde proxy | Alleen exact `192.168.1.92`, geen brede interne-IP-/CIDR-regel |
 | Bestaande clients | Directe LAN-HTTP/Basic/JSON/SENSOR-toegang op **8180** behouden; MQTT **1883** onveranderd |
 
 De read-only inventarisatie hieronder bevestigt adres en applicatiebind.
 Voor activering moeten ook de daadwerkelijke proxy-peer, resolverwerking op
-doelclients en blijvende beschikbaarheid van 443 worden bevestigd.
+doelclients en blijvende beschikbaarheid van 8443 worden bevestigd.
 Een andere peer vereist gerichte configuratiereview, geen verruiming
 naar het hele LAN. Containers/NAT mogen de geobserveerde peer niet stil wijzigen.
 
@@ -35,18 +39,23 @@ De vervolgcontrole op de dev-host bevestigt:
   Ook een lookup met uitsluitend NSS **dns** resolveert `pai01.home` al naar
   **192.168.1.92**; dit resultaat komt dus niet uitsluitend uit `/etc/hosts`.
   DNS hoeft niet opnieuw te worden ingericht als dit op de doelclients klopt.
-- Er is op het controlemoment geen TCP-listener op **443**. Dat bewijst geen
-  blijvende beschikbaarheid, firewall-/routerbeleid of bevoegdheid voor bind.
-- Een bestaande Nginx-defaultsite luistert al op **80** op IPv4/IPv6 en serveert
-  `/var/www/html`. Deze service/site wordt **niet vervangen of herladen** voor
-  Home Monitor. Er komt een afzonderlijke instantie met eigen PID/config/logs.
+- De eerdere momentopname zonder listener op 443 was geen bewijs dat de poort
+  vrijgegeven was. **443 is gereserveerd voor Bij-Houden**, ook als die dienst
+  tijdelijk niet draait. De vervolginspectie bevestigt dat `bijhouden-nginx`
+  en `bijhouden-fpm` draaien en Bij-Houden op LAN/loopback 443 luistert.
+- Bij-Houden beheert `/etc/bijhouden/nginx.conf` met eigen deployment-/opstart-
+  controles. Die configuratie, units, applicatiecode, CA en serversleutel worden
+  voor Home Monitor **niet gewijzigd, vervangen of herladen**.
+- Op het controlemoment luistert niets op 8443. De oude Bij-Houden-stageunit is
+  masked/inactief; dit is geen toestemming om die unit te hergebruiken.
+  Home Monitor krijgt eigen PID/config/logs, eigen serviceaccount en eigen key.
 - De lookup op deze host bewijst geen DNS-/trustwerking op desktop/mobiel.
   AAAA-/IPv6- en router/firewallbeleid zijn niet hiermee volledig geïnventariseerd.
 
-De bestaande Nginx-port-80-binding is geen nieuw door deze voorbereiding geopend
-publiek endpoint. Er is niets aan die binding of site gewijzigd.
+De bestaande diensten/listeners op 80/443 worden niet door deze voorbereiding
+gewijzigd. Hun beheer blijft gescheiden van Home Monitor.
 
-Geen `listen 443` zonder adres, `0.0.0.0`, `[::]`, publieke DNS, router-
+Geen `listen 8443` zonder adres, `0.0.0.0`, `[::]`, publieke DNS, router-
 forwarding, UPnP-openstelling of cloudtunnel. De private bind vervangt geen
 netwerksegmentatie/firewallcontrole. Deze voorbereiding claimt geen publieke
 hardening of volledige isolatie van een onbetrouwbaar LAN.
@@ -66,8 +75,8 @@ In [`config/private-https/`](../config/private-https/) staan:
   voor exact proxyvertrouwen en Secure/HttpOnly/SameSite=Lax/rootcookies. Geen
   automatische import, profielactivering of wijziging aan `application.yml`.
 - `home-monitor-https.service.example`: **niet geïnstalleerde** aparte systemd-
-  instantie, met een eigen onprivileged serviceaccount en uitsluitend
-  `CAP_NET_BIND_SERVICE` voor 443. Geen globale sysctl-verruiming nodig.
+  instantie, met een eigen onprivileged serviceaccount en **geen capabilities**.
+  De hoge poort 8443 vereist geen bind-capability of globale sysctl-verruiming.
 
 Plaats na goedkeuring aangepaste bestanden **buiten de repository**:
 
@@ -85,20 +94,20 @@ met het afzonderlijke serviceaccount draaien, niet permanent als root. Benodigde
 log-/tempdirectories worden alleen na goedkeuring met passende eigenaarschap/
 rechten ingericht. De TLS-sleutel is alleen voor de proxyservice leesbaar,
 bijvoorbeeld `root:home-monitor-https` met `0640`; directorytoegang eveneens
-beperken. Geen CA-private sleutel op deze applicatiehost.
+beperken. Geen CA-private sleutel in de Home Monitor-configuratie kopiëren.
 
 Het servicevoorbeeld gebruikt `RuntimeDirectory`, `StateDirectory` en
 `LogsDirectory` voor de eigen schrijfbare paden en draait Nginx op de voorgrond
 onder dat account. `ProtectSystem=strict`, `ProtectHome` en `NoNewPrivileges`
-laten de overige hostinrichting ongemoeid. Serviceaccount, keyrechten en
-capability worden **niet** door een gewone applicatiebuild aangemaakt/toegekend.
+laten de overige hostinrichting ongemoeid. Serviceaccount en keyrechten worden
+**niet** door een gewone applicatiebuild aangemaakt/toegekend.
 Bevestig pakketpad en systemd-ondersteuning vóór installatie.
 
 Na aparte toestemming mag uitsluitend de nieuwe
 `home-monitor-https.service` gestart/herladen/gestopt worden. Gebruik nooit een
-los `nginx -s reload` zonder expliciete instanceconfig, `systemctl restart nginx`
-of een vervanging van `/etc/nginx/nginx.conf`: dat zou de bestaande port-80-
-dienst raken. De voorbeeldunit gebruikt overal de expliciete eigen config.
+los `nginx -s reload` zonder expliciete instanceconfig, een restart/reload van
+`bijhouden-nginx` of `nginx`, of vervanging van hun configuratie.
+De voorbeeldunit gebruikt overal de expliciete eigen config.
 
 ## DNS- en CA-plan vóór enige wijziging
 
@@ -109,10 +118,14 @@ dienst raken. De voorbeeldunit gebruikt overal de expliciete eigen config.
 2. Controleer de huidige A/AAAA-antwoorden en het private hostadres. Plan uitsluitend
    het concrete A-record; geen onverwachte AAAA of zoekdomein-/wildcardwijziging.
    Leg de oorspronkelijke resolverinstelling vast voor rollback.
-3. Kies een beheerde **interne CA**. De rootprivate sleutel blijft versleuteld
-   offline/beperkt beschikbaar; uitgifte kan via een aparte intermediate.
-   Gebruik een bestaand CA-proces als dat al beschikbaar is, geen ad-hoc
-   zelfondertekend servercertificaat als vervanging voor clienttrust.
+3. Gebruik de bestaande **Bijhouden pai01.home Local CA**:
+   `/etc/bijhouden/pki/ca.pem`, geldig tot **6 november 2036**.
+   Publieke SHA-256-fingerprint:
+   `2A:FF:89:3C:D5:CE:1F:99:C7:E7:9C:22:67:CD:BD:A1:F5:E4:76:A6:C7:46:7C:3E:5F:89:98:2C:B4:42:59:FA`.
+   De versleutelde CA-key blijft op de Pi op het bestaande beschermde pad.
+   Respecteer het bestaande eigenaarsbesluit: geen CA-keyexport/off-Pi backup;
+   verlies betekent een nieuwe CA en nieuwe clienttrust. Geen nieuwe root maken,
+   CA-key kopiëren of bestaande CA-/Bij-Houden-serverkeyrechten verruimen.
 4. Laat een servercertificaat uitgeven met DNS-SAN **pai01.home**, geschikt voor
    TLS-serverauthenticatie en een nieuwe, afgeschermde leafsleutel. Alleen een
    CN of een IP-certificaat volstaat niet. Ga voor deze interne naam niet uit
@@ -123,8 +136,9 @@ dienst raken. De voorbeeldunit gebruikt overal de expliciete eigen config.
    gekozen CA-proces. De CA-geldigheid moet de leafketen dekken.
 6. Distributeer alleen de **publieke CA-certificaten**, over een geverifieerd
    beheerkanaal, en vergelijk de SHA-256-fingerprint onafhankelijk.
-   Certificaten, sleutels en trustinstallatie worden pas na aparte toestemming
-   werkelijk aangemaakt/geïnstalleerd.
+   Reeds op deze CA vertrouwende clients hoeven voor de eigen nieuwe leaf geen
+   nieuwe CA te installeren. Controleer de echte clients alsnog. Wijzig hun
+   truststores niet automatisch.
 
 Read-only certificaatchecks na goedgekeurde uitgifte, zonder sleuteloutput:
 
@@ -184,7 +198,12 @@ Voor de externe Spring-overlay geldt:
   worden opgenomen; controleer overrides van env-/command-line-instellingen.
 - De cookie is host-only, Secure, HttpOnly, SameSite=Lax en pad `/`.
   Geen `Domain=home` of alternatieve cookie voor passkeys. Browsercookies zijn
-  niet poortgebonden: geen andere app onder dezelfde hostnaam mee publiceren.
+  niet poortgebonden: Bij-Houden/443 en Home Monitor/8443 delen de hostnaam en
+  kunnen elkaars hostcookies ontvangen. Houd verschillende cookienamen
+  (`BIJHOUDEN...` versus `JSESSIONID`) en zelfstandige sessies; poorten geven
+  **geen cookie-isolatie**. De services zijn operationeel gescheiden, niet
+  volledig browser-/hostgeïsoleerd. CSRF/originvalidatie blijft per applicatie;
+  passkeys van Home Monitor accepteren uitsluitend de origin met **:8443**.
 - Secure-cookieactivering beëindigt praktisch de oude HTTP-browserflow.
   Plan applicatierestart/einde bestaande in-memory sessies en instrueer alle
   browsergebruikers opnieuw via HTTPS in te loggen. De oude `/admin/ui`-
@@ -200,7 +219,7 @@ Voor de externe Spring-overlay geldt:
 **Geen van deze mutatiestappen is door dit document uitgevoerd.**
 
 1. Review/merge van #113 en van deze voorbereiding; bevestig IP/proxy-peer,
-   resolver, pakket/servicekeuze, 443-beschikbaarheid en representatieve clients.
+   resolver, pakket/servicekeuze, 8443-beschikbaarheid en representatieve clients.
 2. Keur het concrete DNS-/CA-/trust-/proxy-/app-restartplan en rollback apart goed.
    Bewaar vorige configuratie, certificaatketen en huidige applicatiecontainer.
 3. Voer uitsluitend de goedgekeurde DNS-/CA-/clienttrustwijzigingen uit. Controleer
@@ -219,7 +238,7 @@ Voor de externe Spring-overlay geldt:
 
 Bewaar een geschoonde tabel met datum, client/OS/browser, resolverantwoord,
 CA-fingerprint, certificaatgeldigheid, TLS zonder waarschuwing en
-`window.isSecureContext === true` op **https://pai01.home**. Markeer ontbrekende
+`window.isSecureContext === true` op **https://pai01.home:8443**. Markeer ontbrekende
 clienttypen als onbewezen; noteer welke mobiele/desktopclients de eigenaar
 daadwerkelijk wil gebruiken.
 
@@ -275,11 +294,12 @@ blijft een aparte, goed te keuren stap.
 - Lokale links en `git diff --check`: geslaagd op 24 december 2026.
 - Nginx **1.26.3**: `nginx -t` geslaagd met tijdelijke bestandspaden, een uitsluitend
   voor syntaxcontrole gemaakte, nergens vertrouwde wegwerpcertificaatset en
-  een disposable **loopback/high-port**-bind in plaats van LAN/443.
+  een disposable **loopback/high-port**-bind in plaats van de live LAN-bind.
   Geen proxydaemon gestart, CA geïnstalleerd of live certificaat vervangen;
   wegwerpsleutel/-certificaat na de check verwijderd.
-  De onprivileged check met de echte 443-bind gaf een permissiefout:
-  rechten/beschikbaarheid van de echte private poort zijn dus **niet bewezen**.
+  De eerdere onprivileged check met 443 gaf een permissiefout; dit was vóór de
+  correctie van het poortplan en is geen activeringsbewijs. 443 wordt niet meer
+  getest/gebruikt voor Home Monitor; de gekozen hoge poort is **8443**.
 - YAML geparseerd en cookie-/proxywaarden gecontroleerd; alle **12** gebruikte
   propertynamen bestaan in de geresolveerde Boot **4.2.1**-configmetadata.
   Dit is geen bewijs dat de live proxy-peer al klopt.
@@ -305,8 +325,8 @@ Resultaten:
 - Normale GETs door het Nginx-voorbeeld bereiken de fixture-upstream met de
   vaste canonieke host, HTTPS-/poortheaders en de gekozen upstreambron.
 - Tijdelijke proxy/upstream zijn gestopt; wegwerpsleutels en de geïsoleerde
-  CA-trust zijn verwijderd. De live listeners op 80/8180 bleven ongewijzigd;
-  er is geen live 443-listener gestart.
+  CA-trust zijn verwijderd. Live diensten/listeners bleven ongewijzigd;
+  er is geen live Home Monitor-listener gestart.
 - Het aparte systemd-servicevoorbeeld slaagt voor `systemd-analyze verify`;
   geen unit of serviceaccount geïnstalleerd en geen capability toegekend.
 
@@ -332,22 +352,56 @@ loopback-fixtures en bewaart na cleanup uitsluitend niet-geheime configuratie/
 testlogs en resultaatmetadata. Ze vraagt geen live credentials, implementeert
 geen WebAuthn-ceremony en is **geen** productie-CA-/trustinstallatiescript.
 
-## Concreet goedkeuringspunt vóór live vervolg
+## Goedgekeurde keuze en resterende handelingen
 
-DNS op deze host staat al goed. Eerst nog door de eigenaar te bevestigen:
+De eigenaar heeft het werk gestart voor een eigen Nginx-instantie op
+**192.168.1.92:8443** en een **eigen Home Monitor-leaf/key onder de bestaande CA**.
+Bij-Houden op 443 blijft operationeel en ongewijzigd. DNS op deze host staat al
+goed; geen nieuwe CA of DNS-mutatie nodig.
 
-1. Welke bestaande interne CA moet worden gebruikt, of mag een nieuwe,
-   afzonderlijk beheerde interne CA worden voorbereid? Waar wordt de private
-   CA-/uitgifteadministratie veilig beheerd?
-2. Mag op deze host de **nieuwe** `home-monitor-https.service`, met eigen
-   serviceaccount, beperkte keyrechten en `CAP_NET_BIND_SERVICE`, worden ingericht
-   op alleen **192.168.1.92:443**, zonder de bestaande Nginx-dienst te wijzigen?
-3. Mag de externe Secure-cookie-/proxy-overlay via de bestaande releaseprocedure
-   worden geactiveerd, inclusief applicatieherstart en opnieuw inloggen voor
-   browsergebruikers? Directe API-/SENSOR-/MQTT-bereikbaarheid blijft behouden.
-4. Welke desktop-/mobiele OS-/browsercombinaties moeten voor de daadwerkelijke
-   CA-trust en secure-contextacceptatie worden gebruikt? Trustinstallatie op die
-   apparaten gebeurt uitsluitend met toestemming van de eigenaar/gebruiker.
+De bestaande CA-key is versleuteld. Uitgifte moet interactief door de eigenaar/
+CA-beheerder gebeuren: geef de CA-passphrase alleen aan OpenSSL's verborgen
+terminalprompt, nooit in chat, shellargumenten, een envfile of logs.
+De helper [`tools/private-https/issue-leaf.sh`](../tools/private-https/issue-leaf.sh)
+controleert de gekozen publieke CA-fingerprint en maakt uitsluitend een eigen
+private kandidaatdirectory onder `/etc/home-monitor-https`.
+Hij wijzigt geen Bij-Houden-bestand, gedeelde CA-serial, service of truststore.
 
-Totdat dit is bevestigd wordt de live configuratie niet veranderd en blijft
-#114 open.
+Na review op de Pi:
+
+```sh
+sudo bash tools/private-https/issue-leaf.sh --check
+sudo bash tools/private-https/issue-leaf.sh
+```
+
+De eerste opdracht is read-only. De tweede vereist een interactieve terminal,
+genereert een **nieuwe** Home Monitor-key/CSR en laat de bestaande CA de leaf
+voor 90 dagen ondertekenen. Hij overschrijft geen actieve certificaten en start/
+herlaadt geen services. De kandidaatdirectory blijft root-only; geef pas bij de
+latere service-inrichting de Home Monitor-dienst toegang tot **zijn eigen** key.
+De CA en Bij-Houden-key blijven root-only op hun bestaande paden.
+
+Daarna volgen gecontroleerde installatie/activering van alleen
+`home-monitor-https.service`, bevestiging van de echte upstreampeer en de
+Secure-cookie-/app-herstartovergang via de bestaande releaseprocedure.
+Voor de app-herstart worden onderhoudsmoment en gevolgen voor browsersessies
+eerst concreet afgestemd; directe API/SENSOR/MQTT blijft behouden.
+Leg ook de te accepteren desktop-/mobiele OS/browsercombinaties vast. Reeds
+bestaande CA-trust niet vervangen en ontbrekende trust niet stil installeren.
+
+#114 blijft open totdat ondertekening, live keten/proxy/cookies en echte
+desktop-/mobielacceptatie zijn aangetoond.
+
+### Verificatie van de 8443-keuze
+
+Op 24 december 2026 zijn de aangepaste Nginx-voorbeelden opnieuw door de
+geïsoleerde positieve curl-/Chromium-proef gehaald: geslaagd, inclusief
+vertrouwde keten, secure context en canonieke poortheader. De capabilityvrije
+voorbeeldunit slaagt voor `systemd-analyze verify`.
+`bash -n` op de uitgiftehelper en diens **read-only** `--check` op de echte CA
+slagen; er is nog geen echte Home Monitor-key/CSR/leaf aangemaakt of geïnstalleerd.
+De ondertekenstap is nog niet uitgevoerd en dus niet end-to-end geverifieerd.
+
+Beide Bij-Houden-diensten blijven actief. De bestaande beschermde bootguard
+meldt `allow_start: true`, `mode: normal`, `services_changed: false`: geen
+bijbehorende code-/configidentiteit gewijzigd en geen serviceactie uitgevoerd.

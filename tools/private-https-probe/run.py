@@ -67,7 +67,7 @@ try:
     command(["certutil", "-A", "-d", "sql:" + str(nss), "-n", "disposable-home-monitor-ca", "-t", "C,,", "-i", str(work / "ca.pem")])
     config = (source / "nginx.conf.example").read_text()
     replacements = {
-        "192.168.1.92:443": "127.0.0.1:" + str(tls_port),
+        "192.168.1.92:8443": "127.0.0.1:" + str(tls_port),
         "/run/home-monitor-https": str(work / "run"),
         "/var/log/home-monitor-https": str(work / "log"),
         "/var/lib/home-monitor-https/client-body": str(work / "client-body"),
@@ -82,7 +82,7 @@ try:
         config = config.replace(before, after)
     headers = (source / "proxy-headers.conf.example").read_text()
     headers = headers.replace("192.168.1.92:8180", "127.0.0.1:" + str(server.server_port))
-    headers = headers.replace("192.168.1.92", "127.0.0.1").replace("X-Forwarded-Port 443", "X-Forwarded-Port " + str(tls_port))
+    headers = headers.replace("192.168.1.92", "127.0.0.1").replace("X-Forwarded-Port 8443", "X-Forwarded-Port " + str(tls_port))
     if "192.168.1.92" in config + headers or "/etc/home-monitor-https" in config:
         raise RuntimeError("Fixture must never use live addresses/configuration paths")
     (work / "nginx.conf").write_text(config)
