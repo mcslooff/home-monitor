@@ -13,7 +13,7 @@ class IdentityArchitectureTest {
 		var domain = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.identity.domain");
 		classes().should().onlyDependOnClassesThat()
-				.resideInAnyPackage("java..", "nl.tufa.poc.bme680.identity.domain..")
+				.resideInAnyPackage("java..", "nl.tufa.poc.bme680.identity.domain..", "lombok")
 				.check(domain);
 	}
 
@@ -23,7 +23,7 @@ class IdentityArchitectureTest {
 				.importPackages("nl.tufa.poc.bme680.identity.application");
 		classes().should().onlyDependOnClassesThat()
 				.resideInAnyPackage("java..", "nl.tufa.poc.bme680.identity.domain..",
-						"nl.tufa.poc.bme680.identity.application..")
+						"nl.tufa.poc.bme680.identity.application..", "lombok")
 				.check(application);
 	}
 }

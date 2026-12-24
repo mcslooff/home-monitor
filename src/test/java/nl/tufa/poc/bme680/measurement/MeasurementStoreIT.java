@@ -105,7 +105,7 @@ class MeasurementStoreIT {
 			seedGrant = new MqttGrant(seedDevice.id(), "sensors/" + seedPrefix + "/measur", Permission.PUBLISH);
 			identities.addGrant(seedGrant);
 		}
-		assertEquals(7, database.flyway().migrate().migrationsExecuted);
+		assertEquals(8, database.flyway().migrate().migrationsExecuted);
 		reopenContext();
 	}
 
@@ -158,7 +158,7 @@ class MeasurementStoreIT {
 		var identities = context.getBean(MqttIdentityRepository.class);
 		assertEquals(seedDevice, identities.findByUsername(seedPrefix).orElseThrow());
 		assertEquals(List.of(seedGrant), identities.findGrants(seedDevice.id()));
-		assertEquals("11", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("12", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		database.flyway().validate();
 		assertEquals(5, probes.exactDecimalColumnCount());
