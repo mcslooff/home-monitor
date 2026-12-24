@@ -1,0 +1,36 @@
+# Preparation only. Do not install/enable without separate approval.
+# A dedicated service account and restricted config/key permissions are required.
+# This instance does not replace the existing nginx service or port-80 site.
+[Unit]
+Description=Private HTTPS proxy for Home Monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=home-monitor-https
+Group=home-monitor-https
+UMask=0077
+RuntimeDirectory=home-monitor-https
+RuntimeDirectoryMode=0750
+StateDirectory=home-monitor-https
+StateDirectoryMode=0750
+LogsDirectory=home-monitor-https
+LogsDirectoryMode=0750
+ExecStartPre=/usr/sbin/nginx -t -p /var/lib/home-monitor-https/ -c /etc/home-monitor-https/nginx.conf
+ExecStart=/usr/sbin/nginx -p /var/lib/home-monitor-https/ -c /etc/home-monitor-https/nginx.conf -g "daemon off;"
+ExecReload=/usr/sbin/nginx -p /var/lib/home-monitor-https/ -c /etc/home-monitor-https/nginx.conf -s reload
+KillSignal=SIGQUIT
+KillMode=mixed
+TimeoutStopSec=30s
+Restart=on-failure
+RestartSec=3s
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

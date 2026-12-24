@@ -18,11 +18,33 @@ representatieve clientacceptatie zijn vastgelegd. Passkeys zelf blijven uit.
 | Vertrouwde proxy | Alleen exact `192.168.1.92`, geen brede interne-IP-/CIDR-regel |
 | Bestaande clients | Directe LAN-HTTP/Basic/JSON/SENSOR-toegang op **8180** behouden; MQTT **1883** onveranderd |
 
-Het adres is het contractvoorstel voor de huidige dev-host, geen in deze stap
-uitgevoerde inventarisatie van resolver/router/proxy. Voor activering moeten
-werkelijke IP, applicatiebind, proxy-peer en bestaande gebruikers van 443 worden
-bevestigd. Een andere peer vereist gerichte configuratiereview, geen verruiming
+De read-only inventarisatie hieronder bevestigt adres en applicatiebind.
+Voor activering moeten ook de daadwerkelijke proxy-peer, resolverwerking op
+doelclients en blijvende beschikbaarheid van 443 worden bevestigd.
+Een andere peer vereist gerichte configuratiereview, geen verruiming
 naar het hele LAN. Containers/NAT mogen de geobserveerde peer niet stil wijzigen.
+
+### Read-only inventarisatie, 24 december 2026
+
+De vervolgcontrole op de dev-host bevestigt:
+
+- `eth0` heeft `192.168.1.92/24`; de app luistert op dat adres op 8180.
+  `home-monitor-dev` gebruikt host networking en heeft geen ingestelde
+  forwarded-headerstrategie of expliciete Secure-cookieoverride.
+- `/etc/resolv.conf` gebruikt de interne resolver **192.168.1.1**.
+  Ook een lookup met uitsluitend NSS **dns** resolveert `pai01.home` al naar
+  **192.168.1.92**; dit resultaat komt dus niet uitsluitend uit `/etc/hosts`.
+  DNS hoeft niet opnieuw te worden ingericht als dit op de doelclients klopt.
+- Er is op het controlemoment geen TCP-listener op **443**. Dat bewijst geen
+  blijvende beschikbaarheid, firewall-/routerbeleid of bevoegdheid voor bind.
+- Een bestaande Nginx-defaultsite luistert al op **80** op IPv4/IPv6 en serveert
+  `/var/www/html`. Deze service/site wordt **niet vervangen of herladen** voor
+  Home Monitor. Er komt een afzonderlijke instantie met eigen PID/config/logs.
+- De lookup op deze host bewijst geen DNS-/trustwerking op desktop/mobiel.
+  AAAA-/IPv6- en router/firewallbeleid zijn niet hiermee volledig geïnventariseerd.
+
+De bestaande Nginx-port-80-binding is geen nieuw door deze voorbereiding geopend
+publiek endpoint. Er is niets aan die binding of site gewijzigd.
 
 Geen `listen 443` zonder adres, `0.0.0.0`, `[::]`, publieke DNS, router-
 forwarding, UPnP-openstelling of cloudtunnel. De private bind vervangt geen
@@ -43,6 +65,9 @@ In [`config/private-https/`](../config/private-https/) staan:
 - `application-private-https.yml.example`: **opt-in externe** Spring-configuratie
   voor exact proxyvertrouwen en Secure/HttpOnly/SameSite=Lax/rootcookies. Geen
   automatische import, profielactivering of wijziging aan `application.yml`.
+- `home-monitor-https.service.example`: **niet geïnstalleerde** aparte systemd-
+  instantie, met een eigen onprivileged serviceaccount en uitsluitend
+  `CAP_NET_BIND_SERVICE` voor 443. Geen globale sysctl-verruiming nodig.
 
 Plaats na goedkeuring aangepaste bestanden **buiten de repository**:
 
@@ -56,11 +81,24 @@ Plaats na goedkeuring aangepaste bestanden **buiten de repository**:
 
 Gebruik het bestaande servicebeheer en een expliciet vastgelegde, ondersteunde
 Nginx-packageversie; vervang geen bestaande proxyinstallatie blind. Laat workers
-met de distroservicegebruiker draaien, niet permanent als root. Benodigde run-/
+met het afzonderlijke serviceaccount draaien, niet permanent als root. Benodigde run-/
 log-/tempdirectories worden alleen na goedkeuring met passende eigenaarschap/
 rechten ingericht. De TLS-sleutel is alleen voor de proxyservice leesbaar,
-bijvoorbeeld `0600` voor de beheerder die haar laadt; directorytoegang eveneens
+bijvoorbeeld `root:home-monitor-https` met `0640`; directorytoegang eveneens
 beperken. Geen CA-private sleutel op deze applicatiehost.
+
+Het servicevoorbeeld gebruikt `RuntimeDirectory`, `StateDirectory` en
+`LogsDirectory` voor de eigen schrijfbare paden en draait Nginx op de voorgrond
+onder dat account. `ProtectSystem=strict`, `ProtectHome` en `NoNewPrivileges`
+laten de overige hostinrichting ongemoeid. Serviceaccount, keyrechten en
+capability worden **niet** door een gewone applicatiebuild aangemaakt/toegekend.
+Bevestig pakketpad en systemd-ondersteuning vóór installatie.
+
+Na aparte toestemming mag uitsluitend de nieuwe
+`home-monitor-https.service` gestart/herladen/gestopt worden. Gebruik nooit een
+los `nginx -s reload` zonder expliciete instanceconfig, `systemctl restart nginx`
+of een vervanging van `/etc/nginx/nginx.conf`: dat zou de bestaande port-80-
+dienst raken. De voorbeeldunit gebruikt overal de expliciete eigen config.
 
 ## DNS- en CA-plan vóór enige wijziging
 
@@ -248,3 +286,68 @@ blijft een aparte, goed te keuren stap.
 - De voorbeelden worden niet door de huidige applicatiebuild geladen.
   Bestaande applicatietests bewijzen daarom niet deze nog niet geactiveerde
   infrastructuur. Geen deployment of externe clientacceptatie impliceren.
+
+### Geïsoleerde positieve TLS-/browserproef
+
+De vervolgproef op 24 december 2026 heeft een **tijdelijke** interne test-CA en
+leaf met SAN `pai01.home` gebruikt, uitsluitend op loopback met hoge poorten.
+De CA werd alleen in een nieuw, privé NSS-profiel voor het testbrowserproces
+vertrouwd. Een resolverregel binnen dat browserproces wees de naam naar
+loopback; de echte resolver en gebruikers-/systeemtruststores zijn niet aangepast.
+
+Resultaten:
+
+- `curl` valideert keten en hostname met expliciete `--cacert` en `--resolve`;
+  geen `-k` of andere TLS-validatie-uitschakeling.
+- Chromium valideert TLS met de tijdelijke CA-trust, meldt
+  `window.isSecureContext === true` en biedt de WebAuthn-API aan.
+  `ignoreHTTPSErrors` staat uit; geen onveilige TLS-/browsersecurityflags.
+- Normale GETs door het Nginx-voorbeeld bereiken de fixture-upstream met de
+  vaste canonieke host, HTTPS-/poortheaders en de gekozen upstreambron.
+- Tijdelijke proxy/upstream zijn gestopt; wegwerpsleutels en de geïsoleerde
+  CA-trust zijn verwijderd. De live listeners op 80/8180 bleven ongewijzigd;
+  er is geen live 443-listener gestart.
+- Het aparte systemd-servicevoorbeeld slaagt voor `systemd-analyze verify`;
+  geen unit of serviceaccount geïnstalleerd en geen capability toegekend.
+
+**Bewijsgrens:** de upstream was een eenvoudige disposable fixture, niet de
+Home Monitor-applicatie of live database. Dit bewijst dus geen appcookies,
+CSRF/login/rollen, echte LAN-proxy-peer, doelclienttrust of apparaatregistratie.
+Ook een groene headless Chromium-check vervangt geen desktop-/mobielacceptatie.
+
+De positieve proef is opt-in reproduceerbaar met
+[`tools/private-https-probe/run.py`](../tools/private-https-probe/run.py).
+Vereist Linux, Python 3, Java 21, Nginx, OpenSSL, NSS `certutil`, curl en de bij
+de Maven-classpath passende geïnstalleerde Playwright Chromium-browser.
+Installeer/vervang geen hostpackages automatisch; bevestig die voorbereiding zelf.
+
+```sh
+mvn -B -ntp dependency:build-classpath -Dmdep.outputFile=/tmp/opencode/114-probe-classpath.txt
+mvn -B exec:java -Dexec.args="install chromium"
+python3 tools/private-https-probe/run.py --classpath /tmp/opencode/114-probe-classpath.txt
+```
+
+De proef maakt een unieke private directory onder `/tmp/opencode`, start alleen
+loopback-fixtures en bewaart na cleanup uitsluitend niet-geheime configuratie/
+testlogs en resultaatmetadata. Ze vraagt geen live credentials, implementeert
+geen WebAuthn-ceremony en is **geen** productie-CA-/trustinstallatiescript.
+
+## Concreet goedkeuringspunt vóór live vervolg
+
+DNS op deze host staat al goed. Eerst nog door de eigenaar te bevestigen:
+
+1. Welke bestaande interne CA moet worden gebruikt, of mag een nieuwe,
+   afzonderlijk beheerde interne CA worden voorbereid? Waar wordt de private
+   CA-/uitgifteadministratie veilig beheerd?
+2. Mag op deze host de **nieuwe** `home-monitor-https.service`, met eigen
+   serviceaccount, beperkte keyrechten en `CAP_NET_BIND_SERVICE`, worden ingericht
+   op alleen **192.168.1.92:443**, zonder de bestaande Nginx-dienst te wijzigen?
+3. Mag de externe Secure-cookie-/proxy-overlay via de bestaande releaseprocedure
+   worden geactiveerd, inclusief applicatieherstart en opnieuw inloggen voor
+   browsergebruikers? Directe API-/SENSOR-/MQTT-bereikbaarheid blijft behouden.
+4. Welke desktop-/mobiele OS-/browsercombinaties moeten voor de daadwerkelijke
+   CA-trust en secure-contextacceptatie worden gebruikt? Trustinstallatie op die
+   apparaten gebeurt uitsluitend met toestemming van de eigenaar/gebruiker.
+
+Totdat dit is bevestigd wordt de live configuratie niet veranderd en blijft
+#114 open.
