@@ -126,6 +126,12 @@ V6, veilige diagnostiek en operationele grenzen, en de
 [lokale verificatie van de UI-basis](docs/admin-ui-foundation.md) voor testbewijs
 en resterende verificatiegaten.
 
+Passkeys naast wachtwoorden zijn gepland in #112. Het
+[RP-/account-/librarycontract uit #113](docs/passkey-contract.md) beschrijft de
+beoogde private HTTPS-integratie voor `pai01.home`, accountbinding en herstel.
+Dit is ontwerpdocumentatie: passkeys zijn nog niet geïmplementeerd of aangezet;
+wachtwoordlogin en Basic/JSON-/SENSOR-clients blijven behouden.
+
 **Begin als beheerder bij het [bedieningsrunbook](docs/operations.md#dagelijks-browserbeheer).**
 Daar staan de normale accounttaken, tweede-ADMIN-inrichting, veilige vervolgstappen
 bij 400/409/503 en verlies van toegang. De
