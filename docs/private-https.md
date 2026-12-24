@@ -1,13 +1,16 @@
 # Private HTTPS voor pai01.home voorbereiden (#114)
 
-**Status: niet geactiveerd.** De eigenaar heeft gekozen voor een eigen
+**Status: live geactiveerd op 24 december 2026 na expliciete toestemming.**
+Home Monitor is bereikbaar op **https://pai01.home:8443/login**.
+Desktop-/mobielacceptatie door de eigenaar staat nog open; #114 blijft daarom
+open. Passkeys zelf zijn nog niet geïmplementeerd/geactiveerd.
+De eigenaar heeft gekozen voor een eigen
 Home Monitor-instantie op **8443**, met een eigen leaf/key onder de **bestaande
 Bij-Houden-CA**. Bij-Houden behoudt zijn eigen dienst en poort **443**.
 Dit runbook en de voorbeelden bereiden stap 02
 van #112 voor op basis van het [contract uit #113](passkey-contract.md).
-Ze wijzigen geen live resolver, CA, truststore, certificaat, applicatie of
-proxyservice. #114 blijft open totdat afzonderlijk goedgekeurde inrichting en
-representatieve clientacceptatie zijn vastgelegd. Passkeys zelf blijven uit.
+De voorbeelden activeren op zichzelf niets. De afzonderlijk goedgekeurde
+inrichting en het bewijs staan onder [live-activering](#live-activering-en-overdracht).
 
 ## Vast netwerkcontract
 
@@ -74,7 +77,7 @@ In [`config/private-https/`](../config/private-https/) staan:
 - `application-private-https.yml.example`: **opt-in externe** Spring-configuratie
   voor exact proxyvertrouwen en Secure/HttpOnly/SameSite=Lax/rootcookies. Geen
   automatische import, profielactivering of wijziging aan `application.yml`.
-- `home-monitor-https.service.example`: **niet geïnstalleerde** aparte systemd-
+- `home-monitor-https.service.example`: bronvoorbeeld voor de aparte systemd-
   instantie, met een eigen onprivileged serviceaccount en **geen capabilities**.
   De hoge poort 8443 vereist geen bind-capability of globale sysctl-verruiming.
 
@@ -216,7 +219,9 @@ Voor de externe Spring-overlay geldt:
 
 ## Afzonderlijk goed te keuren uitvoeringsvolgorde
 
-**Geen van deze mutatiestappen is door dit document uitgevoerd.**
+Deze volgorde is na expliciete toestemming uitgevoerd op 24 december 2026;
+zie het bewijs hieronder. Een volgende uitrol/herstart vereist opnieuw
+toestemming en de gebruikelijke releasecontroles.
 
 1. Review/merge van #113 en van deze voorbereiding; bevestig IP/proxy-peer,
    resolver, pakket/servicekeuze, 8443-beschikbaarheid en representatieve clients.
@@ -367,7 +372,7 @@ controleert de gekozen publieke CA-fingerprint en maakt uitsluitend een eigen
 private kandidaatdirectory onder `/etc/home-monitor-https`.
 Hij wijzigt geen Bij-Houden-bestand, gedeelde CA-serial, service of truststore.
 
-Na review op de Pi:
+Voor een toekomstige nieuwe kandidaat/vernieuwing, na review op de Pi:
 
 ```sh
 sudo bash tools/private-https/issue-leaf.sh --check
@@ -389,8 +394,9 @@ eerst concreet afgestemd; directe API/SENSOR/MQTT blijft behouden.
 Leg ook de te accepteren desktop-/mobiele OS/browsercombinaties vast. Reeds
 bestaande CA-trust niet vervangen en ontbrekende trust niet stil installeren.
 
-#114 blijft open totdat ondertekening, live keten/proxy/cookies en echte
-desktop-/mobielacceptatie zijn aangetoond.
+De huidige kandidaat is inmiddels door de eigenaar ondertekend en afzonderlijk
+geïnstalleerd; de onderstaande live-activering is afgerond. #114 blijft open
+totdat ook echte desktop-/mobielacceptatie is aangetoond.
 
 ### Verificatie van de 8443-keuze
 
@@ -399,9 +405,89 @@ geïsoleerde positieve curl-/Chromium-proef gehaald: geslaagd, inclusief
 vertrouwde keten, secure context en canonieke poortheader. De capabilityvrije
 voorbeeldunit slaagt voor `systemd-analyze verify`.
 `bash -n` op de uitgiftehelper en diens **read-only** `--check` op de echte CA
-slagen; er is nog geen echte Home Monitor-key/CSR/leaf aangemaakt of geïnstalleerd.
-De ondertekenstap is nog niet uitgevoerd en dus niet end-to-end geverifieerd.
+slaagden bij de voorbereiding. De eigenaar heeft daarna de interactieve
+ondertekening uitgevoerd; het resultaat is bij live-activering opnieuw
+gecontroleerd.
 
 Beide Bij-Houden-diensten blijven actief. De bestaande beschermde bootguard
 meldt `allow_start: true`, `mode: normal`, `services_changed: false`: geen
 bijbehorende code-/configidentiteit gewijzigd en geen serviceactie uitgevoerd.
+
+## Live-activering en overdracht
+
+De eigenaar gaf expliciet toestemming voor **nu activeren**, inclusief korte
+Home Monitor-herstart en opnieuw inloggen voor browsersessies. Alleen Home
+Monitor is omgeschakeld; Bij-Houden, DNS en bestaande clienttruststores zijn niet
+gewijzigd.
+
+| Onderdeel | Geverifieerde live toestand |
+| --- | --- |
+| Browser | **https://pai01.home:8443/login** |
+| Proxy | `home-monitor-https.service`, active en enabled voor opstarten |
+| Listener/account | Alleen `192.168.1.92:8443`, `home-monitor-https`, geen capabilities |
+| Applicatie | `home-monitor-dev`, dezelfde image `localhost/home-monitor:ui104window-7463489654ad` |
+| Runtimewijziging | Alleen `SPRING_APPLICATION_JSON` met de 12 server/proxy/cookie-instellingen uit de overlay |
+| Bestaande routes | HTTP/Basic op 8180 en MQTT op 1883 behouden; Bij-Houden/443 blijft apart actief |
+| Certificaat | Eigen Home Monitor-leaf/key onder de ongewijzigde bestaande Bij-Houden-CA |
+| Leafgeldigheid | 24 december 2026 10:40:03 UTC t/m **24 maart 2027 10:40:03 UTC** |
+| Publieke leaf SHA-256 | `78:AA:D1:08:17:16:1C:50:09:1B:64:E6:0D:B7:9A:2B:EF:7B:2D:DE:8F:0D:22:A1:B5:43:59:B9:8C:67:84:AF` |
+
+De runtime-JSON is gekozen om de bestaande secret-/configtree-import en alle
+mounts/overige environmentwaarden ongewijzigd te laten. De YAML blijft het
+reviewbare bronvoorbeeld; er is geen extra YAML-mount nodig. **Behoud deze
+runtime-instellingen bij een volgende containervervanging**, naast de bestaande
+secrets/configuratie. Alleen een nieuw envvoorbeeld laden kan de HTTPS-inrichting
+anders ongedaan maken.
+
+Uitgevoerde controles:
+
+- CA-keten, SAN/hostname, sleutelmatch en geldigheid opnieuw gecontroleerd.
+  Eigen TLS-directory/leaf/key zijn alleen toegankelijk voor root en de eigen
+  proxygroep. De bestaande CA-/Bij-Houden-privésleutels zijn niet gekopieerd of
+  aangepast; ook Bij-Houden-config/units zijn niet gewijzigd.
+- Databasebackup versleuteld gemaakt, geïsoleerd teruggezet en exact vergeleken.
+  Graceful drain bevestigd; **135716 bestaande meetrijen** en alle identiteit-/
+  schema-/checkpointgegevens behouden. Flyway blijft **11**.
+- Vijf nieuwe normale sensormetingen na omschakeling bevestigd; dezelfde
+  applicatie-JAR, image, bestaande environment, mounts en netwerkbinding behouden.
+- Echte HTTPS-browserlogin met bestaand ADMIN-account: vertrouwde TLS en secure
+  context, Secure/HttpOnly/SameSite=Lax/root host-only cookie, sessie-ID-vernieuwing,
+  canonieke/legacy login, GET-schermen en POST-logout geslaagd.
+- Normale Basic-GETs slagen zowel op bestaande HTTP als nieuwe HTTPS;
+  browsercookies geven geen Basic-API-toegang. Geen account-/rolmutatie gedaan.
+- Beide Bij-Houden-diensten blijven actief; de bestaande beschermde bootguard
+  bevestigt een coherente code/configidentiteit zonder servicewijziging.
+- Tijdelijke restorecontainer en private browser-NSS-trust zijn opgeruimd.
+  De vorige Home Monitor-container en de versleutelde backup zijn behouden.
+
+De eigen proxy gebruikt als bestandsrechten root/eigen proxygroep. Een tijdens
+de installatie aangetroffen te strakke TLS-directorymode is vóór activering
+gecorrigeerd; syntax-/readabilitycontrole onder het echte serviceaccount slaagt.
+Geen rechten aan Bij-Houden-PKI verruimd.
+
+De controlebrowser vertrouwde de **publieke bestaande CA uitsluitend in een
+nieuw tijdelijk NSS-profiel**; geen TLS-bypass of globale clienttrustinstallatie.
+De aanwezige operator is ADMIN-only: dashboardtoegang blijft 403, zonder
+USER-rechten toe te voegen. Echte USER-/desktop-/mobielacceptatie moet de
+eigenaar nog uitvoeren. Geen reboottest uitgevoerd; enabled-status is geen
+bewijs van de volledige opstartvolgorde na reboot.
+
+### Dagelijks beheer en resterende acceptatie
+
+- Open de nieuwe URL op de bedoelde desktop én telefoon. Vereis TLS zonder
+  waarschuwing en normale login met bestaande rollen. Voor dashboardcontrole
+  is een bestaand USER-account nodig; ADMIN alleen krijgt geen USER-toegang.
+- Als Bij-Houden op dat apparaat al dezelfde CA vertrouwt, is normaal geen
+  nieuwe CA-installatie nodig. Bij een waarschuwing stoppen en oorzaak bepalen,
+  niet doorklikken of validatie uitschakelen.
+- Plan leafvernieuwing **uiterlijk 22 februari 2027** (30 dagen voor verloop).
+  Deze uitrol heeft geen automatische vernieuwing/timer ingericht. De CA-
+  passphrase blijft uitsluitend voor de interactieve uitgifte nodig.
+- Alleen deze proxy beheren met `home-monitor-https.service`; geen
+  Bij-Houden-/algemene Nginx-reload voor Home Monitor.
+- Het private, duurzame deploymentrecord staat onder
+  `~/.local/state/home-monitor/backups/deployment-https114-20261224T104714Z.json`.
+  Het bevat backup-/rollbackgegevens; publiceer geen private env/configsnapshots.
+  De vorige container heet `home-monitor-dev-before-https114-20261224t104714z`.
+  Een rollback stopt alleen de nieuwe proxy en herstelt de oude Home
+  Monitor-container/runtime; geen databaseschemadowngrade of Bij-Houden-wijziging.
