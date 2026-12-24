@@ -56,9 +56,14 @@ zie het deploymentbewijs hieronder.
   Bij handmatig samenstellen van URLs moet `+` als `%2B` worden geëncodeerd;
   de formulieren doen dit en gegenereerde links gebruiken canonieke UTC-grenzen.
 - Er is **één GET-formulier** met één meetwaardekeuze en één knop **Toepassen**.
-  Na een presetrequest staat het getoonde concrete venster als **Aangepast tijdvak**
-  geselecteerd. Alleen bewust een nieuw snel venster kiezen rekent opnieuw vanaf
-  nu; een andere meetwaarde of aggregatie verstuurt dezelfde concrete grenzen.
+  Na een presetrequest blijft **1 uur**, **24 uur**, **7 dagen** of **30 dagen**
+  geselecteerd, ook bij weergavewissel, een andere meetwaarde/aggregatie,
+  vernieuwen en terug/vooruit. Concrete URLs bewaren daarvoor `preset` als
+  weergavemetadata naast `from`/`to`; dit rekent nooit opnieuw vanaf nu.
+  Alleen bewust een nieuw snel venster kiezen rekent opnieuw vanaf nu.
+  Handmatig gewijzigde grenzen gebruiken **Aangepast tijdvak**. Zonder metadata,
+  bij een onbekende preset of een niet-overeenkomende tijdsduur wordt eveneens
+  **Aangepast tijdvak** getoond, niet een misleidend vensterlabel.
   ISO-grenzen zijn bereikbaar via de toetsenbordbedienbare geavanceerde optie.
   De browser verstuurt nooit tegelijk `range` en `from`/`to`.
   Beide tegelijk, dubbele/onbekende parameters, ongeldige metriek/bron/cursor
@@ -81,6 +86,39 @@ zie het deploymentbewijs hieronder.
 - Tijden in grafiek/tabel zijn server-rendered Europe/Amsterdam **met offset**.
   Het `datetime`-attribuut bewaart de UTC-Instant. Filterlinks bewaren dezelfde
   bron/metric/grenzen; een gewijzigde filterselectie bevat geen oude tabelcursor.
+
+## Actieve locatie (#104)
+
+De bestaande hoofdnavigatie gebruikt `page` voor haar exacte startpagina en
+`location` voor de bovenliggende sectie van een onderliggende pagina.
+De lokale weergavekeuze krijgt `page` voor precies de getoonde weergave:
+
+| Scherm | Hoofdnavigatie | Lokale huidige weergave |
+| --- | --- | --- |
+| Bronoverzicht | Meetdashboard (`page`) | Geen; bronkaarten linken naar andere weergaven |
+| Actueel brondetail | Meetdashboard (`location`) | Actuele waarden |
+| Sensorhistorie | Meetdashboard (`location`) | Historische meetgegevens |
+| Periodeoverzicht | Meetdashboard (`location`) | Periodeoverzicht |
+| Actueel KNMI-weer | KNMI-weer (`page`) | Vernieuwen uit eigen opslag (dezelfde actuele pagina) |
+| KNMI-historie | KNMI-weer (`location`) | Historische KNMI-waarnemingen |
+
+Per navigatiegroep is hoogstens één item huidig. **Vaste link** blijft een
+hulplink, geen tweede huidige weergave, ook als de URL gelijk is. De actuele
+bron-/KNMI-historielink vult alleen de bestaande weergavegroep aan waar een
+eigen huidige link ontbrak; geen nieuw menu of clientrouter.
+De bestaande actieve kleuren volgen rechtstreeks dezelfde `aria-current`-
+attributen in hoofd- en subnavigatie. Filter-/livefragmenten renderen hun
+markering opnieuw op de server; JavaScript-routeherkenning is niet nodig.
+Rolzichtbaarheid, skiplink en focus-/historyafhandeling blijven ongewijzigd.
+
+Verificatie: gerichte model-, HTTP-template- en Chromium-browsertests controleren
+alle zes routes, fragmenten, filterwijzigingen, live vernieuwen en terug/vooruit.
+De browsertest draait met en zonder JavaScript en controleert ook de skiplink,
+behouden filterfocus, mobiele overflow en overeenkomst tussen actieve CSS en
+`aria-current`. Een afzonderlijke disposable app/database leverde desktop-
+(1440 px) en mobiele (390 px) screenshots op; actieve markering en wrapping zijn
+visueel nagekeken. KNMI-import stond daarbij uit: echte KNMI-gegevens en
+screenreaderuitspraak zijn niet handmatig geverifieerd. Geen live-uitrol.
 
 ## Grafiek en periodestatistieken
 

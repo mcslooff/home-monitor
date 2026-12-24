@@ -15,7 +15,7 @@
     <p th:if="${weather.failure != null}" role="status" th:text="${weather.failure}"></p>
   </section>
   <nav class="section-nav" aria-label="KNMI-weergave">
-    <a th:href="@{/dashboard/weather}">Vernieuwen uit eigen opslag</a>
+    <a th:href="@{/dashboard/weather}" aria-current="page">Vernieuwen uit eigen opslag</a>
     <a th:href="@{/dashboard/weather/history}">Historische KNMI-waarnemingen</a>
   </nav>
   <section class="panel">

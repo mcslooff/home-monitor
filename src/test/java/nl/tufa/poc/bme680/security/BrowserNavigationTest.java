@@ -35,6 +35,7 @@ class BrowserNavigationTest {
 	void testDestinationPolicyRetainsOnlyBoundedReadOnlyRoutesAndNonSecretFilterKeys() {
 		String history = "/dashboard/sources/living-room/history?metric=humidity&from=2026-12-19T00%3A00%3A00Z&to=2026-12-20T00%3A00%3A00Z";
 		assertEquals(history, BrowserNavigation.safeTarget(history));
+		assertEquals(history + "&preset=24h", BrowserNavigation.safeTarget(history + "&preset=24h"));
 		assertEquals("/dashboard/weather/history?range=4d", BrowserNavigation.safeTarget("/dashboard/weather/history?range=4d"));
 		assertEquals("/admin/ui/users/7/roles", BrowserNavigation.safeTarget("/admin/ui/users/7/roles"));
 		for (String rejected : List.of("https://example.test/dashboard", "//example.test/dashboard",

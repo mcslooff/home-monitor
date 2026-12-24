@@ -16,6 +16,8 @@ rollen is het dashboard de eenvoudige standaard, zonder voorkeurenopslag.
 Beheer heeft herkenbare subnavigatie voor het overzicht, HTTP-accounts en
 MQTT-accounts. De hoofdnavigatie en identiteit blijven gelijk bij het wisselen
 van onderdeel. Hoofd- en beheernavigatie hebben een passende `aria-current`.
+Ook de lokale sensor-/KNMI-weergavekeuze heeft een server-rendered actieve
+markering; zie [actieve locatie](dashboard-history.md#actieve-locatie-104).
 
 ## Compatibele ingangen
 

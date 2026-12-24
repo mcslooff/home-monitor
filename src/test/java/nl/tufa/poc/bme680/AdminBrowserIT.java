@@ -283,7 +283,7 @@ class AdminBrowserIT {
 						if (javascript) {
 							page.locator("#weather-range").selectOption("4d");
 							button(page, "Toepassen").click();
-							page.waitForCondition(() -> page.locator("#weather-range").inputValue().equals("custom"));
+							page.waitForCondition(() -> page.url().contains("preset=4d"));
 						} else {
 							link(page, "4 dagen (4 × 24 uur)").click();
 						}
@@ -750,21 +750,32 @@ class AdminBrowserIT {
 					button(page, "Aanmelden").click();
 					heading(page, "Meetdashboard").waitFor();
 					var mixed = mixedWindowRequests(page);
-					for (String preset : List.of("7d", "30d")) {
+					for (String preset : List.of("1h", "24h", "7d", "30d")) {
 						page.navigate(base + "/dashboard/sources/" + source + "/history");
 						if (javascript) {
 							page.locator("#history-range").selectOption(preset);
 							assertTrue(page.locator("#history-from").isDisabled());
 							applyWindowFilters(page);
 							page.waitForCondition(() -> page.url().contains("from="));
-							page.waitForCondition(() -> page.locator("#history-range").inputValue().equals("custom"));
+							page.waitForCondition(() -> page.url().contains("preset=" + preset));
 						} else {
-							link(page, preset.equals("7d") ? "7 dagen (7 × 24 uur)" : "30 dagen (30 × 24 uur)").click();
+							String label = switch (preset) {
+								case "1h" -> "1 uur";
+								case "24h" -> "24 uur";
+								case "7d" -> "7 dagen (7 × 24 uur)";
+								default -> "30 dagen (30 × 24 uur)";
+							};
+							link(page, label).click();
 						}
 						var bounds = windowBounds(page, "history");
-						assertEquals(preset.equals("7d") ? 7 : 30,
-								java.time.Duration.between(Instant.parse(bounds.get(0)), Instant.parse(bounds.get(1))).toDays());
-						assertEquals("custom", page.locator("#history-range").inputValue());
+						long hours = switch (preset) {
+							case "1h" -> 1;
+							case "24h" -> 24;
+							case "7d" -> 168;
+							default -> 720;
+						};
+						assertEquals(hours, java.time.Duration.between(Instant.parse(bounds.get(0)), Instant.parse(bounds.get(1))).toHours());
+						assertEquals(preset, page.locator("#history-range").inputValue());
 						assertEquals(1, page.locator("[data-window-form]").count());
 						assertEquals(1, page.locator("select[name=metric]").count());
 						assertEquals(1, button(page, "Toepassen").count());
@@ -773,32 +784,60 @@ class AdminBrowserIT {
 						heading(page, "Relatieve vochtigheid (%)").waitFor();
 						assertEquals(bounds, windowBounds(page, "history"));
 						assertFalse(page.url().contains("range="));
-						page.goBack();
+						assertEquals(preset, page.locator("#history-range").inputValue());
+						navigateWindowHistory(page, false);
 						page.waitForCondition(() -> page.locator("#history-metric").inputValue().equals("temperature"));
 						assertEquals(bounds, windowBounds(page, "history"));
-						page.goForward();
+						assertEquals(preset, page.locator("#history-range").inputValue());
+						navigateWindowHistory(page, true);
 						page.waitForCondition(() -> page.locator("#history-metric").inputValue().equals("humidity"));
 						assertEquals(bounds, windowBounds(page, "history"));
+						assertEquals(preset, page.locator("#history-range").inputValue());
 						link(page, "Vaste link").click();
 						assertEquals(bounds, windowBounds(page, "history"));
 						link(page, "Periodeoverzicht").click();
 						heading(page, "Periodeoverzicht").waitFor();
 						assertEquals(bounds, windowBounds(page, "history"));
+						assertEquals(preset, page.locator("#history-range").inputValue());
 						page.locator("#history-period").selectOption("month");
 						applyWindowFilters(page);
 						page.waitForCondition(() -> page.url().contains("period=month"));
 						assertEquals(bounds, windowBounds(page, "history"));
-						page.goBack();
+						navigateWindowHistory(page, false);
 						page.waitForCondition(() -> page.locator("#history-period").inputValue().equals("day"));
 						assertEquals(bounds, windowBounds(page, "history"));
-						page.goForward();
+						navigateWindowHistory(page, true);
 						page.waitForCondition(() -> page.locator("#history-period").inputValue().equals("month"));
 						assertEquals(bounds, windowBounds(page, "history"));
 						assertEquals("humidity", page.locator("#history-metric").inputValue());
+						assertEquals(preset, page.locator("#history-range").inputValue());
+						page.reload();
+						assertEquals(bounds, windowBounds(page, "history"));
+						assertEquals(preset, page.locator("#history-range").inputValue());
 						page.setViewportSize(390, 844);
 						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
 						assertEquals(0, page.locator("#history-view > table").count());
 					}
+					// A new quick choice also works when submitted from the periods view itself.
+					if (javascript) {
+						page.locator("#history-range").selectOption("1h");
+						applyWindowFilters(page);
+						page.waitForCondition(() -> page.url().contains("preset=1h"));
+					} else {
+						link(page, "1 uur").click();
+					}
+					assertEquals("1h", page.locator("#history-range").inputValue());
+					if (javascript) {
+						page.locator("#history-range").selectOption("custom");
+					}
+					page.locator("[data-window-details]").evaluate("details => details.open = true");
+					page.locator("#history-from").fill(now.minusSeconds(86400).toString());
+					page.locator("#history-to").fill(now.toString());
+					applyWindowFilters(page);
+					page.waitForCondition(() -> page.locator("#history-range").inputValue().equals("custom"));
+					assertFalse(link(page, "Vaste link").getAttribute("href").contains("preset="));
+					page.reload();
+					assertEquals("custom", page.locator("#history-range").inputValue());
 					assertEquals(0, mixed.get(), "Preset and concrete boundaries must never be submitted together");
 				}
 			}
@@ -826,7 +865,7 @@ class AdminBrowserIT {
 					page.navigate(base + "/dashboard/weather/history?range=4d");
 					var bounds = windowBounds(page, "weather");
 					assertEquals(4, java.time.Duration.between(Instant.parse(bounds.get(0)), Instant.parse(bounds.get(1))).toDays());
-					assertEquals("custom", page.locator("#weather-range").inputValue());
+					assertEquals("4d", page.locator("#weather-range").inputValue());
 					assertEquals(1, page.locator("[data-window-form]").count());
 					assertEquals(1, page.locator("[name=metric]").count());
 					assertEquals(1, button(page, "Toepassen").count());
@@ -841,6 +880,7 @@ class AdminBrowserIT {
 					page.waitForCondition(() -> page.url().contains("metric=pwc"));
 					var explicit = List.of("2026-10-25T00:00:00Z", "2026-10-25T02:00:00Z");
 					assertEquals(explicit, windowBounds(page, "weather"));
+					assertEquals("custom", page.locator("#weather-range").inputValue());
 					assertFalse(page.url().contains("range="));
 					page.locator("#weather-metric").selectOption("ta");
 					applyWindowFilters(page);
@@ -970,6 +1010,8 @@ class AdminBrowserIT {
 		if (status == 400) {
 			heading(page, "Controleer je invoer").waitFor();
 			page.waitForFunction("document.activeElement.id === 'filter-errors'");
+			assertCurrentNavigation(page, "Hoofdnavigatie",
+					page.url().startsWith(base + "/dashboard/weather/") ? "KNMI-weer" : "Meetdashboard", "location");
 		} else {
 			assertEquals(0, page.locator("#filter-errors").count());
 		}
@@ -1132,6 +1174,113 @@ class AdminBrowserIT {
 		assertEquals(search, page.locator("#q").inputValue());
 		assertEquals(facet, page.locator("#" + facetKey).inputValue());
 		assertEquals(status, page.locator("#status").inputValue());
+	}
+
+	@Test
+	@Timeout(180)
+	void testCurrentNavigationAcrossAllDashboardViewsFiltersRefreshAndHistoryWithoutJavascriptDependency() {
+		BrowserSmokeChecks.run(Step.HISTORY, () -> {
+			String name = prefix + "navviewer";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			String source = prefix + "navsource";
+			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+			application.getBean(MeasurementRepository.class).store(browserReading(source, "Navigation_fixture", now, now));
+			for (boolean javascript : List.of(true, false)) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					page.navigate(base + "/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "page");
+					assertEquals(0, page.locator("nav[aria-label='Meetgegevens'] [aria-current]").count());
+					assertEquals(0, link(page, "Beheer").count());
+					page.navigate(base + "/dashboard/sources/" + source);
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "location");
+					assertCurrentNavigation(page, "Meetgegevens", "Actuele waarden", "page");
+					page.locator("nav[aria-label='Meetgegevens']").evaluate("nav => nav.dataset.browserNavMarker = 'true'");
+					link(page, "Vernieuwen").click();
+					page.waitForCondition(() -> page.locator("[data-browser-nav-marker]").count() == 0);
+					assertCurrentNavigation(page, "Meetgegevens", "Actuele waarden", "page");
+					link(page, "Historische meetgegevens").click();
+					heading(page, "Historische meetgegevens").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "location");
+					assertCurrentNavigation(page, "Meetweergave", "Historische meetgegevens", "page");
+					assertEquals(null, link(page, "Vaste link").getAttribute("aria-current"));
+					page.locator("#history-metric").selectOption("humidity");
+					applyWindowFilters(page);
+					assertCurrentNavigation(page, "Meetweergave", "Historische meetgegevens", "page");
+					if (javascript) {
+						page.waitForFunction("document.activeElement.id === 'history-submit'");
+					}
+					link(page, "Periodeoverzicht").click();
+					heading(page, "Periodeoverzicht").waitFor();
+					assertCurrentNavigation(page, "Meetweergave", "Periodeoverzicht", "page");
+					page.goBack();
+					heading(page, "Historische meetgegevens").waitFor();
+					assertCurrentNavigation(page, "Meetweergave", "Historische meetgegevens", "page");
+					page.goForward();
+					heading(page, "Periodeoverzicht").waitFor();
+					assertCurrentNavigation(page, "Meetweergave", "Periodeoverzicht", "page");
+					page.locator("#history-period").selectOption("month");
+					applyWindowFilters(page);
+					assertCurrentNavigation(page, "Meetweergave", "Periodeoverzicht", "page");
+					page.navigate(base + "/dashboard/weather");
+					heading(page, "KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "page");
+					assertCurrentNavigation(page, "KNMI-weergave", "Vernieuwen uit eigen opslag", "page");
+					link(page, "Historische KNMI-waarnemingen").click();
+					heading(page, "Historische KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "location");
+					assertCurrentNavigation(page, "KNMI-weergave", "Historische KNMI-waarnemingen", "page");
+					assertEquals(null, link(page, "Vaste link").getAttribute("aria-current"));
+					page.goBack();
+					heading(page, "KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "page");
+					page.goForward();
+					heading(page, "Historische KNMI-waarnemingen").waitFor();
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "location");
+					page.locator("#weather-metric").selectOption("pwc");
+					applyWindowFilters(page);
+					assertCurrentNavigation(page, "KNMI-weergave", "Historische KNMI-waarnemingen", "page");
+					page.setViewportSize(390, 844);
+					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
+					page.locator(".skip-link").focus();
+					page.keyboard().press("Enter");
+					page.waitForFunction("document.activeElement.id === 'content'");
+					assertEquals(0, link(page, "Beheer").count());
+					assertNoCredentials(page.content());
+				}
+			}
+		});
+	}
+
+	private void assertCurrentNavigation(Page page, String group, String label, String current) {
+		var navigation = page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName(group).setExact(true));
+		assertEquals(1, navigation.locator("[aria-current]").count(), "One current item per navigation group");
+		var selected = navigation.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(label).setExact(true));
+		assertEquals(current, selected.getAttribute("aria-current"));
+		var primary = page.locator("nav[aria-label='Hoofdnavigatie'] a[aria-current]");
+		Object background = primary.evaluate("node => getComputedStyle(node).backgroundColor");
+		assertFalse("rgba(0, 0, 0, 0)".equals(background));
+		assertEquals(background, selected.evaluate("node => getComputedStyle(node).backgroundColor"));
+	}
+
+	private void navigateWindowHistory(Page page, boolean forward) {
+		// HTMX history uses a deferred full reload. Do not read the previous document's controls.
+		page.evaluate("document.documentElement.dataset.windowHistoryPending = 'true'");
+		if (forward) {
+			page.goForward();
+		} else {
+			page.goBack();
+		}
+		page.locator("html[data-window-history-pending]").waitFor(new Locator.WaitForOptions()
+				.setState(com.microsoft.playwright.options.WaitForSelectorState.DETACHED));
+		page.locator("[data-window-form]").waitFor();
 	}
 
 	private void applyWindowFilters(Page page) {

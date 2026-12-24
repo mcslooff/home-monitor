@@ -26,7 +26,7 @@ public final class HistoryFilterRecovery {
 
 	public record Option(String key, String label) { }
 	public record Form(String action, String id, String source, boolean weather, boolean periods,
-			String metric, String period, String from, String to, List<Option> metrics,
+			String metric, String period, String from, String to, String preset, List<Option> metrics,
 			List<HistoryUiController.PeriodOption> periodOptions, List<Option> presets, Map<String, String> errors) {
 		public Form {
 			metrics = List.copyOf(metrics);
@@ -86,8 +86,15 @@ public final class HistoryFilterRecovery {
 		String source = !weather && variables instanceof Map<?, ?> map ? String.valueOf(map.get("deviceId")) : "";
 		var presets = weather ? List.of(new Option("1h", "1 uur"), new Option("24h", "24 uur"), new Option("4d", "4 dagen"))
 				: List.of(new Option("1h", "1 uur"), new Option("24h", "24 uur"), new Option("7d", "7 dagen"), new Option("30d", "30 dagen"));
+		String preset = "custom";
+		try {
+			preset = HistoryWindowChoice.selected(value(request, "preset", ""), java.time.OffsetDateTime.parse(from).toInstant(),
+					java.time.OffsetDateTime.parse(to).toInstant(), weather);
+		} catch (java.time.DateTimeException invalid) {
+			// Invalid boundaries cannot substantiate a named, pinned window.
+		}
 		var form = new Form(request.getContextPath() + path, weather ? "weather" : "history", source, weather, periods,
-				metric, period, from, to, metrics, HistoryUiController.periodOptions(), presets, Map.copyOf(problems));
+				metric, period, from, to, preset, metrics, HistoryUiController.periodOptions(), presets, Map.copyOf(problems));
 		var result = new ModelAndView(BrowserResponses.isFragment(request) ? "dashboard/history-error :: content" : "dashboard/history-error");
 		result.setStatus(HttpStatus.BAD_REQUEST);
 		result.addObject("form", form);

@@ -42,7 +42,7 @@ class HistoryUiControllerTest {
 		var redirect = assertInstanceOf(RedirectView.class,
 				controller.history("Room", parameters, new ExtendedModelMap(), request, response));
 		redirect.render(Map.of("browserUsername", "not-for-redirect"), request, response);
-		assertEquals("/monitor/dashboard/sources/Room/history?metric=temperature&from=2026-10-18T12:00:00Z&to=2026-10-25T12:00:00Z",
+		assertEquals("/monitor/dashboard/sources/Room/history?metric=temperature&from=2026-10-18T12:00:00Z&to=2026-10-25T12:00:00Z&preset=7d",
 				response.getRedirectedUrl());
 	}
 
@@ -66,12 +66,42 @@ class HistoryUiControllerTest {
 			var history = assertInstanceOf(HistoryView.class, model.get("history"));
 			assertEquals(history.links().canonical(), response.getHeader("HX-Push-Url"));
 			assertFalse(history.links().canonical().contains("range="));
+			assertEquals("1h", history.preset());
 			assertEquals(4, history.quickRanges().size());
 			for (var quick : history.quickRanges()) {
 				assertTrue(quick.url().startsWith(route + "?metric=humidity&range="));
 				assertEquals(periods, quick.url().contains("period=hour"));
 				assertFalse(quick.url().contains("from="));
 				assertFalse(quick.url().contains("to="));
+			}
+		}
+	}
+
+	@Test
+	void testPinnedPresetIsPresentationMetadataAndSurvivesNavigationWithoutRecomputingBounds() {
+		for (boolean periods : List.of(false, true)) {
+			var dataFilters = Map.of("from", "2026-10-24T12:00:00Z", "to", "2026-10-25T12:00:00Z");
+			var service = mock(ReadHistoricalMeasurements.class);
+			when(service.load("Room", dataFilters, periods)).thenReturn(page(dataFilters, periods));
+			for (String preset : List.of("24h", "custom", "1h")) {
+				var parameters = new LinkedMultiValueMap<String, String>();
+				dataFilters.forEach(parameters::add);
+				parameters.add("preset", preset);
+				String route = "/dashboard/sources/Room/" + (periods ? "periods" : "history");
+				var request = new MockHttpServletRequest("GET", route);
+				request.setServletPath(route);
+				var model = new ExtendedModelMap();
+				assertEquals("dashboard/history", new HistoryUiController(service).history("Room", parameters, model,
+						request, new MockHttpServletResponse()));
+				var history = assertInstanceOf(HistoryView.class, model.get("history"));
+				assertEquals(preset.equals("24h") ? "24h" : "custom", history.preset());
+				assertEquals("2026-10-24T12:00:00Z", history.selection().window().from().toString());
+				assertEquals("2026-10-25T12:00:00Z", history.selection().window().to().toString());
+				for (String url : List.of(history.links().history(), history.links().periods(), history.links().canonical(),
+						history.links().previous(), history.links().nextWindow())) {
+					assertFalse(url.contains("range="));
+					assertEquals(preset.equals("24h"), url.contains("preset=24h"));
+				}
 			}
 		}
 	}

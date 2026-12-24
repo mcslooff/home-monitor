@@ -15,8 +15,12 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementWindow;
 
 public record HistoryView(HistorySelection selection, HistoryMetric metric, HistoryChart chart,
-		List<Period> periods, String resolution, String calculatedLabel, Links links) {
+		List<Period> periods, String resolution, String calculatedLabel, Links links, String preset) {
 	public static HistoryView from(ReadHistoricalMeasurements.Page page, String root) {
+		return from(page, root, "custom");
+	}
+
+	public static HistoryView from(ReadHistoricalMeasurements.Page page, String root, String preset) {
 		var selection = page.selection();
 		var metric = HistoryMetric.of(selection.metric());
 		var periods = new ArrayList<Period>();
@@ -35,19 +39,19 @@ public record HistoryView(HistorySelection selection, HistoryMetric metric, Hist
 		String action = root + (periodMode ? "/periods" : "/history");
 		var window = selection.window();
 		var width = Duration.between(window.from(), window.to());
-		var links = new Links(action, root, url(root + "/history", selection, window),
-				url(root + "/periods", selection, window),
-				adjacent(action, selection, width.negated()), adjacent(action, selection, width),
-				url(action, selection, window));
+		var links = new Links(action, root, url(root + "/history", selection, window, preset),
+				url(root + "/periods", selection, window, preset),
+				adjacent(action, selection, width.negated(), preset), adjacent(action, selection, width, preset),
+				url(action, selection, window, preset));
 		return new HistoryView(selection, metric, HistoryChart.from(page.series(), metric),
-				List.copyOf(periods), resolution(page.series().resolution()), LiveReadingView.time(page.calculatedAt()), links);
+				List.copyOf(periods), resolution(page.series().resolution()), LiveReadingView.time(page.calculatedAt()), links, preset);
 	}
 
-	private static String adjacent(String action, HistorySelection selection, Duration shift) {
+	private static String adjacent(String action, HistorySelection selection, Duration shift, String preset) {
 		try {
 			var window = selection.window();
 			return url(action, selection, new MeasurementWindow(window.deviceId(),
-					window.from().plus(shift), window.to().plus(shift)));
+					window.from().plus(shift), window.to().plus(shift)), preset);
 		} catch (IllegalArgumentException | java.time.DateTimeException failure) {
 			return null;
 		}
@@ -69,9 +73,12 @@ public record HistoryView(HistorySelection selection, HistoryMetric metric, Hist
 
 	public record QuickRange(String label, String url) { }
 
-	private static String url(String action, HistorySelection selection, MeasurementWindow window) {
+	private static String url(String action, HistorySelection selection, MeasurementWindow window, String preset) {
 		var builder = UriComponentsBuilder.fromPath(action).queryParam("metric", HistoryMetric.of(selection.metric()).key())
 				.queryParam("from", window.from()).queryParam("to", window.to());
+		if (!"custom".equals(preset)) {
+			builder.queryParam("preset", preset);
+		}
 		if (action.endsWith("/periods")) {
 			builder.queryParam("period", (selection.period() == null ? MeasurementBucketPeriod.DAY : selection.period())
 					.name().toLowerCase(Locale.ROOT));

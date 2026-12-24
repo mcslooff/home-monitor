@@ -31,11 +31,16 @@ public class WeatherUiController {
 	@GetMapping("/history")
 	public Object history(@RequestParam(required = false) String metric, @RequestParam(required = false) String from,
 			@RequestParam(required = false) String to, @RequestParam(required = false) String range, Model model,
-			HttpServletRequest request) {
+			HttpServletRequest request, @RequestParam(required = false) String preset) {
 		var history = WeatherHistoryView.from(weather.history(metric, from, to, range));
-		String canonical = UriComponentsBuilder.fromPath(request.getContextPath() + "/dashboard/weather/history")
-				.queryParam("metric", history.field().key()).queryParam("from", history.from()).queryParam("to", history.to())
-				.build().encode().toUriString();
+		String selected = HistoryWindowChoice.selected(from == null ? (range == null ? "24h" : range) : preset,
+				java.time.Instant.parse(history.from()), java.time.Instant.parse(history.to()), true);
+		var builder = UriComponentsBuilder.fromPath(request.getContextPath() + "/dashboard/weather/history")
+				.queryParam("metric", history.field().key()).queryParam("from", history.from()).queryParam("to", history.to());
+		if (!"custom".equals(selected)) {
+			builder.queryParam("preset", selected);
+		}
+		String canonical = builder.build().encode().toUriString();
 		if (from == null) {
 			var redirect = new RedirectView(canonical, false);
 			redirect.setExposeModelAttributes(false);
@@ -43,6 +48,7 @@ public class WeatherUiController {
 		}
 		model.addAttribute("history", history);
 		model.addAttribute("canonical", canonical);
+		model.addAttribute("windowPreset", selected);
 		model.addAttribute("metrics", Arrays.stream(WeatherParameter.values()).map(WeatherField::of).toList());
 		return "dashboard/weather-history";
 	}
