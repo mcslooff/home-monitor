@@ -131,6 +131,9 @@ Passkeys naast wachtwoorden zijn gepland in #112. Het
 beoogde private HTTPS-integratie voor `pai01.home`, accountbinding en herstel.
 Dit is ontwerpdocumentatie: passkeys zijn nog niet geïmplementeerd of aangezet;
 wachtwoordlogin en Basic/JSON-/SENSOR-clients blijven behouden.
+Het [private-HTTPS-runbook uit #114](docs/private-https.md) en de niet-actieve
+voorbeelden onder `config/private-https/` bereiden DNS, interne CA, proxy en
+Secure-cookies voor. Live inrichting en clientacceptatie vereisen aparte toestemming.
 
 **Begin als beheerder bij het [bedieningsrunbook](docs/operations.md#dagelijks-browserbeheer).**
 Daar staan de normale accounttaken, tweede-ADMIN-inrichting, veilige vervolgstappen

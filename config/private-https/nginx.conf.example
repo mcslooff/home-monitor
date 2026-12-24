@@ -1,0 +1,44 @@
+# Preparation only: standalone nginx configuration, not an automatic installation.
+# Requires separate approval, real private-CA certificates and confirmed LAN IP.
+# Bind only this private IPv4 address. No 0.0.0.0, [::], port 80 or global redirect.
+worker_processes auto;
+pid /run/home-monitor-https/nginx.pid;
+error_log /var/log/home-monitor-https/error.log warn;
+
+events {
+    worker_connections 128;
+}
+
+http {
+    access_log off;
+    server_tokens off;
+    client_body_temp_path /var/lib/home-monitor-https/client-body;
+    proxy_temp_path /var/lib/home-monitor-https/proxy;
+
+    server {
+        listen 192.168.1.92:443 ssl default_server;
+        server_name pai01.home;
+
+        ssl_certificate /etc/home-monitor-https/tls/pai01.home.fullchain.pem;
+        ssl_certificate_key /etc/home-monitor-https/tls/pai01.home.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_tickets off;
+
+        # Return-only guards: no application routing for another SNI/host.
+        if ($ssl_server_name != pai01.home) { return 421; }
+        if ($host != pai01.home) { return 421; }
+
+        # Keep the normal nginx baseline outside the future ceremony endpoints.
+        # The existing direct HTTP/Basic/SENSOR listener is not redirected.
+        client_max_body_size 1m;
+
+        location ~ ^/(webauthn/(authenticate/options|register(/options)?)|login/webauthn)$ {
+            client_max_body_size 128k;
+            include /etc/home-monitor-https/proxy-headers.conf;
+        }
+
+        location / {
+            include /etc/home-monitor-https/proxy-headers.conf;
+        }
+    }
+}
