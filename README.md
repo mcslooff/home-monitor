@@ -129,8 +129,10 @@ en resterende verificatiegaten.
 Passkeys naast wachtwoorden zijn gepland in #112. Het
 [RP-/account-/librarycontract uit #113](docs/passkey-contract.md) beschrijft de
 beoogde private HTTPS-integratie voor `pai01.home`, accountbinding en herstel.
-Passkeylogin en -registratie zijn nog niet geïmplementeerd of aangezet;
-wachtwoordlogin en Basic/JSON-/SENSOR-clients blijven behouden.
+Passkeylogin is nog niet geïmplementeerd. De
+[eigen passkeyregistratie uit #120](docs/passkey-registration.md) is afzonderlijk
+opt-in en standaard uitgeschakeld; er is geen live activering uitgevoerd.
+Wachtwoordlogin en Basic/JSON-/SENSOR-clients blijven behouden.
 De [duurzame opslag en accountlifecycle uit #119](docs/passkey-storage.md)
 voegen alleen schema V12 en interne use-cases toe, geen browserceremonies.
 Het [private-HTTPS-runbook uit #114](docs/private-https.md) en de niet-actieve

@@ -86,6 +86,21 @@ class PasskeyStoreIT {
 	}
 
 	@Test
+	void testRegistrationVerificationFailureDoesNotCreateOrReserveCredential() {
+		var user = user();
+		var access = access(user);
+		var key = credential(service.userHandle(access));
+		assertThrows(IllegalStateException.class, () -> service.registerVerified(access, snapshot -> {
+			assertEquals(user.id(), snapshot.account().id());
+			assertEquals(key.userHandle(), snapshot.userHandle());
+			throw new IllegalStateException("Disposable verification failure");
+		}));
+		assertTrue(service.list(access).isEmpty());
+		assertFalse(transaction.execute(() -> credentials.isCredentialIdReserved(key.credentialId())));
+		assertEquals(user, users.findById(user.id()).orElseThrow());
+	}
+
+	@Test
 	void testRoundTripRestartUsageAndImmutableBinding() {
 		var user = user();
 		var access = access(user);

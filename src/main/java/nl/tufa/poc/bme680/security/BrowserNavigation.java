@@ -32,7 +32,8 @@ public final class BrowserNavigation {
 	public static String landing(Authentication authentication, String requested) {
 		String safe = safeTarget(requested);
 		if (!safe.isEmpty() && (safe.startsWith("/dashboard") && hasRole(authentication, "USER")
-				|| safe.startsWith("/admin/ui") && hasRole(authentication, "ADMIN"))) {
+				|| safe.startsWith("/admin/ui") && hasRole(authentication, "ADMIN")
+				|| safe.equals("/account/passkeys") && (hasRole(authentication, "USER") || hasRole(authentication, "ADMIN")))) {
 			return safe;
 		}
 		return hasRole(authentication, "USER") ? "/dashboard"
@@ -101,6 +102,9 @@ public final class BrowserNavigation {
 	}
 
 	private static Set<String> filters(String path) {
+		if (path.equals("/account/passkeys")) {
+			return Set.of();
+		}
 		if (path.equals("/dashboard") || path.equals("/dashboard/")) {
 			return Set.of("after");
 		}

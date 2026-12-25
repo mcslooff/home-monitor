@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <th:block th:replace="~{browser/fragments/head :: metadata('Mijn passkeys', '/admin/ui')}"></th:block>
+  <script defer th:src="@{/admin/ui/assets/passkeys.js}"></script>
+</head>
+<body>
+<header th:replace="~{browser/fragments/navigation :: header('')}"></header>
+<main class="page" id="content" tabindex="-1">
+  <section class="panel">
+    <h1>Mijn passkeys</h1>
+    <p>Voeg een passkey toe aan je eigen account. Je wachtwoord blijft bruikbaar.
+      De privésleutel en eventuele biometrie blijven bij je authenticator.</p>
+    <p th:unless="${registrationEnabled}" role="status">Passkeyregistratie is nog niet ingeschakeld.</p>
+    <p th:if="${registrationEnabled and !registrationSecure}" role="status">
+      Gebruik hiervoor de vertrouwde HTTPS-pagina:
+      <a th:href="${passkeyOrigin + '/account/passkeys'}" th:text="${passkeyOrigin}"></a>.
+    </p>
+    <noscript><p>Passkeyregistratie vereist JavaScript en een geschikte authenticator.
+      Aanmelden met je bestaande wachtwoord blijft beschikbaar.</p></noscript>
+    <div th:if="${registrationSecure}" id="passkey-controls" th:attr="data-confirmed=${confirmed}">
+      <p id="passkey-support" role="status">Controleer of je browser passkeyregistratie ondersteunt.</p>
+      <p id="passkey-status" role="status" aria-live="polite"></p>
+      <form class="form-stack" id="passkey-confirm" th:action="@{/account/passkeys/reauthenticate}" method="post">
+        <h2>Bevestig je identiteit</h2>
+        <p>Bevestig je huidige wachtwoord opnieuw. Deze bevestiging is maximaal vijf minuten geldig.</p>
+        <label for="passkey-password">Huidig wachtwoord</label>
+        <input id="passkey-password" type="password" autocomplete="current-password" maxlength="72"
+               required disabled data-passkey-enable>
+        <button type="submit" disabled data-passkey-enable>Wachtwoord bevestigen</button>
+      </form>
+      <form th:if="${confirmed}" class="form-stack" id="passkey-register"
+            th:action="@{/webauthn/register/options}" method="post">
+        <h2>Eigen passkey toevoegen</h2>
+        <label for="passkey-label">Herkenbare naam</label>
+        <input id="passkey-label" type="text" maxlength="128" required disabled data-passkey-enable
+               autocomplete="off" placeholder="Bijvoorbeeld: telefoon of beveiligingssleutel">
+        <p>Gebruik 1–64 tekens. Je authenticator moet een vindbare passkey met gebruikersverificatie ondersteunen.</p>
+        <button type="submit" disabled data-passkey-enable>Passkey toevoegen</button>
+        <button id="passkey-cancel" type="button" disabled>Annuleren</button>
+      </form>
+      <a th:href="@{/account/passkeys}">Actueel overzicht openen</a>
+    </div>
+  </section>
+  <section th:if="${confirmed}" class="panel">
+    <h2>Eigen passkeys</h2>
+    <p th:if="${#lists.isEmpty(passkeys)}">Je hebt nog geen actieve passkeys.</p>
+    <ul th:unless="${#lists.isEmpty(passkeys)}">
+      <li th:each="key : ${passkeys}">
+        <strong th:text="${key.label}"></strong>
+        <span>Aangemaakt: <time th:text="${key.createdAt}"></time></span>
+      </li>
+    </ul>
+    <p>Maximaal tien actieve passkeys. Beheer en passkeylogin volgen in de volgende stappen;
+      gebruik tot die tijd je wachtwoord om aan te melden.</p>
+  </section>
+</main>
+</body>
+</html>

@@ -47,9 +47,32 @@ public class PasskeyStorageService {
 
 	/** Called only with output from successful library registration verification. */
 	public void register(PasskeyAccess access, PasskeyCredential credential) {
+		registerVerified(access, snapshot -> credential);
+	}
+
+	/** Generate options from a current own-account snapshot under the lifecycle lock. */
+	public <T> T prepareRegistration(PasskeyAccess access, Function<RegistrationSnapshot, T> createOptions) {
+		return transaction.execute(() -> {
+			HttpUser user = requireAccess(access);
+			PasskeyBytes handle = credentials.findUserHandle(user.id()).orElseGet(() -> {
+				PasskeyBytes generated = handles.get();
+				if (generated.size() != 32) {
+					throw new IllegalStateException("User handle generator must produce 32 bytes");
+				}
+				credentials.insertUserHandle(user.id(), generated, clock.instant());
+				return generated;
+			});
+			return createOptions.apply(registrationSnapshot(user, handle));
+		});
+	}
+
+	/** Verification callback and insert commit together; do not nest lifecycle transactions. */
+	public void registerVerified(PasskeyAccess access, Function<RegistrationSnapshot, PasskeyCredential> verify) {
 		transaction.execute(() -> {
-			requireAccess(access);
+			HttpUser user = requireAccess(access);
 			PasskeyBytes handle = credentials.findUserHandle(access.accountId()).orElseThrow(PasskeyStorageException::new);
+			PasskeyCredential credential = verify.apply(registrationSnapshot(user, handle));
+			requireAccess(access);
 			if (!handle.equals(credential.userHandle()) || credential.version() != 0
 					|| !credential.uvInitialized() || credential.lastUsedAt() != null
 					|| credentials.findActive(access.accountId()).size() >= PasskeyCredential.MAX_PER_ACCOUNT
@@ -60,6 +83,20 @@ public class PasskeyStorageService {
 			credentials.insert(credential.toBuilder().createdAt(clock.instant()).build());
 			return null;
 		});
+	}
+
+	private RegistrationSnapshot registrationSnapshot(HttpUser user, PasskeyBytes handle) {
+		List<PasskeyCredential> active = credentials.findActive(user.id());
+		if (active.size() >= PasskeyCredential.MAX_PER_ACCOUNT) {
+			throw new PasskeyStorageException();
+		}
+		return new RegistrationSnapshot(user, handle, active);
+	}
+
+	public record RegistrationSnapshot(HttpUser account, PasskeyBytes userHandle, List<PasskeyCredential> credentials) {
+		public RegistrationSnapshot {
+			credentials = List.copyOf(credentials);
+		}
 	}
 
 	public void rename(PasskeyAccess access, PasskeyBytes credentialId, String label) {
@@ -124,7 +161,7 @@ public class PasskeyStorageService {
 		return credential;
 	}
 
-	private void requireAccess(PasskeyAccess access) {
+	private HttpUser requireAccess(PasskeyAccess access) {
 		if (access == null || access.verifiedAt() == null) {
 			throw new PasskeyStorageException();
 		}
@@ -141,6 +178,7 @@ public class PasskeyStorageService {
 				throw new PasskeyStorageException();
 			}
 		}
+		return user;
 	}
 
 	private HttpUser requireActiveUser(long accountId) {

@@ -1,5 +1,11 @@
 # Working agreements
 
+- Start each issue on a new feature branch in the existing checkout. Do not
+  create a worktree by default; use one only when necessary and remove it after
+  completion.
+- A PR must close the issue it implements (for example, `Closes #120`).
+- After successful CI and merge, remove the local feature branch and any
+  temporary worktree. Leave remote feature-branch cleanup to the owner.
 - Prefer Lombok for generated boilerplate such as constructor injection and
   getters. Keep immutable value models as Java records; use `@Builder` when named
   fields improve readability. Keep constructors with invariant checks explicit.
