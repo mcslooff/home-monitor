@@ -1,0 +1,30 @@
+package nl.tufa.poc.bme680.identity.infrastructure.web;
+
+import java.net.URI;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+/** Production wiring fixes the canonical origin; the alternate port is only for an isolated test bean. */
+public record PasskeyRegistrationSettings(boolean enabled, String origin) {
+	public static final String RP_ID = "pai01.home";
+	public static final String ORIGIN = "https://pai01.home:8443";
+
+	public PasskeyRegistrationSettings {
+		var uri = URI.create(origin);
+		if (!"https".equals(uri.getScheme()) || !RP_ID.equals(uri.getHost())
+				|| uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
+				|| !"".equals(uri.getRawPath()) || !(uri.getPort() == 8443 || uri.getPort() == 18443)) {
+			throw new IllegalArgumentException("Invalid fixed passkey origin");
+		}
+	}
+
+	public boolean secure(HttpServletRequest request) {
+		var expected = URI.create(origin);
+		return enabled && request.isSecure() && RP_ID.equalsIgnoreCase(request.getServerName())
+				&& expected.getPort() == request.getServerPort();
+	}
+
+	public boolean permits(HttpServletRequest request) {
+		return secure(request) && origin.equals(request.getHeader("Origin"));
+	}
+}

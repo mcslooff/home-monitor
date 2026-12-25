@@ -3,7 +3,7 @@ package nl.tufa.poc.bme680;
 /** Never put Playwright call logs, DOM values or exception causes in CI reports. */
 final class BrowserSmokeChecks {
 	enum Step {
-		SETUP, LOGIN, HTTP_ACCOUNT, MQTT_CREATE, MQTT_ROTATE, HISTORY, LOGOUT, FALLBACK, DASHBOARD, CLEANUP
+		SETUP, LOGIN, HTTP_ACCOUNT, MQTT_CREATE, MQTT_ROTATE, HISTORY, LOGOUT, FALLBACK, DASHBOARD, CLEANUP, PASSKEY_REGISTRATION
 	}
 
 	@FunctionalInterface
@@ -26,7 +26,8 @@ final class BrowserSmokeChecks {
 			}
 			// Do not retain the cause/suppressed exceptions: they may contain entered credentials.
 			String location = java.util.Arrays.stream(failure.getStackTrace())
-					.filter(frame -> frame.getClassName().equals(AdminBrowserIT.class.getName()))
+					.filter(frame -> frame.getClassName().equals(AdminBrowserIT.class.getName())
+							|| frame.getClassName().equals(PasskeyRegistrationIT.class.getName()))
 					.findFirst().map(frame -> frame.getMethodName() + ":" + frame.getLineNumber()).orElse("setup/driver");
 			throw new RedactedFailure("Browser smoke failed during " + step + " at " + location + " ("
 					+ failure.getClass().getSimpleName() + "). Sensitive details suppressed. "

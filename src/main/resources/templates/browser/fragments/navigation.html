@@ -15,7 +15,9 @@
       <a th:if="${canViewDashboard}" th:href="@{/dashboard/weather}"
          th:attr="aria-current=${browserSection == 'weather' ? (browserPath == '/dashboard/weather' ? 'page' : 'location') : null}">KNMI-weer</a>
       <a th:if="${canManage}" th:href="@{/admin/ui}"
-         th:attr="aria-current=${browserSection == 'admin' ? (browserPath == '/admin/ui' ? 'page' : 'location') : null}">Beheer</a>
+          th:attr="aria-current=${browserSection == 'admin' ? (browserPath == '/admin/ui' ? 'page' : 'location') : null}">Beheer</a>
+      <a th:if="${passkeyRegistrationEnabled == true and (canManage or canViewDashboard)}" th:href="@{/account/passkeys}"
+         th:attr="aria-current=${browserSection == 'account' ? 'page' : null}">Mijn passkeys</a>
     </nav>
     <nav th:if="${canManage and browserSection == 'admin'}" class="main-nav admin-nav" aria-label="Beheer">
       <a th:href="@{/admin/ui}" th:attr="aria-current=${adminActive == 'home' ? 'page' : null}">Beheeroverzicht</a>

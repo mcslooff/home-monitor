@@ -71,6 +71,10 @@ jobs:
         cache: maven
     - name: Check Java style
       run: mvn -B checkstyle:check --file pom.xml
+    - name: Install CA trust tooling for disposable HTTPS fixtures
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends libnss3-tools
     - name: Install pinned Playwright Chromium and system dependencies
       run: mvn -B exec:java -Dexec.args="install --with-deps --only-shell chromium"
     - name: Build with Maven

@@ -27,6 +27,9 @@ public class BrowserResponses {
 
 	public static String uiRoot(HttpServletRequest request) {
 		String path = path(request);
+		if (path.startsWith("/account/passkeys") || path.startsWith("/webauthn/")) {
+			return request.isUserInRole("USER") ? "/dashboard" : "/admin/ui";
+		}
 		return path.equals("/dashboard") || path.startsWith("/dashboard/") ? "/dashboard" : "/admin/ui";
 	}
 

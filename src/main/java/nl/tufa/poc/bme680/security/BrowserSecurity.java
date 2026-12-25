@@ -21,6 +21,9 @@ import org.springframework.http.HttpMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
+import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRegistrationSettings;
+import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRequestFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 @Configuration
 public class BrowserSecurity {
@@ -28,10 +31,11 @@ public class BrowserSecurity {
 	@Order(1)
 	@DependsOn("httpUserBootstrap")
 	public SecurityFilterChain browserFilterChain(HttpSecurity http, UserDetailsService users, PasswordEncoder encoder,
-			HttpUserRepository accounts, BrowserResponses responses) throws Exception {
+			HttpUserRepository accounts, BrowserResponses responses, PasskeyRegistrationSettings passkeys) throws Exception {
 		var provider = new DaoAuthenticationProvider(users);
 		provider.setPasswordEncoder(encoder);
-		http.securityMatcher("/login", "/logout", "/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**")
+		http.securityMatcher("/login", "/logout", "/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**",
+						"/account/passkeys", "/account/passkeys/**", "/webauthn/**")
 				.authenticationProvider(provider)
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/login", "/logout", "/admin/ui/login", "/admin/ui/assets/**",
@@ -39,6 +43,10 @@ public class BrowserSecurity {
 						.requestMatchers("/admin/ui", "/admin/ui/**").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.GET, "/dashboard", "/dashboard/**").hasRole("USER")
 						.requestMatchers(HttpMethod.HEAD, "/dashboard", "/dashboard/**").hasRole("USER")
+						.requestMatchers(HttpMethod.GET, "/account/passkeys").hasAnyRole("USER", "ADMIN")
+						.requestMatchers(HttpMethod.HEAD, "/account/passkeys").hasAnyRole("USER", "ADMIN")
+						.requestMatchers(HttpMethod.POST, "/account/passkeys/reauthenticate", "/account/passkeys/cancel",
+								"/webauthn/register/options", "/webauthn/register").hasAnyRole("USER", "ADMIN")
 						.anyRequest().denyAll())
 				.csrf(Customizer.withDefaults())
 				.requestCache(cache -> cache.requestCache(new NullRequestCache()))
@@ -51,9 +59,11 @@ public class BrowserSecurity {
 								return filter;
 							}
 						})
-						.successHandler((request, response, authentication) ->
-								response.sendRedirect(request.getContextPath() + BrowserNavigation.landing(
-										authentication, BrowserNavigation.loginTarget(request))))
+						.successHandler((request, response, authentication) -> {
+							PasskeyRequestFilter.resetSession(request.getSession(false));
+							response.sendRedirect(request.getContextPath() + BrowserNavigation.landing(
+									authentication, BrowserNavigation.loginTarget(request)));
+						})
 						.failureHandler((request, response, failure) -> {
 							if (failure instanceof InternalAuthenticationServiceException) {
 								responses.error(request, response, 503, "Aanmelden is tijdelijk niet beschikbaar.");
@@ -84,6 +94,7 @@ public class BrowserSecurity {
 						"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
 								+ "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")))
 				.addFilterBefore(new BrowserSessionCookies(), SecurityContextHolderFilter.class)
+				.addFilterBefore(new PasskeyRequestFilter(passkeys), CsrfFilter.class)
 				.addFilterBefore(new BrowserSessionFilter(accounts, responses), AuthorizationFilter.class);
 		return http.build();
 	}

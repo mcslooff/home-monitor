@@ -1,4 +1,10 @@
 /target/
 /dependency-reduced-pom.xml
 /.secrets/
+/.config/
+.dockerignore
+/.local/
+/.scannerwork/
+/.sonar/
+hailort.log
 /config/runtime.env
