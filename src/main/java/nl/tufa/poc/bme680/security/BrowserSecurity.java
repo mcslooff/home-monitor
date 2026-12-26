@@ -5,22 +5,31 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.http.HttpMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
+import nl.tufa.poc.bme680.identity.infrastructure.PasskeyLoginCoordinator;
+import nl.tufa.poc.bme680.identity.infrastructure.PasskeyRegistrationJson;
+import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyLoginFilter;
+import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyLoginSettings;
 import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRegistrationSettings;
 import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRequestFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
@@ -31,15 +40,18 @@ public class BrowserSecurity {
 	@Order(1)
 	@DependsOn("httpUserBootstrap")
 	public SecurityFilterChain browserFilterChain(HttpSecurity http, UserDetailsService users, PasswordEncoder encoder,
-			HttpUserRepository accounts, BrowserResponses responses, PasskeyRegistrationSettings passkeys) throws Exception {
+			HttpUserRepository accounts, BrowserResponses responses, PasskeyRegistrationSettings passkeys,
+			PasskeyLoginSettings loginSettings, PasskeyLoginCoordinator login, PasskeyRegistrationJson json) throws Exception {
 		var provider = new DaoAuthenticationProvider(users);
 		provider.setPasswordEncoder(encoder);
-		http.securityMatcher("/login", "/logout", "/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**",
+		http.securityMatcher("/login", "/login/webauthn", "/logout", "/admin/ui", "/admin/ui/**", "/dashboard", "/dashboard/**",
 						"/account/passkeys", "/account/passkeys/**", "/webauthn/**")
 				.authenticationProvider(provider)
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/login", "/logout", "/admin/ui/login", "/admin/ui/assets/**",
 								"/dashboard/login", "/dashboard/assets/**").permitAll()
+						.requestMatchers(HttpMethod.POST, "/webauthn/authenticate/options",
+								"/webauthn/authenticate/cancel", "/login/webauthn").permitAll()
 						.requestMatchers("/admin/ui", "/admin/ui/**").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.GET, "/dashboard", "/dashboard/**").hasRole("USER")
 						.requestMatchers(HttpMethod.HEAD, "/dashboard", "/dashboard/**").hasRole("USER")
@@ -94,9 +106,28 @@ public class BrowserSecurity {
 						"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
 								+ "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")))
 				.addFilterBefore(new BrowserSessionCookies(), SecurityContextHolderFilter.class)
-				.addFilterBefore(new PasskeyRequestFilter(passkeys), CsrfFilter.class)
-				.addFilterBefore(new BrowserSessionFilter(accounts, responses), AuthorizationFilter.class);
+				.addFilterBefore(new PasskeyRequestFilter(passkeys, loginSettings), CsrfFilter.class)
+				.addFilterBefore(new BrowserSessionFilter(accounts, responses), AuthorizationFilter.class)
+				.with(new PasskeyLoginConfigurer(login, json), Customizer.withDefaults());
 		return http.build();
+	}
+
+	/** Configure after the standard session/CSRF configurers, sharing their exact objects. */
+	@RequiredArgsConstructor
+	private static final class PasskeyLoginConfigurer extends AbstractHttpConfigurer<PasskeyLoginConfigurer, HttpSecurity> {
+		private final PasskeyLoginCoordinator login;
+		private final PasskeyRegistrationJson json;
+
+		@Override
+		public void configure(HttpSecurity http) {
+			var filter = new PasskeyLoginFilter(login, json);
+			filter.setAuthenticationManager(http.getSharedObject(AuthenticationManager.class));
+			filter.setSessionAuthenticationStrategy(java.util.Objects.requireNonNull(
+					http.getSharedObject(SessionAuthenticationStrategy.class)));
+			filter.setSecurityContextRepository(java.util.Objects.requireNonNull(
+					http.getSharedObject(SecurityContextRepository.class)));
+			http.addFilterAfter(postProcess(filter), UsernamePasswordAuthenticationFilter.class);
+		}
 	}
 
 	private static boolean isPost(HttpServletRequest request, String operation) {

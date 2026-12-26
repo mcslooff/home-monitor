@@ -16,7 +16,7 @@ import nl.tufa.poc.bme680.identity.domain.model.PasskeyCredential;
 @RequiredArgsConstructor
 public final class PasskeyRegistrationCoordinator {
 	private final PasskeyStorageService storage;
-	private final PasskeyCeremonyStore<PublicKeyCredentialCreationOptions> ceremonies;
+	private final PasskeyCeremonyStore<Object> ceremonies;
 	private final PasskeyRegistrationLibrary library;
 	private final PasskeyRegistrationJson json;
 	private final String rpId;
@@ -38,7 +38,8 @@ public final class PasskeyRegistrationCoordinator {
 		var pending = ceremonies.consume(expected);
 		if (access == null || expected.purpose() != Purpose.REGISTRATION || !rpId.equals(expected.rpId())
 				|| !origin.equals(expected.origin()) || expected.accountId() != access.accountId()
-				|| expected.sessionRevision() != access.sessionRevision()) {
+				|| expected.sessionRevision() != access.sessionRevision()
+				|| !(pending.options() instanceof PublicKeyCredentialCreationOptions)) {
 			throw new PasskeyCeremonyException(PasskeyCeremonyException.Reason.INVALID_OR_EXPIRED);
 		}
 		storage.registerVerified(access, snapshot -> {
@@ -47,7 +48,7 @@ public final class PasskeyRegistrationCoordinator {
 			}
 			var response = json.response(body);
 			var verified = library.verify(snapshot.account(), snapshot.userHandle(), snapshot.credentials(),
-					pending.options(), response, pending.label());
+					(PublicKeyCredentialCreationOptions) pending.options(), response, pending.label());
 			if (!sessionCurrent.getAsBoolean()) {
 				throw new PasskeyCeremonyException(PasskeyCeremonyException.Reason.INVALID_OR_EXPIRED);
 			}

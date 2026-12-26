@@ -20,42 +20,46 @@ public final class PasskeyRequestFilter extends OncePerRequestFilter {
 	private static final String BODY = PasskeyRequestFilter.class.getName() + ".body";
 	private static final Set<String> POSTS = Set.of("/account/passkeys/reauthenticate", "/account/passkeys/cancel",
 			"/webauthn/register/options", "/webauthn/register");
+	private static final Set<String> LOGIN_POSTS = Set.of("/webauthn/authenticate/options",
+			"/webauthn/authenticate/cancel", "/login/webauthn");
 	private final PasskeyRegistrationSettings settings;
+	private final PasskeyLoginSettings login;
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
 		String path = BrowserResponses.path(request);
 		if (!(path.equals("/account/passkeys") || path.startsWith("/account/passkeys/")
-				|| path.startsWith("/webauthn/"))) {
+				|| path.startsWith("/webauthn/") || path.equals("/login/webauthn"))) {
 			chain.doFilter(request, response);
 			return;
 		}
 		response.setHeader("Cache-Control", "no-store");
-		if ("POST".equals(request.getMethod()) && POSTS.contains(path)) {
-			if (!settings.enabled()) {
-				error(response, 404, "Passkeyregistratie is nog niet ingeschakeld.");
+		boolean authenticating = LOGIN_POSTS.contains(path);
+		if ("POST".equals(request.getMethod()) && (POSTS.contains(path) || authenticating)) {
+			if (!(authenticating ? login.enabled() : settings.enabled())) {
+				error(response, 404, "Deze passkeyfunctie is nog niet ingeschakeld.");
 				return;
 			}
-			if (!settings.permits(request)) {
-				PasskeyBrowserState.cancelIfPresent(request.getSession(false));
-				error(response, 403, "Gebruik de vertrouwde HTTPS-pagina voor passkeyregistratie.");
+			if (!(authenticating ? login.permits(request) : settings.permits(request))) {
+				cancel(request);
+				error(response, 403, "Gebruik de vertrouwde HTTPS-pagina voor passkeys.");
 				return;
 			}
 			String type = request.getContentType();
 			if (type == null || !type.split(";", 2)[0].strip().equalsIgnoreCase("application/json")) {
-				PasskeyBrowserState.cancelIfPresent(request.getSession(false));
+				cancel(request);
 				error(response, 415, "Open de passkeypagina opnieuw; de registratiegegevens zijn ongeldig.");
 				return;
 			}
 			if (request.getContentLengthLong() > PasskeyRegistrationJson.MAX_BODY_BYTES) {
-				PasskeyBrowserState.cancelIfPresent(request.getSession(false));
+				cancel(request);
 				error(response, 413, "De registratiegegevens zijn te groot.");
 				return;
 			}
 			byte[] body = request.getInputStream().readNBytes(PasskeyRegistrationJson.MAX_BODY_BYTES + 1);
 			if (body.length > PasskeyRegistrationJson.MAX_BODY_BYTES) {
-				PasskeyBrowserState.cancelIfPresent(request.getSession(false));
+				cancel(request);
 				error(response, 413, "De registratiegegevens zijn te groot.");
 				return;
 			}
@@ -77,6 +81,12 @@ public final class PasskeyRequestFilter extends OncePerRequestFilter {
 
 	public static void resetSession(jakarta.servlet.http.HttpSession session) {
 		PasskeyBrowserState.forgetIfPresent(session);
+		PasskeyLoginState.cancelIfPresent(session);
+	}
+
+	private static void cancel(HttpServletRequest request) {
+		PasskeyBrowserState.cancelIfPresent(request.getSession(false));
+		PasskeyLoginState.cancelIfPresent(request.getSession(false));
 	}
 
 	private static void error(HttpServletResponse response, int status, String message) throws IOException {

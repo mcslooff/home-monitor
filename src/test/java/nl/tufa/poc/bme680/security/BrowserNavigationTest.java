@@ -16,6 +16,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.servlet.view.RedirectView;
 
+import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyLoginSettings;
+
 class BrowserNavigationTest {
 	@Test
 	void testLandingUsesAllowedDestinationThenRoleBasedDefaultWithoutGrantingRoles() {
@@ -63,7 +65,8 @@ class BrowserNavigationTest {
 
 	@Test
 	void testLoginRedirectsKeepContextPathExactlyOnceAndDoNotExposeViewModel() throws Exception {
-		var controller = new BrowserLoginController();
+		var controller = new BrowserLoginController(
+				new PasskeyLoginSettings(false, "https://pai01.home:8443"));
 		var request = new MockHttpServletRequest("GET", "/home-monitor/admin/ui/login");
 		request.setContextPath("/home-monitor");
 		request.setServletPath("/admin/ui/login");
