@@ -61,11 +61,28 @@ Accepted-keys:
 - Sensorgrafiek: `9428464b-a851-43d6-8651-16af0326df4c`.
 - KNMI-grafiek: `cbbe901e-29f5-4098-a125-857521f8f9ff`.
 
-**Statuswijzigingen zijn nog niet uitgevoerd:** de MCP-verbinding is read-only
-en de scanner-token kreeg HTTP 403 bij de eerste `add_comment`. Er zijn daarbij
-geen commentaren of transities toegepast. Gebruik voor de 43 triagebesluiten een
-geautoriseerde verbinding met de vereiste issuepermissies. Voeg de bovenstaande
-regel-/locatiespecifieke motivatie als commentaar toe vóór een transitie; een
-bewuste uitzondering is Accepted, een analysefout False positive.
+De eigenaar heeft de resterende issuetriage handmatig afgehandeld. De bovenstaande
+tabel beschrijft de onderbouwing en voorgestelde indeling, niet de historie van
+de handmatige statusovergangen. De agent heeft geen commentaren of transities
+toegepast: de MCP-verbinding was read-only en de gebruikte scanner-token kreeg
+ook na de rechtenwijziging HTTP 403 bij `add_comment`.
+
+## Uitgevoerde verificatie
+
+Codecommit `550afee618605c6674a00efaf18c5dfb1e1e6e83` is volledig geverifieerd:
+
+- `clean verify`: 222 unit-/policytests en 151 integratie-/browsertests,
+  zonder failures, errors of skips; Checkstyle en beide JS-regressiechecks groen.
+- Scan uitgevoerd met `./.local/bin/sonar-scan.sh`; de scanner bevestigde deze
+  SCM-revision en importeerde de verse Java-/JavaScriptcoverage.
+- De tien beoogde codefindings verdwenen. Nieuwe-codecoverage steeg van
+  **65,0% naar 84,2%**; nieuwe duplicatie bleef **0,0%**.
+- De scan eindigde eerst met exitcode 3 wegens de nog open titel-false-positive.
+  Na de handmatige issuetriage bevestigt een MCP-controle **0 open issues**,
+  **0 nieuwe issues** en Quality Gate **OK**. Dit is geen tweede scan.
+
+De bestaande single-branchscanner registreerde deze featurebranch-snapshot in
+Sonar onder `home-monitor` / `main`; dit is geen Git-merge naar main. Deze
+documentatie-update verandert de geverifieerde productie- en testcode niet.
 
 Geen live deployment of activering van passkeys hoort bij deze wijziging.
