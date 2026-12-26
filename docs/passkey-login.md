@@ -8,8 +8,9 @@ Implementatie voor de gedeelde `/login`, volgens het
 `passkeys.registration.enabled=false` blijft bestaan. Login inschakelen schakelt
 registratie niet in, en andersom.
 
-Geen live uitrol, accounts of credentials gewijzigd. Geen DNS-, CA-, proxy- of
-Bij-Houden-wijzigingen. Productie gebruikt uitsluitend RP ID `pai01.home` en
+De broncode- en teststap wijzigt geen live accounts of credentials. De daarna
+afzonderlijk goedgekeurde lokale deployment staat onderaan beschreven.
+Geen DNS-, CA-, proxy- of Bij-Houden-wijzigingen. Productie gebruikt uitsluitend RP ID `pai01.home` en
 origin `https://pai01.home:8443`. De primaire testbeans met poort 18443 bestaan
 uitsluitend in de geïsoleerde HTTPS-fixture.
 
@@ -163,6 +164,52 @@ de uiteindelijke volledige herhaling in
 Na deze run zijn geen Testcontainers-containers of disposable TLS-sleutels/
 keystore achtergebleven; uitsluitend de eigen tijdelijke Podman API-helper is
 gestopt. Andere containers en gebruikersbestanden zijn ongemoeid gelaten.
+
+## Afzonderlijk goedgekeurde lokale deployment
+
+Op **26 december 2026** heeft de eigenaar expliciet opdracht gegeven voor
+commit/push/PR en deployment naar `home-monitor-dev`. De uitrol van codecommit
+**`6b9e962103cca498a2883b280ebf4baf3b82f34b`**, image
+`localhost/home-monitor:passkey115-6b9e962103cc`, is geslaagd. PR #130 is niet
+automatisch gemergd. De lokale volledige suite en de hosted build-/dependencychecks
+voor die codecommit zijn groen.
+
+- De runtimebasis is dezelfde als het vorige image; alleen de applicatie-JAR
+  is vervangen. Gebruiker/keep-id, hostnetwerk, mounts, environment, limieten en
+  alle **12 bestaande HTTPS/proxy/cookie-instellingen** zijn behouden.
+- Vooraf is een versleutelde databasebackup geïsoleerd teruggezet. De nieuwe
+  binary past daar V11→**V12** toe zonder bestaande applicatietabellen of gegevens
+  te wijzigen; Flyway registreert de nieuwe migratie. Ook de concrete vorige
+  binary start op die V12-restore zonder schema-downgrade of wijziging van
+  bestaande gegevens.
+- Na een bevestigde graceful drain is van de gestopte bron een nieuwe coherente
+  backup gemaakt, geïsoleerd hersteld en exact vergeleken. **152963 bestaande
+  meetrijen**, account-/rol-/grant-/reserveringsgegevens en het berekenings-
+  checkpoint zijn na live startup opnieuw vergeleken en behouden.
+- **8 nieuwe normale sensormetingen** na omschakeling ontvangen. Geen
+  testcredential, nieuwe MQTT-identiteit of kunstmatige meting op live aangemaakt.
+- Normale HTTPS-wachtwoordlogin met bestaand ADMIN-account, sessie-ID-wissel,
+  Secure/HttpOnly/SameSite=Lax/host-only rootcookie, read-only beheerschermen en
+  POST-logout slagen. Ook Basic-GETs op HTTP/8180 en HTTPS/8443 en de MQTT-listener
+  werken. TLS is met de bestaande, op fingerprint gecontroleerde publieke CA
+  gevalideerd; browsertrust bestond alleen in een tijdelijk NSS-profiel.
+- Beide Bij-Houden-processen en de Home Monitor-proxy zijn ongewijzigd actief;
+  geen actie op die diensten, configuratie-/certificaatwijziging of CA-keytoegang.
+- **Registratie en passkeylogin blijven uitgeschakeld.** De nieuwe passkeytabellen
+  zijn leeg. Er is geen live passkey geregistreerd of gebruikt.
+
+De vorige Home Monitor-container, versleutelde backups en beschermde herstelsleutel
+zijn behouden. Het private deploymentrecord staat onder
+`~/.local/state/home-monitor/backups/deployment-passkey115-*.json`.
+De tijdelijke restorecontainers inclusief anonieme datavolume, losse tijdelijke
+credentialbestanden en browsertrust zijn verwijderd. Gebruikersbestanden zijn
+niet gewijzigd.
+
+Artifactrollback laat V12 staan en vereist stoppen van de nieuwe app en
+gecontroleerd herstarten van de bewaarde vorige container; **geen** Flyway-repair,
+schema-downgrade of restore over live data. De restoreproef geeft geen reboot-,
+stroomuitval- of off-host disaster-recoverybewijs. Reële passkeyprovideracceptatie,
+activering en de kleine proxyroute-aanvulling blijven afzonderlijke vervolgstappen.
 
 Geen cryptografische bypass-/aanvalscode of gevoelige traces. Negatieve
 account-/credentialscenario's blijven policy-only. Echte hardware, gesynchroniseerde

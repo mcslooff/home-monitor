@@ -424,7 +424,7 @@ Home Monitor-herstart en opnieuw inloggen voor browsersessies. Alleen Home
 Monitor is omgeschakeld; Bij-Houden, DNS en bestaande clienttruststores zijn niet
 gewijzigd.
 
-| Onderdeel | Geverifieerde live toestand |
+| Onderdeel | Gecontroleerd bij activering op 24 december 2026 |
 | --- | --- |
 | Browser | **https://pai01.home:8443/login** |
 | Proxy | `home-monitor-https.service`, active en enabled voor opstarten |
@@ -435,6 +435,14 @@ gewijzigd.
 | Certificaat | Eigen Home Monitor-leaf/key onder de ongewijzigde bestaande Bij-Houden-CA |
 | Leafgeldigheid | 24 december 2026 10:40:03 UTC t/m **24 maart 2027 10:40:03 UTC** |
 | Publieke leaf SHA-256 | `78:AA:D1:08:17:16:1C:50:09:1B:64:E6:0D:B7:9A:2B:EF:7B:2D:DE:8F:0D:22:A1:B5:43:59:B9:8C:67:84:AF` |
+
+Op **26 december 2026** is uitsluitend de Home Monitor-applicatie vernieuwd naar
+`localhost/home-monitor:passkey115-6b9e962103cc`, met schema V12. Alle twaalf
+runtime-instellingen hieronder, de proxy, leaf/key, Bij-Houden en de bestaande
+HTTP/MQTT-contracten zijn behouden; passkeyregistratie en -login blijven uit.
+Zie het [afzonderlijke deploymentbewijs](passkey-login.md#afzonderlijk-goedgekeurde-lokale-deployment).
+De tabel hierboven beschrijft de oorspronkelijke #114-activering, niet het
+inmiddels vervangen applicatie-image.
 
 De runtime-JSON is gekozen om de bestaande secret-/configtree-import en alle
 mounts/overige environmentwaarden ongewijzigd te laten. De YAML blijft het
