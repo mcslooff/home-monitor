@@ -135,7 +135,8 @@ class PasskeyRegistrationIT {
 	@Timeout(150)
 	void testOwnUserRegistersTwoResidentVerifiedCredentialsWithoutChangingAccount() {
 		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
-			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false))) {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
 				long accountsBefore = application.getBean(HttpUserRepository.class).count();
 				var page = context.newPage();
 				page.setDefaultTimeout(15000);
@@ -144,6 +145,8 @@ class PasskeyRegistrationIT {
 				protocol.send("WebAuthn.enable");
 				// Never export the virtual authenticator's credentials/private keys.
 				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				assertEquals(1, page.locator("head title").count());
+				assertTrue(page.title().contains("Home Monitor"));
 				assertEquals(Boolean.TRUE, page.evaluate("window.isSecureContext"));
 				page.locator("#passkey-password").fill(password);
 				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Wachtwoord bevestigen")).click();
@@ -184,7 +187,8 @@ class PasskeyRegistrationIT {
 	@Timeout(90)
 	void testUserCanCancelAuthenticatorPromptWithoutAddingCredential() {
 		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
-			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false))) {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var transaction = application.getBean(UserAdministrationTransaction.class);
 				int before = transaction.execute(() ->
 						application.getBean(PasskeyRepository.class).findActive(owner.id()).size());
@@ -223,7 +227,8 @@ class PasskeyRegistrationIT {
 				var account = application.getBean(UserAdministrationService.class).create(name, secret, true, roles);
 				var unchanged = application.getBean(HttpUserRepository.class).findById(account.id()).orElseThrow();
 				String landing = roles.contains(Role.USER) ? "/dashboard" : "/admin/ui";
-				try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.setDefaultTimeout(15000);
 					login(page, name, secret, landing);
@@ -282,7 +287,8 @@ class PasskeyRegistrationIT {
 	@Timeout(90)
 	void testAnonymousUserCanCancelPasskeyPromptAndUsePasswordInstead() {
 		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_LOGIN, () -> {
-			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false))) {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				page.setDefaultTimeout(15000);
 				page.navigate(BASE + "/login");

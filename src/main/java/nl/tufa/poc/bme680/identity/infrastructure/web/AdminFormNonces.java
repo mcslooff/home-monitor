@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.WebUtils;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -36,7 +37,7 @@ public class AdminFormNonces {
 	}
 
 	private State state(HttpSession session) {
-		synchronized (session) {
+		synchronized (WebUtils.getSessionMutex(session)) {
 			var state = (State) session.getAttribute(ATTRIBUTE);
 			if (state == null) {
 				state = new State();

@@ -115,8 +115,8 @@ class KnmiEdrClientTest {
 		assertTrue(query.contains("datetime=2026-01-01T00:00:00Z/2026-01-01T00:20:00Z"));
 		assertTrue(query.contains("parameter-name=dd,ff,ta,rh,p0,pp,R1H,rg,dr,td,gff,ss,qg,tg,vv,pwc"));
 		assertFalse(query.contains("synthetic-test-key"));
-		assertEquals("https", KnmiEdrClient.ENDPOINT.getScheme());
-		assertEquals("api.dataplatform.knmi.nl", KnmiEdrClient.ENDPOINT.getHost());
+		assertEquals("https", KnmiEdrClient.DEFAULT_ENDPOINT.getScheme());
+		assertEquals("api.dataplatform.knmi.nl", KnmiEdrClient.DEFAULT_ENDPOINT.getHost());
 	}
 
 	@Test

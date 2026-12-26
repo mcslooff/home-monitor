@@ -19,7 +19,7 @@ public class PasskeyRegistrationConfiguration {
 	@Bean
 	PasskeyRegistrationSettings passkeyRegistrationSettings(
 			@Value("${passkeys.registration.enabled:false}") boolean enabled) {
-		return new PasskeyRegistrationSettings(enabled, PasskeyRegistrationSettings.ORIGIN);
+		return new PasskeyRegistrationSettings(enabled, PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 	}
 
 	@Bean

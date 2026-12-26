@@ -7,7 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 /** Production wiring fixes the canonical origin; the alternate port is only for an isolated test bean. */
 public record PasskeyRegistrationSettings(boolean enabled, String origin) {
 	public static final String RP_ID = "pai01.home";
-	public static final String ORIGIN = "https://pai01.home:8443";
+	public static final String CANONICAL_ORIGIN = "https://pai01.home:8443";
 
 	public PasskeyRegistrationSettings {
 		var uri = URI.create(origin);

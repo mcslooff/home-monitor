@@ -31,9 +31,9 @@ import nl.tufa.poc.bme680.identity.infrastructure.PasskeyLoginCoordinator;
 /** Boundary policy checks only; no network bypass attempts. */
 class PasskeyWebPolicyTest {
 	private final PasskeyRegistrationSettings settings =
-			new PasskeyRegistrationSettings(true, PasskeyRegistrationSettings.ORIGIN);
+			new PasskeyRegistrationSettings(true, PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 	private static final PasskeyLoginSettings LOGIN_DISABLED =
-			new PasskeyLoginSettings(false, PasskeyRegistrationSettings.ORIGIN);
+			new PasskeyLoginSettings(false, PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 
 	@Test
 	void testFixedSecureOriginAndOptInAreRequiredForRegistrationPosts() throws Exception {
@@ -51,7 +51,7 @@ class PasskeyWebPolicyTest {
 		request.removeHeader("Origin");
 		assertEquals(403, rejected(request, settings));
 		assertEquals(404, rejected(request("/webauthn/register"),
-				new PasskeyRegistrationSettings(false, PasskeyRegistrationSettings.ORIGIN)));
+				new PasskeyRegistrationSettings(false, PasskeyRegistrationSettings.CANONICAL_ORIGIN)));
 		assertThrows(IllegalArgumentException.class,
 				() -> new PasskeyRegistrationSettings(true, "http://pai01.home:8443"));
 	}
@@ -82,7 +82,7 @@ class PasskeyWebPolicyTest {
 		var proof = new PasskeyAccess(7, 3, Instant.parse("2026-12-24T12:00:00Z"), null);
 		state.confirm(proof);
 		var binding = new Binding(state.sessionKey(), Purpose.REGISTRATION, 7L, 3,
-				new PasskeyBytes(new byte[32]), "pai01.home", PasskeyRegistrationSettings.ORIGIN);
+				new PasskeyBytes(new byte[32]), "pai01.home", PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 		state.started(binding);
 		assertTrue(state.current(proof, binding));
 		PasskeyRequestFilter.resetSession(session);
@@ -100,7 +100,7 @@ class PasskeyWebPolicyTest {
 
 	@Test
 	void testLoginPostsHaveIndependentOptInAndSameOriginAndBodyPolicy() throws Exception {
-		var login = new PasskeyLoginSettings(true, PasskeyRegistrationSettings.ORIGIN);
+		var login = new PasskeyLoginSettings(true, PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 		for (String path : java.util.List.of("/webauthn/authenticate/options", "/webauthn/authenticate/cancel", "/login/webauthn")) {
 			var request = request(path);
 			var called = new AtomicBoolean();
@@ -138,7 +138,7 @@ class PasskeyWebPolicyTest {
 		request.setServerPort(8443);
 		request.setContentType("application/json");
 		request.setContent("{}".getBytes(StandardCharsets.UTF_8));
-		request.addHeader("Origin", PasskeyRegistrationSettings.ORIGIN);
+		request.addHeader("Origin", PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 		return request;
 	}
 
