@@ -32,6 +32,12 @@ Rapporten:
 - Java: `target/site/jacoco/`
 - JavaScript: `target/js-coverage/lcov.info` en `coverage-summary.json`
 
+CI bewaart Java onder artifactnaam `coverage`, met `target/site/` als vaste
+root. De standaardbranch-workflow `PR coverage report` verwacht daardoor
+`coverage-summary.json` direct in de downloadmap. JavaScript gebruikt het
+afzonderlijke artifact `javascript-coverage`; voeg geen siblingpaden toe aan
+`coverage`, omdat dit de artifactroot en dus het bestaande consumercontract wijzigt.
+
 LCOV-bronpaden zijn relatief aan de checkout, zodat dezelfde rapporten onder de
 scannercontainermount `/usr/src` werken. Geen productiecode-exclusions,
 baselineverschuiving of verlaagde gatedrempels. Draai een schone volledige suite

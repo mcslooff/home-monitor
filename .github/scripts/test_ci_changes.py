@@ -1,8 +1,9 @@
-"""Local regression checks for the CI change detector."""
+"""Local regression checks for change detection and coverage artifact contracts."""
 
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -105,6 +106,36 @@ class CiChangesTest(unittest.TestCase):
             self.assertFalse(CI.requires_build(
                 "pull_request", docs_pr, lambda args: git(*args)
             ))
+
+
+class CoverageArtifactContractTest(unittest.TestCase):
+    root = Path(__file__).resolve().parents[2]
+
+    def artifact_step(self, name):
+        workflow = (self.root / ".github/workflows/maven.yml").read_text()
+        steps = re.split(r"(?m)^    - ", workflow)
+        matches = [
+            step for step in steps
+            if re.search(rf"(?m)^        name: {re.escape(name)}$", step)
+        ]
+        self.assertEqual(1, len(matches), f"Expected exactly one {name} artifact")
+        return matches[0]
+
+    def test_java_coverage_artifact_keeps_existing_consumer_root(self):
+        # Adding sibling paths changes upload-artifact's common root and breaks
+        # the default-branch workflow_run consumer, even when Maven stays green.
+        self.assertRegex(self.artifact_step("coverage"),
+                         r"(?m)^        path: target/site/$")
+        consumer = (self.root / ".github/workflows/coverage-report.yml").read_text()
+        self.assertIn("const file = 'coverage-data/coverage-summary.json';", consumer)
+        producer = (self.root / ".github/scripts/coverage-summary.py").read_text()
+        self.assertIn('Path("target/site/coverage-summary.json")', producer)
+
+    def test_browser_coverage_uses_separate_artifact(self):
+        step = self.artifact_step("javascript-coverage")
+        self.assertIn("target/js-coverage/lcov.info", step)
+        self.assertIn("target/js-coverage/coverage-summary.json", step)
+        self.assertNotIn("target/site/", step)
 
 
 if __name__ == "__main__":
