@@ -160,6 +160,24 @@ class PasskeyStorageServiceTest {
 		assertNotEquals(credential().credentialId(), handle);
 	}
 
+	@Test
+	void testLoginCannotUseInactiveCredentialsOrAccountsOrSensorOnlyRoles() {
+		when(credentials.findActiveById(id)).thenReturn(Optional.empty());
+		assertThrows(PasskeyStorageException.class, () -> service.authenticate(id, handle,
+				record -> { throw new AssertionError("Inactive credential must not reach verification"); }));
+		when(credentials.findActiveById(id)).thenReturn(Optional.of(credential()));
+		for (HttpUser account : List.of(
+				new HttpUser(7L, "owner", null, false, Set.of(Role.USER), 4),
+				new HttpUser(7L, "owner", null, true, Set.of(Role.SENSOR), 4))) {
+			when(users.findById(7)).thenReturn(Optional.of(account));
+			assertThrows(PasskeyStorageException.class, () -> service.authenticate(id, handle,
+					record -> { throw new AssertionError("Ineligible account must not reach verification"); }));
+		}
+		when(users.findById(7)).thenReturn(Optional.empty());
+		assertThrows(PasskeyStorageException.class, () -> service.authenticate(id, handle,
+				record -> { throw new AssertionError("Deleted account must not reach verification"); }));
+	}
+
 	private PasskeyCredential credential() {
 		return PasskeyCredential.builder().credentialId(id).userHandle(handle).publicKey(new PasskeyBytes(new byte[] {3}))
 				.attestationObject(new PasskeyBytes(new byte[] {4}))

@@ -26,18 +26,21 @@ import nl.tufa.poc.bme680.identity.application.PasskeyStorageException;
 import nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes;
 import nl.tufa.poc.bme680.identity.infrastructure.PasskeyRegistrationCoordinator;
 import nl.tufa.poc.bme680.identity.infrastructure.PasskeyRegistrationJson;
+import nl.tufa.poc.bme680.identity.infrastructure.PasskeyLoginCoordinator;
 
 /** Boundary policy checks only; no network bypass attempts. */
 class PasskeyWebPolicyTest {
 	private final PasskeyRegistrationSettings settings =
 			new PasskeyRegistrationSettings(true, PasskeyRegistrationSettings.ORIGIN);
+	private static final PasskeyLoginSettings LOGIN_DISABLED =
+			new PasskeyLoginSettings(false, PasskeyRegistrationSettings.ORIGIN);
 
 	@Test
 	void testFixedSecureOriginAndOptInAreRequiredForRegistrationPosts() throws Exception {
 		var request = request("/webauthn/register");
 		var response = new MockHttpServletResponse();
 		var called = new AtomicBoolean();
-		new PasskeyRequestFilter(settings).doFilter(request, response, (input, output) -> called.set(true));
+		new PasskeyRequestFilter(settings, LOGIN_DISABLED).doFilter(request, response, (input, output) -> called.set(true));
 		assertTrue(called.get());
 		assertEquals("{}", PasskeyRequestFilter.body(request));
 		assertEquals("no-store", response.getHeader("Cache-Control"));
@@ -64,7 +67,7 @@ class PasskeyWebPolicyTest {
 		var api = request("/bme680");
 		api.setSecure(false);
 		var called = new AtomicBoolean();
-		new PasskeyRequestFilter(settings).doFilter(api, new MockHttpServletResponse(),
+		new PasskeyRequestFilter(settings, LOGIN_DISABLED).doFilter(api, new MockHttpServletResponse(),
 				(input, output) -> called.set(true));
 		assertTrue(called.get());
 		assertThrows(IllegalStateException.class, () -> PasskeyRequestFilter.body(api));
@@ -95,6 +98,39 @@ class PasskeyWebPolicyTest {
 		assertThrows(PasskeyStorageException.class, () -> state.confirm(proof));
 	}
 
+	@Test
+	void testLoginPostsHaveIndependentOptInAndSameOriginAndBodyPolicy() throws Exception {
+		var login = new PasskeyLoginSettings(true, PasskeyRegistrationSettings.ORIGIN);
+		for (String path : java.util.List.of("/webauthn/authenticate/options", "/webauthn/authenticate/cancel", "/login/webauthn")) {
+			var request = request(path);
+			var called = new AtomicBoolean();
+			new PasskeyRequestFilter(new PasskeyRegistrationSettings(false, settings.origin()), login)
+					.doFilter(request, new MockHttpServletResponse(), (input, output) -> called.set(true));
+			assertTrue(called.get());
+			var insecure = request(path);
+			insecure.setSecure(false);
+			var response = new MockHttpServletResponse();
+			new PasskeyRequestFilter(settings, login).doFilter(insecure, response,
+					(input, output) -> { throw new AssertionError("Insecure login must be rejected"); });
+			assertEquals(403, response.getStatus());
+			assertEquals(404, rejected(request(path), settings));
+		}
+	}
+
+	@Test
+	void testNormalLoginAndLogoutClearAnonymousCeremonyState() {
+		var login = mock(PasskeyLoginCoordinator.class);
+		var session = new MockHttpSession();
+		var state = PasskeyLoginState.get(session, login);
+		assertSame(state, PasskeyLoginState.get(session, login));
+		PasskeyRequestFilter.resetSession(session);
+		assertNull(state.binding());
+		clearInvocations(login);
+		session.invalidate();
+		assertNull(state.binding());
+		assertThrows(IllegalStateException.class, () -> state.begin("/dashboard"));
+	}
+
 	private static MockHttpServletRequest request(String path) {
 		var request = new MockHttpServletRequest("POST", path);
 		request.setSecure(true);
@@ -108,7 +144,7 @@ class PasskeyWebPolicyTest {
 
 	private static int rejected(MockHttpServletRequest request, PasskeyRegistrationSettings settings) throws Exception {
 		var response = new MockHttpServletResponse();
-		new PasskeyRequestFilter(settings).doFilter(request, response,
+		new PasskeyRequestFilter(settings, LOGIN_DISABLED).doFilter(request, response,
 				(input, output) -> { throw new AssertionError("Rejected policy must not reach the controller"); });
 		return response.getStatus();
 	}

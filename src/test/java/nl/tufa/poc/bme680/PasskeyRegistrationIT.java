@@ -48,8 +48,9 @@ import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
 import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
 import nl.tufa.poc.bme680.identity.domain.port.PasskeyRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRegistrationSettings;
+import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyLoginSettings;
 
-/** Positive registration only, isolated HTTPS/CA/MariaDB and a normal virtual authenticator. */
+/** Permitted registration/login flows, isolated HTTPS/CA/MariaDB and normal virtual authenticators. */
 @ExtendWith(DatabaseFixtureExtension.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Execution(ExecutionMode.SAME_THREAD)
@@ -88,6 +89,7 @@ class PasskeyRegistrationIT {
 							"server.ssl.enabled=true", "server.ssl.key-store=" + work.resolve("fixture.p12").toUri(),
 							"server.ssl.key-store-type=PKCS12", "server.ssl.key-store-password=" + KEYSTORE_PASSWORD,
 							"server.servlet.session.cookie.secure=true", "passkeys.registration.enabled=true",
+							"passkeys.login.enabled=true",
 							"mqtt.broker.host=127.0.0.1", "mqtt.broker.port=" + port,
 							"mqtt.consumer.enabled=false", "mqtt.producer.enabled=false",
 							"camel.component.paho.broker-url=tcp://127.0.0.1:" + port,
@@ -134,6 +136,7 @@ class PasskeyRegistrationIT {
 	void testOwnUserRegistersTwoResidentVerifiedCredentialsWithoutChangingAccount() {
 		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
 			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false))) {
+				long accountsBefore = application.getBean(HttpUserRepository.class).count();
 				var page = context.newPage();
 				page.setDefaultTimeout(15000);
 				login(page);
@@ -170,7 +173,7 @@ class PasskeyRegistrationIT {
 				assertTrue(keys.stream().allMatch(key -> key.uvInitialized() && key.publicKey().size() > 0
 						&& key.attestationObject().size() > 0 && key.lastUsedAt() == null));
 				assertEquals(owner, application.getBean(HttpUserRepository.class).findById(owner.id()).orElseThrow());
-				assertEquals(2, application.getBean(HttpUserRepository.class).count());
+				assertEquals(accountsBefore, application.getBean(HttpUserRepository.class).count());
 				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Afmelden")).click();
 				page.waitForURL(BASE + "/login");
 			}
@@ -211,6 +214,96 @@ class PasskeyRegistrationIT {
 	}
 
 	@Test
+	@Timeout(240)
+	void testPasskeyLoginUsesSharedSessionAndCurrentRolesForUserAdminAndCombinedAccounts() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_LOGIN, () -> {
+			for (Set<Role> roles : List.of(Set.of(Role.USER), Set.of(Role.ADMIN), Set.of(Role.USER, Role.ADMIN))) {
+				String name = "login" + UUID.randomUUID().toString().replace("-", "");
+				String secret = UUID.randomUUID().toString();
+				var account = application.getBean(UserAdministrationService.class).create(name, secret, true, roles);
+				var unchanged = application.getBean(HttpUserRepository.class).findById(account.id()).orElseThrow();
+				String landing = roles.contains(Role.USER) ? "/dashboard" : "/admin/ui";
+				try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false))) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					login(page, name, secret, landing);
+					var protocol = context.newCDPSession(page);
+					protocol.send("WebAuthn.enable");
+					String device = virtualDevice(protocol, true, roles.size() == 2);
+					register(page, secret, "Login fixture");
+					logout(page);
+					String anonymousId = context.cookies().stream().filter(cookie -> cookie.name.equals("JSESSIONID"))
+							.findFirst().orElseThrow().value;
+					String oldCsrf = page.locator("meta[name='_csrf']").getAttribute("content");
+					boolean combined = roles.size() == 2;
+					String requested = combined ? "/admin/ui/users" : "/dashboard";
+					page.navigate(BASE + "/login?next=" + java.net.URLEncoder.encode(requested, java.nio.charset.StandardCharsets.UTF_8));
+					page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+					page.waitForURL(BASE + (combined ? requested : landing));
+					var cookie = context.cookies().stream().filter(item -> item.name.equals("JSESSIONID")).findFirst().orElseThrow();
+					assertNotEquals(anonymousId, cookie.value);
+					assertEquals("/", cookie.path);
+					assertTrue(cookie.secure && cookie.httpOnly);
+					assertEquals(com.microsoft.playwright.options.SameSiteAttribute.LAX, cookie.sameSite);
+					assertNotEquals(oldCsrf, page.locator("meta[name='_csrf']").getAttribute("content"));
+					var transaction = application.getBean(UserAdministrationTransaction.class);
+					var keys = transaction.execute(() ->
+							application.getBean(PasskeyRepository.class).findActive(account.id()));
+					assertEquals(1, keys.size());
+					assertTrue(keys.getFirst().lastUsedAt() != null && keys.getFirst().uvInitialized());
+					assertTrue(keys.getFirst().version() > 0);
+					assertEquals(combined, keys.getFirst().backupEligible());
+					assertEquals(unchanged, application.getBean(HttpUserRepository.class).findById(account.id()).orElseThrow());
+					logout(page);
+					// The same resident credential remains usable after ordinary password reset.
+					application.getBean(UserAdministrationService.class).resetPassword(account.id(), UUID.randomUUID().toString());
+					if (combined) {
+						// Normal backup-state transition on this disposable authenticator,
+						// not a response override or private-key export.
+						var backedUp = new JsonObject();
+						backedUp.addProperty("authenticatorId", device);
+						// CDP binary fields use standard Base64, unlike WebAuthn JSON's Base64url.
+						backedUp.addProperty("credentialId", java.util.Base64.getEncoder()
+								.encodeToString(keys.getFirst().credentialId().bytes()));
+						backedUp.addProperty("backupState", true);
+						protocol.send("WebAuthn.setCredentialProperties", backedUp);
+					}
+					page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+					page.waitForURL(BASE + landing);
+					assertEquals(combined, transaction.execute(() ->
+							application.getBean(PasskeyRepository.class).findActive(account.id())).getFirst().backupState());
+					logout(page);
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(90)
+	void testAnonymousUserCanCancelPasskeyPromptAndUsePasswordInstead() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_LOGIN, () -> {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false))) {
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				page.navigate(BASE + "/login");
+				var protocol = context.newCDPSession(page);
+				protocol.send("WebAuthn.enable");
+				virtualDevice(protocol, false);
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+				page.locator("#passkey-login-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("Volg de aanwijzingen")).waitFor();
+				page.waitForResponse(response -> response.url().equals(BASE + "/webauthn/authenticate/cancel")
+						&& response.status() == 200,
+						() -> page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Annuleren")).click());
+				page.locator("#passkey-login-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("geannuleerd")).waitFor();
+				login(page);
+				logout(page);
+			}
+		});
+	}
+
+	@Test
 	@Timeout(60)
 	void testPasswordLoginWithoutJavascriptRemainsUsableAndExplainsRegistrationLimit() {
 		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.FALLBACK, () -> {
@@ -218,6 +311,9 @@ class PasskeyRegistrationIT {
 					.setIgnoreHTTPSErrors(false).setJavaScriptEnabled(false))) {
 				var page = context.newPage();
 				page.setDefaultTimeout(15000);
+				page.navigate(BASE + "/login");
+				assertTrue(page.locator("main").textContent().contains("Passkeyaanmelding vereist JavaScript"));
+				assertTrue(page.locator("#passkey-login").isDisabled());
 				login(page);
 				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
 				assertTrue(page.locator("main").textContent().contains("Passkeyregistratie vereist JavaScript"));
@@ -227,15 +323,39 @@ class PasskeyRegistrationIT {
 	}
 
 	private void login(Page page) {
+		login(page, username, password, "/dashboard");
+	}
+
+	private void login(Page page, String name, String secret, String landing) {
 		var response = page.navigate(BASE + "/login");
 		assertEquals(200, response.status());
-		page.locator("#username").fill(username);
-		page.locator("#password").fill(password);
+		page.locator("#username").fill(name);
+		page.locator("#password").fill(secret);
 		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden").setExact(true)).click();
-		page.waitForURL(BASE + "/dashboard");
+		page.waitForURL(BASE + landing);
+	}
+
+	private void register(Page page, String secret, String label) {
+		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+		page.locator("#passkey-password").fill(secret);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Wachtwoord bevestigen")).click();
+		page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Eigen passkey toevoegen")).waitFor();
+		page.locator("#passkey-label").fill(label);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Passkey toevoegen").setExact(true)).click();
+		page.locator("#passkey-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+				.setHasText("De passkey is opgeslagen.")).waitFor();
+	}
+
+	private void logout(Page page) {
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Afmelden")).click();
+		page.waitForURL(BASE + "/login");
 	}
 
 	private static String virtualDevice(CDPSession protocol, boolean automaticPresence) {
+		return virtualDevice(protocol, automaticPresence, false);
+	}
+
+	private static String virtualDevice(CDPSession protocol, boolean automaticPresence, boolean backupEligible) {
 		var options = new JsonObject();
 		options.addProperty("protocol", "ctap2");
 		options.addProperty("transport", "internal");
@@ -243,6 +363,8 @@ class PasskeyRegistrationIT {
 		options.addProperty("hasUserVerification", true);
 		options.addProperty("isUserVerified", true);
 		options.addProperty("automaticPresenceSimulation", automaticPresence);
+		options.addProperty("defaultBackupEligibility", backupEligible);
+		options.addProperty("defaultBackupState", false);
 		var params = new JsonObject();
 		params.add("options", options);
 		return protocol.send("WebAuthn.addVirtualAuthenticator", params).get("authenticatorId").getAsString();
@@ -288,6 +410,12 @@ class PasskeyRegistrationIT {
 		@Primary
 		PasskeyRegistrationSettings fixturePasskeyRegistrationSettings() {
 			return new PasskeyRegistrationSettings(true, BASE);
+		}
+
+		@Bean
+		@Primary
+		PasskeyLoginSettings fixturePasskeyLoginSettings() {
+			return new PasskeyLoginSettings(true, BASE);
 		}
 	}
 }

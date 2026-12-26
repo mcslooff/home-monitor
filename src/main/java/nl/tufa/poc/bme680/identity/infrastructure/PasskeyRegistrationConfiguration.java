@@ -5,7 +5,6 @@ import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.web.webauthn.api.PublicKeyCredentialCreationOptions;
 
 import nl.tufa.poc.bme680.identity.application.PasskeyCeremonyStore;
 import nl.tufa.poc.bme680.identity.application.PasskeyReauthenticationService;
@@ -35,10 +34,15 @@ public class PasskeyRegistrationConfiguration {
 	}
 
 	@Bean
+	PasskeyCeremonyStore<Object> passkeyCeremonies() {
+		return new PasskeyCeremonyStore<>(Clock.systemUTC());
+	}
+
+	@Bean
 	PasskeyRegistrationCoordinator passkeyRegistrationCoordinator(PasskeyStorageService storage,
-			PasskeyRegistrationJson json, PasskeyRegistrationSettings settings) {
+			PasskeyRegistrationJson json, PasskeyRegistrationSettings settings, PasskeyCeremonyStore<Object> ceremonies) {
 		return new PasskeyRegistrationCoordinator(storage,
-				new PasskeyCeremonyStore<PublicKeyCredentialCreationOptions>(Clock.systemUTC()),
+				ceremonies,
 				new PasskeyRegistrationLibrary(PasskeyRegistrationSettings.RP_ID, settings.origin()),
 				json, PasskeyRegistrationSettings.RP_ID, settings.origin());
 	}

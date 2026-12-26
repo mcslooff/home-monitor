@@ -8,9 +8,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.view.RedirectView;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
+import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyLoginSettings;
 
 @Controller
+@RequiredArgsConstructor
 public class BrowserLoginController {
+	private final PasskeyLoginSettings passkeys;
+
 	@GetMapping("/login")
 	public Object login(@RequestParam(required = false) String next, Authentication authentication, Model model,
 			HttpServletRequest request) {
@@ -21,6 +26,9 @@ public class BrowserLoginController {
 		}
 		model.addAttribute("next", BrowserNavigation.safeTarget(next));
 		model.addAttribute("noWebAccess", noWebAccess);
+		model.addAttribute("passkeyLoginEnabled", passkeys.enabled());
+		model.addAttribute("passkeyLoginSecure", passkeys.secure(request));
+		model.addAttribute("passkeyOrigin", passkeys.origin());
 		return "browser/login";
 	}
 

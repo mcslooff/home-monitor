@@ -105,7 +105,8 @@ procedure. Behoud daarbij de bestaande externe HTTPS-runtimeconfiguratie uit
 publieke listener, DNS-, CA- of brokerwijziging. HTTP/Basic/JSON/SENSOR en MQTT
 blijven hun bestaande contract gebruiken.
 
-Passkeylogin, label-/intrekkingsbeheer en volledig credentialherstel volgen in
+Passkeylogin staat afzonderlijk beschreven bij [#115](passkey-login.md).
+Label-/intrekkingsbeheer en volledig credentialherstel volgen in
 de vervolgtickets. Opslag-/backup-/rollbackgrenzen staan in
 [`passkey-storage.md`](passkey-storage.md); geen schema-downgrade.
 

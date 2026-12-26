@@ -42,7 +42,7 @@ http {
             return 204;
         }
 
-        location ~ ^/(webauthn/(authenticate/options|register(/options)?)|login/webauthn)$ {
+        location ~ ^/(webauthn/(authenticate/(options|cancel)|register(/options)?)|login/webauthn)$ {
             client_max_body_size 128k;
             include /etc/home-monitor-https/proxy-headers.conf;
         }

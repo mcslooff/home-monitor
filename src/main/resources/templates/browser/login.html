@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
-<head><th:block th:replace="~{browser/fragments/head :: metadata('Aanmelden', '/admin/ui')}"></th:block></head>
+<head>
+  <th:block th:replace="~{browser/fragments/head :: metadata('Aanmelden', '/admin/ui')}"></th:block>
+  <script th:if="${passkeyLoginSecure == true}" defer th:src="@{/admin/ui/assets/passkey-login.js}"></script>
+</head>
 <body>
 <main class="login-shell" id="content" tabindex="-1">
   <span class="brand">Home Monitor</span>
@@ -16,6 +19,21 @@
         <input id="password" name="password" type="password" autocomplete="current-password" required></div>
       <button class="primary" type="submit">Aanmelden</button>
     </form>
+    <div th:if="${passkeyLoginEnabled == true}">
+      <h2>Of gebruik je passkey</h2>
+      <p th:unless="${passkeyLoginSecure}" class="notice">
+        Passkeys werken alleen op de vertrouwde <a th:href="${passkeyOrigin + '/login'}">HTTPS-loginpagina</a>.
+        Je kunt hier je wachtwoord blijven gebruiken.
+      </p>
+      <div th:if="${passkeyLoginSecure}" id="passkey-login-controls" th:attr="data-next=${next}">
+        <p id="passkey-login-support">Je wachtwoord blijft beschikbaar.</p>
+        <noscript><p>Passkeyaanmelding vereist JavaScript. Gebruik het wachtwoordformulier hierboven.</p></noscript>
+        <button id="passkey-login" type="button" disabled>Aanmelden met passkey</button>
+        <button id="passkey-login-cancel" type="button" disabled>Annuleren</button>
+        <p id="passkey-login-status" role="status" aria-live="polite"></p>
+        <a href="#username">Gebruik je wachtwoord</a>
+      </div>
+    </div>
   </section>
   <section class="panel" th:if="${noWebAccess}">
     <h1>Geen webtoegang</h1>
