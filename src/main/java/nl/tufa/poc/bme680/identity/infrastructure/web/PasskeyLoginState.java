@@ -1,6 +1,7 @@
 package nl.tufa.poc.bme680.identity.infrastructure.web;
 
 import java.security.SecureRandom;
+import org.springframework.web.util.WebUtils;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionBindingEvent;
@@ -27,7 +28,7 @@ final class PasskeyLoginState implements HttpSessionBindingListener {
 	}
 
 	static PasskeyLoginState get(HttpSession session, PasskeyLoginCoordinator login) {
-		synchronized (session) {
+		synchronized (WebUtils.getSessionMutex(session)) {
 			if (session.getAttribute(ATTRIBUTE) instanceof PasskeyLoginState state) {
 				return state;
 			}

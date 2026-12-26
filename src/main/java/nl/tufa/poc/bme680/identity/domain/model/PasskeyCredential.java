@@ -13,7 +13,7 @@ public record PasskeyCredential(PasskeyBytes credentialId, PasskeyBytes userHand
 		long signatureCount, boolean uvInitialized, boolean backupEligible, boolean backupState,
 		String label, Instant createdAt, Instant lastUsedAt, long version) {
 	public static final int MAX_PER_ACCOUNT = 10;
-	private static final Set<String> TRANSPORTS = Set.of("usb", "nfc", "ble", "smart-card", "hybrid", "internal");
+	private static final Set<String> SUPPORTED_TRANSPORTS = Set.of("usb", "nfc", "ble", "smart-card", "hybrid", "internal");
 
 	public PasskeyCredential {
 		if (credentialId == null || credentialId.size() > 1023 || userHandle == null || userHandle.size() != 32
@@ -23,7 +23,7 @@ public record PasskeyCredential(PasskeyBytes credentialId, PasskeyBytes userHand
 			throw new IllegalArgumentException("Invalid stored passkey fields");
 		}
 		transports = Set.copyOf(transports);
-		if (!TRANSPORTS.containsAll(transports)) {
+		if (!SUPPORTED_TRANSPORTS.containsAll(transports)) {
 			throw new IllegalArgumentException("Unsupported authenticator transport");
 		}
 		validateLabel(label);

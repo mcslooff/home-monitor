@@ -70,7 +70,12 @@ jobs:
         distribution: 'temurin'
         cache: maven
     - name: Check Java style
+      # JavaScript coverage uses the same pinned Chromium fixtures and Node reporting tools.
+      # No application/runtime Node dependency is introduced.
       run: mvn -B checkstyle:check --file pom.xml
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '22'
     - name: Install CA trust tooling for disposable HTTPS fixtures
       run: |
         sudo apt-get update
@@ -96,7 +101,10 @@ jobs:
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: coverage
-        path: target/site/
+        path: |
+          target/site/
+          target/js-coverage/lcov.info
+          target/js-coverage/coverage-summary.json
         if-no-files-found: error
         retention-days: 7
 
