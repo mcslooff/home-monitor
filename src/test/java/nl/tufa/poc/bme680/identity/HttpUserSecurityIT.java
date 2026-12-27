@@ -134,6 +134,113 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testOwnPasskeyManagementUsesFreshPasswordCsrfAndNonceThenInvalidatesAllOldSessions() throws Exception {
+		assertTrue(database.isDisposable(), "Credential mutation checks require disposable data");
+		var service = context.getBean(UserAdministrationService.class);
+		var account = service.create(prefix + "managekeys", "fixture-management-password", true, Set.of(Role.USER));
+		dashboardAccounts.add(account.id());
+		var first = seedOwnPasskey(account.id(), "First device");
+		var second = seedOwnPasskey(account.id(), "Second device");
+		var session = browserLogin(account.username(), "fixture-management-password", new MockHttpSession());
+		var other = browserLogin(account.username(), "fixture-management-password", new MockHttpSession());
+		mvc.perform(post("/account/passkeys/confirm").session(session).with(csrf())
+				.with(HttpUserSecurityIT::passkeyRequest).param("password", "fixture-management-password"))
+				.andExpect(status().isSeeOther()).andExpect(header().string("Location", "/account/passkeys"));
+		String labelPath = "/account/passkeys/" + first.base64Url() + "/label";
+		var form = mvc.perform(get(labelPath).session(session).with(HttpUserSecurityIT::passkeyRequest))
+				.andExpect(status().isOk()).andReturn().getModelAndView().getModel();
+		String nonce = (String) form.get("nonce");
+		mvc.perform(post(labelPath).session(session).with(HttpUserSecurityIT::passkeyRequest)
+				.param("nonce", nonce).param("label", "Renamed device").param("confirmed", "true"))
+				.andExpect(status().isForbidden());
+		mvc.perform(post(labelPath).session(session).with(csrf()).with(HttpUserSecurityIT::passkeyRequest)
+				.param("nonce", nonce).param("label", "Renamed device").param("confirmed", "true"))
+				.andExpect(status().isSeeOther());
+		var repository = context.getBean(nl.tufa.poc.bme680.identity.domain.port.PasskeyRepository.class);
+		var transaction = context.getBean(nl.tufa.poc.bme680.identity.application.port.UserAdministrationTransaction.class);
+		assertEquals("Renamed device", transaction.execute(() -> repository.findActiveById(first)).orElseThrow().label());
+		var users = context.getBean(HttpUserRepository.class);
+		assertEquals(0, users.findById(account.id()).orElseThrow().sessionRevision());
+		for (var key : List.of(first, second)) {
+			String revokePath = "/account/passkeys/" + key.base64Url() + "/revoke";
+			var revoke = mvc.perform(get(revokePath).session(session).with(HttpUserSecurityIT::passkeyRequest))
+					.andExpect(status().isOk()).andReturn().getModelAndView().getModel();
+			mvc.perform(post(revokePath).session(session).with(csrf()).with(HttpUserSecurityIT::passkeyRequest)
+					.param("nonce", (String) revoke.get("nonce")).param("confirmed", "true"))
+					.andExpect(status().isSeeOther()).andExpect(header().string("Location", "/login?accountChanged"));
+			assertTrue(session.isInvalid());
+			assertTrue(transaction.execute(() -> repository.findActiveById(key)).isEmpty());
+			session = browserLogin(account.username(), "fixture-management-password", new MockHttpSession());
+			mvc.perform(post("/account/passkeys/confirm").session(session).with(csrf())
+					.with(HttpUserSecurityIT::passkeyRequest).param("password", "fixture-management-password"))
+					.andExpect(status().isSeeOther());
+		}
+		mvc.perform(get("/dashboard").session(other)).andExpect(redirectedUrlPattern("/login*"));
+		assertTrue(other.isInvalid());
+		assertTrue(transaction.execute(() -> repository.findActive(account.id())).isEmpty());
+		assertEquals(2, users.findById(account.id()).orElseThrow().sessionRevision());
+	}
+
+	@Test
+	void testExplicitAdministratorRecoveryReplacesPasswordRevokesKeysAndKeepsRolesAndStatus() throws Exception {
+		assertTrue(database.isDisposable(), "Credential recovery requires disposable data");
+		var service = context.getBean(UserAdministrationService.class);
+		var account = service.create(prefix + "recoverkeys", "fixture-original-password", true, Set.of(Role.USER));
+		dashboardAccounts.add(account.id());
+		var key = seedOwnPasskey(account.id(), "Recovery device");
+		var oldSession = browserLogin(account.username(), "fixture-original-password", new MockHttpSession());
+		var administrator = browserLogin(admin, adminPassword, new MockHttpSession());
+		String path = "/admin/ui/users/" + account.id() + "/credential-recovery";
+		var preview = mvc.perform(get(path).session(administrator).with(HttpUserSecurityIT::passkeyRequest))
+				.andExpect(status().isOk()).andReturn();
+		assertFalse(preview.getResponse().getContentAsString().contains(adminPassword));
+		String nonce = (String) preview.getModelAndView().getModel().get("nonce");
+		mvc.perform(post(path).session(administrator).with(csrf()).with(HttpUserSecurityIT::passkeyRequest)
+				.param("nonce", nonce).param("username", account.username()).param("administratorPassword", adminPassword)
+				.param("password", "fixture-recovered-password").param("passwordConfirmation", "fixture-recovered-password")
+				.param("confirmed", "true"))
+				.andExpect(status().isSeeOther())
+				.andExpect(header().string("Location", "/admin/ui/users/" + account.id() + "?result=recovered"));
+		var recovered = context.getBean(HttpUserRepository.class).findById(account.id()).orElseThrow();
+		assertEquals(account.roles(), recovered.roles());
+		assertTrue(recovered.enabled());
+		assertEquals(1, recovered.sessionRevision());
+		var transaction = context.getBean(nl.tufa.poc.bme680.identity.application.port.UserAdministrationTransaction.class);
+		var repository = context.getBean(nl.tufa.poc.bme680.identity.domain.port.PasskeyRepository.class);
+		assertTrue(transaction.execute(() -> repository.findActiveById(key)).isEmpty());
+		assertTrue(transaction.execute(() -> repository.isCredentialIdReserved(key)));
+		mvc.perform(get("/dashboard").session(oldSession)).andExpect(redirectedUrlPattern("/login*"));
+		assertTrue(oldSession.isInvalid());
+		var replacement = browserLogin(account.username(), "fixture-recovered-password", new MockHttpSession());
+		mvc.perform(get("/dashboard").session(replacement)).andExpect(status().isOk());
+	}
+
+	private nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes seedOwnPasskey(long accountId, String label) {
+		var storage = context.getBean(nl.tufa.poc.bme680.identity.application.PasskeyStorageService.class);
+		var account = context.getBean(HttpUserRepository.class).findById(accountId).orElseThrow();
+		var proof = new nl.tufa.poc.bme680.identity.application.PasskeyAccess(
+				accountId, account.sessionRevision(), java.time.Instant.now(), null);
+		var handle = storage.userHandle(proof);
+		var id = new nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes(UUID.randomUUID().toString()
+				.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+		storage.register(proof, nl.tufa.poc.bme680.identity.domain.model.PasskeyCredential.builder().credentialId(id)
+				.userHandle(handle).label(label).createdAt(java.time.Instant.now()).uvInitialized(true).transports(Set.of("internal"))
+				.publicKey(new nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes(new byte[32]))
+				.attestationObject(new nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes(new byte[32]))
+				.attestationClientDataJson(new nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes(new byte[32])).build());
+		return id;
+	}
+
+	private static org.springframework.mock.web.MockHttpServletRequest passkeyRequest(
+			org.springframework.mock.web.MockHttpServletRequest request) {
+		request.setSecure(true);
+		request.setServerName("pai01.home");
+		request.setServerPort(8443);
+		request.addHeader("Origin", nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRegistrationSettings.CANONICAL_ORIGIN);
+		return request;
+	}
+
+	@Test
 	void testSharedLoginChoosesAnAccessibleHomeFromCanonicalAndLegacyEntrances() throws Exception {
 		var roles = List.of(Set.of(Role.USER), Set.of(Role.ADMIN), Set.of(Role.USER, Role.ADMIN), Set.of(Role.SENSOR));
 		for (int index = 0; index < roles.size(); index++) {

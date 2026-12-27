@@ -82,8 +82,11 @@ upserten. De transactioneel begrensde ceremonyadapters volgen in #120/#115.
 | Intrekken | Registratiemateriaal, transports en label wissen; tombstone met ID/handle/tijden/status behouden; sessierevisie in dezelfde transactie verhogen |
 | Laatste passkey intrekken | Alleen met recente wachtwoordbevestiging, niet alleen met eigen passkeybewijs |
 | Account verwijderen | In bestaande delete-transactie eerst alle actieve passkeys intrekken/materiaal wissen; accountbinding van handle wordt door FK null; handle en credential-ID blijven gereserveerd |
+| Expliciet volledig credentialherstel | Verse ADMIN-wachtwoordcontrole, alle actieve passkeys intrekken, wachtwoord vervangen en revisie eenmaal verhogen in dezelfde lifecycletransactie; status/rollen behouden |
 
 De bestaande self-/laatste-ADMIN- en username-reserveringsregels veranderen niet.
+De [beheer-/herstelstap #121](passkey-management-recovery.md) ontsluit eigen
+beheer en expliciet volledig herstel; gewone wachtwoordreset behoudt passkeys.
 Meetgeschiedenis, MQTT-identiteiten en grants worden niet gewijzigd.
 Mislukken van opruiming of accountdelete rolt de gezamenlijke transactie terug.
 Een directe SQL-delete of oude artifact kent de nieuwe opruimingscode niet:

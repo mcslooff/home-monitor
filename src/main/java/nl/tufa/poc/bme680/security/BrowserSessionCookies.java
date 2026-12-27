@@ -11,7 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /** Retire the old path-scoped cookie without expiring the new shared root cookie. */
-final class BrowserSessionCookies extends OncePerRequestFilter {
+public final class BrowserSessionCookies extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
@@ -20,7 +20,7 @@ final class BrowserSessionCookies extends OncePerRequestFilter {
 		chain.doFilter(request, response);
 	}
 
-	static void expireRoot(HttpServletRequest request, HttpServletResponse response) {
+	public static void expireRoot(HttpServletRequest request, HttpServletResponse response) {
 		String configured = request.getServletContext().getSessionCookieConfig().getPath();
 		expire(request, response, configured == null ? "/" : configured);
 	}

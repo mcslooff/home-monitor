@@ -58,6 +58,9 @@ public class PasskeyController {
 		model.addAttribute("registrationEnabled", settings.enabled());
 		model.addAttribute("registrationSecure", settings.secure(request));
 		model.addAttribute("passkeyOrigin", settings.origin());
+		model.addAttribute("managementSecure", settings.trusted(request));
+		model.addAttribute("managementNotice", "renamed".equals(request.getParameter("result"))
+				? "De naam is opgeslagen. Andere credentials en browsersessies blijven geldig." : null);
 		return "browser/passkeys";
 	}
 
@@ -142,7 +145,7 @@ public class PasskeyController {
 		return PasskeyBrowserState.get(request.getSession(), registration);
 	}
 
-	private static PasskeyAccess proof(PasskeyBrowserState state, StoredUserDetails actor) {
+	static PasskeyAccess proof(PasskeyBrowserState state, StoredUserDetails actor) {
 		requireActor(actor);
 		var proof = state.access();
 		if (proof == null || proof.accountId() != actor.getAccountId()

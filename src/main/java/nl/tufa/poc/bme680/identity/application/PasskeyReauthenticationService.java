@@ -18,10 +18,7 @@ public class PasskeyReauthenticationService {
 	private final Clock clock;
 
 	public PasskeyAccess confirmPassword(long accountId, long sessionRevision, String password) {
-		if (password == null || password.isBlank() || password.length() > 72
-				|| password.getBytes(StandardCharsets.UTF_8).length > 72 || password.indexOf('\0') >= 0) {
-			throw new PasskeyStorageException();
-		}
+		requirePasswordInput(password);
 		return transaction.execute(() -> {
 			var user = users.findById(accountId).orElseThrow(PasskeyStorageException::new);
 			if (!user.enabled() || user.sessionRevision() != sessionRevision
@@ -31,5 +28,12 @@ public class PasskeyReauthenticationService {
 			}
 			return new PasskeyAccess(user.id(), user.sessionRevision(), clock.instant(), null);
 		});
+	}
+
+	static void requirePasswordInput(String password) {
+		if (password == null || password.isBlank() || password.length() > 72
+				|| password.getBytes(StandardCharsets.UTF_8).length > 72 || password.indexOf('\0') >= 0) {
+			throw new PasskeyStorageException();
+		}
 	}
 }

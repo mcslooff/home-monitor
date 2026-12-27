@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head><th:block th:replace="~{browser/fragments/head :: metadata('Eigen passkey beheren', '/admin/ui')}"></th:block></head>
+<body>
+<header th:replace="~{browser/fragments/navigation :: header('')}"></header>
+<main class="page" id="content" tabindex="-1">
+  <section class="panel">
+    <h1 th:text="${operation == 'label' ? 'Naam van passkey wijzigen' : 'Eigen passkey intrekken'}"></h1>
+    <p>Eigen passkey: <strong th:text="${key.label}"></strong>.</p>
+    <p th:if="${operation == 'label'}">Dit verandert alleen de herkenbare naam in Home Monitor,
+      niet de naam in je authenticator. Andere credentials en browsersessies blijven geldig.</p>
+    <p th:if="${operation == 'revoke'}" class="notice">Deze passkey kan na bevestigde intrekking niet meer aanmelden.
+      Alle oude browsersessies vervallen, ook deze. Andere passkeys blijven geldig; je wachtwoord blijft bruikbaar.
+      Intrekken van de laatste passkey vereist altijd een vers bevestigd wachtwoord.</p>
+    <form class="form-stack" method="post"
+          th:action="@{/account/passkeys/{id}/{operation}(id=${key.credentialId.base64Url()},operation=${operation})}">
+      <input type="hidden" name="nonce" th:value="${nonce}">
+      <div th:if="${operation == 'label'}">
+        <label for="label">Nieuwe herkenbare naam</label>
+        <input id="label" name="label" th:value="${key.label}" required maxlength="128" autocomplete="off">
+        <p>Gebruik 1–64 tekens, zonder controltekens.</p>
+      </div>
+      <label for="confirmed"><input id="confirmed" name="confirmed" type="checkbox" value="true" required>
+        Ik bevestig deze wijziging en de getoonde gevolgen.</label>
+      <button type="submit" th:text="${operation == 'label' ? 'Naam opslaan' : 'Bewust intrekken'}"></button>
+    </form>
+    <a th:href="@{/account/passkeys}">Annuleren en terug naar eigen passkeys</a>
+  </section>
+</main>
+</body>
+</html>

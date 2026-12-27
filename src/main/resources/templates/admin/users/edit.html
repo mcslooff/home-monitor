@@ -14,6 +14,8 @@
     <p role="alert" th:unless="${errors.isEmpty()}">Controleer de gemarkeerde velden. Wachtwoorden worden niet bewaard; vul ze zo nodig opnieuw in.</p>
     <section th:replace="~{admin/users/fragments :: metadata(${account})}"></section>
     <aside th:replace="~{admin/users/fragments :: effects}"></aside>
+    <p th:if="${operation == 'password'}" class="notice">Een gewone wachtwoordreset behoudt bestaande passkeys.
+      Dit is geen volledig credentialherstel; andere niet-ingetrokken passkeys kunnen daarna nog aanmelden.</p>
     <p class="notice" th:if="${ownAccount and (operation == 'password' or operation == 'roles')}">
       Na een geslaagde wijziging van je eigen wachtwoord of rollen word je in deze browser afgemeld. Meld daarna opnieuw aan.
     </p>

@@ -29,12 +29,21 @@ public final class PasskeyRequestFilter extends OncePerRequestFilter {
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
 		String path = BrowserResponses.path(request);
+		boolean management = path.equals("/account/passkeys/confirm")
+				|| path.matches("/account/passkeys/[A-Za-z0-9_-]{2,1364}/(label|revoke)")
+				|| path.matches("/admin/ui/users/[1-9][0-9]{0,18}/credential-recovery");
 		if (!(path.equals("/account/passkeys") || path.startsWith("/account/passkeys/")
-				|| path.startsWith("/webauthn/") || path.equals("/login/webauthn"))) {
+				|| path.startsWith("/webauthn/") || path.equals("/login/webauthn") || management)) {
 			chain.doFilter(request, response);
 			return;
 		}
 		response.setHeader("Cache-Control", "no-store");
+		if (management && "POST".equals(request.getMethod())
+				&& !(settings.trusted(request) && settings.origin().equals(request.getHeader("Origin")))) {
+			cancel(request);
+			error(response, 403, "Gebruik de vertrouwde HTTPS-pagina voor passkeybeheer en herstel.");
+			return;
+		}
 		boolean authenticating = LOGIN_POSTS.contains(path);
 		if ("POST".equals(request.getMethod()) && (POSTS.contains(path) || authenticating)) {
 			if (!(authenticating ? login.enabled() : settings.enabled())) {

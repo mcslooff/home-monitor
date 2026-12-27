@@ -14,8 +14,11 @@
       <div class="actions">
         <a class="button" th:href="${overview.link('/' + account.id + '/roles')}">Rollen wijzigen…</a>
         <a class="button" th:href="${overview.link('/' + account.id + '/password')}">Wachtwoord vervangen…</a>
+        <a class="button danger" th:if="${passkeyAccount}" th:href="${overview.link('/' + account.id + '/credential-recovery')}">Volledig credentialherstel…</a>
         <a class="button" th:unless="${ownAccount}" th:href="${overview.link('/' + account.id + '/enabled')}" th:text="${account.enabled ? 'Account vergrendelen…' : 'Account inschakelen…'}"></a>
       </div>
+      <p>Een gewone wachtwoordvervanging behoudt bestaande passkeys.
+        Gebruik bij verlies of mogelijk misbruik van alle inlogmiddelen het afzonderlijke volledige credentialherstel.</p>
       <p class="help" th:if="${ownAccount}">Je eigen account vergrendelen of verwijderen en je eigen beheerdersrol intrekken zijn niet toegestaan.
         Je eigen wachtwoord vervangen mag wel; daarna moet je opnieuw aanmelden.</p>
     </section>

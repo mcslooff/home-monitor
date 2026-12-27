@@ -19,8 +19,13 @@ public record PasskeyRegistrationSettings(boolean enabled, String origin) {
 	}
 
 	public boolean secure(HttpServletRequest request) {
+		return enabled && trusted(request);
+	}
+
+	/** Management/recovery must remain available when new registration is disabled. */
+	public boolean trusted(HttpServletRequest request) {
 		var expected = URI.create(origin);
-		return enabled && request.isSecure() && RP_ID.equalsIgnoreCase(request.getServerName())
+		return request.isSecure() && RP_ID.equalsIgnoreCase(request.getServerName())
 				&& expected.getPort() == request.getServerPort();
 	}
 
