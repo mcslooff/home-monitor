@@ -61,9 +61,12 @@ public class BrowserSecurity {
 						.requestMatchers("/admin/ui", "/admin/ui/**").hasRole("ADMIN")
 						.requestMatchers(HttpMethod.GET, "/dashboard", "/dashboard/**").hasRole("USER")
 						.requestMatchers(HttpMethod.HEAD, "/dashboard", "/dashboard/**").hasRole("USER")
-						.requestMatchers(HttpMethod.GET, "/account/passkeys").hasAnyRole("USER", "ADMIN")
-						.requestMatchers(HttpMethod.HEAD, "/account/passkeys").hasAnyRole("USER", "ADMIN")
+						.requestMatchers(HttpMethod.GET, "/account/passkeys", "/account/passkeys/*/label",
+								"/account/passkeys/*/revoke").hasAnyRole("USER", "ADMIN")
+						.requestMatchers(HttpMethod.HEAD, "/account/passkeys", "/account/passkeys/*/label",
+								"/account/passkeys/*/revoke").hasAnyRole("USER", "ADMIN")
 						.requestMatchers(HttpMethod.POST, "/account/passkeys/reauthenticate", "/account/passkeys/cancel",
+								"/account/passkeys/confirm", "/account/passkeys/*/label", "/account/passkeys/*/revoke",
 								"/webauthn/register/options", "/webauthn/register").hasAnyRole("USER", "ADMIN")
 						.anyRequest().denyAll())
 				.csrf(Customizer.withDefaults())

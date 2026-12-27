@@ -14,12 +14,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.identity.application.UserManagementException;
+import nl.tufa.poc.bme680.identity.application.PasskeyStorageException;
 import nl.tufa.poc.bme680.security.BrowserResponses;
 
-@ControllerAdvice(assignableTypes = UserUiController.class)
+@ControllerAdvice(assignableTypes = {UserUiController.class, PasskeyManagementController.class, CredentialRecoveryController.class})
 @RequiredArgsConstructor
 public class UserUiErrors {
 	private final BrowserResponses responses;
+
+	@ExceptionHandler(PasskeyStorageException.class)
+	public void proof(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		responses.error(request, response, 403, "De recente bevestiging, sessie of accountcontrole is niet geldig. "
+				+ "Open het overzicht opnieuw via de vertrouwde HTTPS-pagina en bevestig je huidige wachtwoord.");
+	}
 
 	@ExceptionHandler(UserManagementException.class)
 	public void policy(UserManagementException failure, HttpServletRequest request, HttpServletResponse response)
@@ -49,7 +56,7 @@ public class UserUiErrors {
 		responses.error(request, response, 409, "Dit formulier is verlopen of al gebruikt. Open de accountpagina opnieuw; herhaal de actie niet automatisch.");
 	}
 
-	@ExceptionHandler({ServletRequestBindingException.class, MethodArgumentTypeMismatchException.class})
+	@ExceptionHandler({ServletRequestBindingException.class, MethodArgumentTypeMismatchException.class, IllegalArgumentException.class})
 	public void invalid(HttpServletRequest request, HttpServletResponse response) throws IOException {
 		responses.error(request, response, 400, "Het formulier is ongeldig. Open de accountpagina opnieuw. Wachtwoorden worden niet bewaard.");
 	}

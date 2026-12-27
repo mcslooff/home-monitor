@@ -36,6 +36,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import nl.tufa.poc.bme680.DatabaseFixture;
 import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.application.PasskeyAccess;
+import nl.tufa.poc.bme680.identity.application.CredentialRecoveryService;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageException;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageService;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageService.VerifiedUsage;
@@ -83,6 +84,74 @@ class PasskeyStoreIT {
 		if (database != null) {
 			database.close();
 		}
+	}
+
+	@Test
+	void testOrdinaryResetPreservesKeysButExplicitRecoveryRevokesAllAndChangesPasswordAtomically() {
+		var actor = users.save(new HttpUser(null, "recovery" + UUID.randomUUID().toString().replace("-", ""),
+				hash, true, Set.of(Role.ADMIN)));
+		var owner = user();
+		var access = access(owner);
+		var handle = service.userHandle(access);
+		var first = credential(handle);
+		var second = credential(handle);
+		service.register(access, first);
+		service.register(access, second);
+		var encoder = new WebSecurity().passwordEncoder();
+		var administration = new UserAdministrationService(users,
+				raw -> new PasswordHash(encoder.encode(raw)), transaction);
+		administration.resetPassword(owner.id(), "ordinary-reset-password");
+		var afterReset = users.findById(owner.id()).orElseThrow();
+		assertEquals(owner.sessionRevision() + 1, afterReset.sessionRevision());
+		assertEquals(2, transaction.execute(() -> credentials.findActive(owner.id())).size());
+		var recovery = new CredentialRecoveryService(users, credentials,
+				raw -> new PasswordHash(encoder.encode(raw)),
+				(raw, stored) -> encoder.matches(raw, stored.encoded()), transaction, Clock.fixed(NOW, ZoneOffset.UTC));
+		recovery.recover(actor.id(), actor.sessionRevision(), "disposable-test-password",
+				owner.id(), owner.username(), "full-recovery-password");
+		var recovered = users.findById(owner.id()).orElseThrow();
+		assertEquals(owner.sessionRevision() + 2, recovered.sessionRevision());
+		assertEquals(owner.roles(), recovered.roles());
+		assertEquals(owner.enabled(), recovered.enabled());
+		assertTrue(encoder.matches("full-recovery-password", recovered.passwordHash().encoded()));
+		assertFalse(encoder.matches("ordinary-reset-password", recovered.passwordHash().encoded()));
+		transaction.execute(() -> {
+			assertTrue(credentials.findActive(owner.id()).isEmpty());
+			assertEquals(handle, credentials.findUserHandle(owner.id()).orElseThrow());
+			for (var key : java.util.List.of(first, second)) {
+				assertTrue(credentials.isCredentialIdReserved(key.credentialId()));
+				assertTrue(credentials.findActiveById(key.credentialId()).isEmpty());
+			}
+			return null;
+		});
+		assertThrows(PasskeyStorageException.class, () -> service.authenticate(first.credentialId(), handle,
+				record -> { throw new AssertionError("A revoked credential must not reach verification"); }));
+		assertEquals(actor, users.findById(actor.id()).orElseThrow());
+	}
+
+	@Test
+	void testRecoveryPasswordWriteFailureRollsBackEveryRevocation() {
+		var actor = users.save(new HttpUser(null, "rollback" + UUID.randomUUID().toString().replace("-", ""),
+				hash, true, Set.of(Role.ADMIN)));
+		var owner = user();
+		var access = access(owner);
+		var handle = service.userHandle(access);
+		service.register(access, credential(handle));
+		service.register(access, credential(handle));
+		var before = transaction.execute(() -> credentials.findActive(owner.id()));
+		var failingUsers = org.mockito.Mockito.mock(HttpUserRepository.class);
+		org.mockito.Mockito.when(failingUsers.findById(org.mockito.ArgumentMatchers.anyLong()))
+				.thenAnswer(invocation -> users.findById(invocation.getArgument(0)));
+		org.mockito.Mockito.when(failingUsers.save(org.mockito.ArgumentMatchers.any()))
+				.thenThrow(new IllegalStateException("Disposable write failure"));
+		var encoder = new WebSecurity().passwordEncoder();
+		var recovery = new CredentialRecoveryService(failingUsers, credentials,
+				raw -> new PasswordHash(encoder.encode(raw)),
+				(raw, stored) -> encoder.matches(raw, stored.encoded()), transaction, Clock.fixed(NOW, ZoneOffset.UTC));
+		assertThrows(IllegalStateException.class, () -> recovery.recover(actor.id(), actor.sessionRevision(),
+				"disposable-test-password", owner.id(), owner.username(), "replacement-password"));
+		assertEquals(owner, users.findById(owner.id()).orElseThrow());
+		assertEquals(before, transaction.execute(() -> credentials.findActive(owner.id())));
 	}
 
 	@Test

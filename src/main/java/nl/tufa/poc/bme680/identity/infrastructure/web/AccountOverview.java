@@ -18,7 +18,7 @@ public record AccountOverview(Section section, String contextPath, String q, Str
 	@RequiredArgsConstructor
 	public enum Section {
 		HTTP("/admin/ui/users", "role", Set.of("USER", "ADMIN", "SENSOR"),
-				Set.of("created", "roles", "password", "enabled", "deleted")),
+				Set.of("created", "roles", "password", "enabled", "deleted", "recovered")),
 		MQTT("/admin/ui/mqtt-identities", "kind", Set.of("DEVICE", "SERVICE"),
 				Set.of("created", "rotated", "enabled", "granted", "revoked", "deleted"));
 
@@ -94,7 +94,7 @@ public record AccountOverview(Section section, String contextPath, String q, Str
 	}
 
 	public String link(String suffix) {
-		String allowed = section == Section.HTTP ? "new|[1-9][0-9]{0,18}(/(roles|password|enabled|delete))?"
+		String allowed = section == Section.HTTP ? "new|[1-9][0-9]{0,18}(/(roles|password|enabled|delete|credential-recovery))?"
 				: "new-device|new-service|[1-9][0-9]{0,18}(/(rotate|delete))?";
 		if (!suffix.matches("/(" + allowed + ")")) {
 			throw new IllegalArgumentException("Invalid overview navigation");

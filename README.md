@@ -121,6 +121,9 @@ Status, rollen, account-ID en persistente sessierevisie worden bij ieder verzoek
 opnieuw gecontroleerd. Lock/unlock, rolwijzigingen en passwordreset maken oude
 logins ongeldig; opnieuw aanmelden is nodig. De bestaande JSON-API's blijven
 stateless Basic en accepteren de browsercookie niet als authenticatie.
+Er is ook [eigen passkeybeheer en gecontroleerd herstel](docs/passkey-management-recovery.md)
+naast de behouden wachtwoordmethode. Een gewone wachtwoordreset behoudt passkeys;
+expliciet volledig herstel trekt ze in.
 Zie het [runbook](docs/operations.md#browserbeheer-en-sessies) voor cookies/TLS,
 V6, veilige diagnostiek en operationele grenzen, en de
 [lokale verificatie van de UI-basis](docs/admin-ui-foundation.md) voor testbewijs

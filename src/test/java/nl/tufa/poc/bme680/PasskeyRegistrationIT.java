@@ -132,6 +132,71 @@ class PasskeyRegistrationIT {
 	}
 
 	@Test
+	@Timeout(240)
+	void testOwnRenameAndLossRevocationKeepPasswordFallbackWithAndWithoutJavascript() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
+			for (boolean javascript : new boolean[]{true, false}) {
+				String name = "manage" + UUID.randomUUID().toString().replace("-", "");
+				String secret = UUID.randomUUID().toString();
+				var account = application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+				try (var setup = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+						var coverage = BrowserJavascriptCoverage.capture(setup)) {
+					var page = setup.newPage();
+					login(page, name, secret, "/dashboard");
+					var protocol = setup.newCDPSession(page);
+					protocol.send("WebAuthn.enable");
+					for (String label : List.of("Lost device fixture", "Remaining device fixture")) {
+						String device = virtualDevice(protocol, true);
+						try {
+							register(page, secret, label);
+						} finally {
+							var remove = new JsonObject();
+							remove.addProperty("authenticatorId", device);
+							protocol.send("WebAuthn.removeVirtualAuthenticator", remove);
+						}
+					}
+				}
+				try (var context = browser.newContext(new Browser.NewContextOptions()
+						.setIgnoreHTTPSErrors(false).setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
+					var page = context.newPage();
+					page.setDefaultTimeout(15000);
+					login(page, name, secret, "/dashboard");
+					page.navigate(BASE + "/account/passkeys");
+					confirmManagement(page, secret);
+					var lost = page.locator("li").filter(new com.microsoft.playwright.Locator.FilterOptions()
+							.setHasText("Lost device fixture"));
+					lost.getByRole(AriaRole.LINK, new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Naam wijzigen…")).click();
+					page.locator("#label").fill("Renamed device fixture");
+					page.locator("#confirmed").check();
+					page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Naam opslaan")).click();
+					page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Mijn passkeys")).waitFor();
+					assertTrue(page.locator("main").textContent().contains("Nog nooit gebruikt"));
+					assertEquals(0, application.getBean(HttpUserRepository.class).findById(account.id()).orElseThrow().sessionRevision());
+					for (String label : List.of("Renamed device fixture", "Remaining device fixture")) {
+						page.locator("li").filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText(label))
+								.getByRole(AriaRole.LINK, new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Passkey intrekken…")).click();
+						page.locator("#confirmed").check();
+						page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Bewust intrekken")).click();
+						page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Aanmelden bij Home Monitor")).waitFor();
+						login(page, name, secret, "/dashboard");
+						page.navigate(BASE + "/account/passkeys");
+						confirmManagement(page, secret);
+					}
+					assertTrue(page.locator("main").textContent().contains("Je hebt nog geen actieve passkeys"));
+					assertEquals(2, application.getBean(HttpUserRepository.class).findById(account.id()).orElseThrow().sessionRevision());
+				}
+			}
+		});
+	}
+
+	private void confirmManagement(com.microsoft.playwright.Page page, String secret) {
+		page.locator("#management-password").fill(secret);
+		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Beheer bevestigen")).click();
+		page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Eigen passkeys").setExact(true)).waitFor();
+	}
+
+	@Test
 	@Timeout(150)
 	void testOwnUserRegistersTwoResidentVerifiedCredentialsWithoutChangingAccount() {
 		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {

@@ -65,7 +65,8 @@ public class UserUiController {
 			case "created" -> "Het HTTP-account is aangemaakt.";
 			case "roles" -> "De rollen zijn bijgewerkt. Een werkelijke wijziging beëindigt bestaande browsersessies.";
 			case "enabled" -> "De accountstatus is bijgewerkt.";
-			case "password" -> "Het wachtwoord is vervangen. Bestaande browsersessies van dit account zijn ongeldig.";
+			case "password" -> "Het wachtwoord is vervangen. Bestaande browsersessies zijn ongeldig; bestaande passkeys blijven geldig.";
+			case "recovered" -> "Volledig credentialherstel is verwerkt: wachtwoord vervangen en alle passkeys ingetrokken. Alle oude browsersessies zijn ongeldig.";
 			case "deleted" -> "Het HTTP-account is verwijderd. De naam blijft gereserveerd; meetgeschiedenis en MQTT-accounts zijn behouden.";
 			default -> null;
 		});
@@ -80,7 +81,8 @@ public class UserUiController {
 			case "created" -> "Het HTTP-account is aangemaakt.";
 			case "roles" -> "De rollen zijn bijgewerkt. Een werkelijke wijziging beëindigt bestaande browsersessies.";
 			case "enabled" -> "De accountstatus is bijgewerkt.";
-			case "password" -> "Het wachtwoord is vervangen. Bestaande browsersessies van dit account zijn ongeldig.";
+			case "password" -> "Het wachtwoord is vervangen. Bestaande browsersessies zijn ongeldig; bestaande passkeys blijven geldig.";
+			case "recovered" -> "Volledig credentialherstel is verwerkt: wachtwoord vervangen en alle passkeys ingetrokken. Alle oude browsersessies zijn ongeldig.";
 			default -> null;
 		});
 		return view("detail", request);
@@ -221,6 +223,7 @@ public class UserUiController {
 		var user = users.get(id);
 		model.addAttribute("account", user);
 		model.addAttribute("ownAccount", id == actor.getAccountId());
+		model.addAttribute("passkeyAccount", user.roles().contains(Role.USER) || user.roles().contains(Role.ADMIN));
 		return user;
 	}
 

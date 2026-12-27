@@ -9,7 +9,7 @@
 <main class="page" id="content" tabindex="-1">
   <section class="panel">
     <h1>Mijn passkeys</h1>
-    <p>Voeg een passkey toe aan je eigen account. Je wachtwoord blijft bruikbaar.
+    <p>Beheer passkeys van je eigen account of voeg een passkey toe. Je wachtwoord blijft bruikbaar.
       De privésleutel en eventuele biometrie blijven bij je authenticator.</p>
     <p th:unless="${registrationEnabled}" role="status">Passkeyregistratie is nog niet ingeschakeld.</p>
     <p th:if="${registrationEnabled and !registrationSecure}" role="status">
@@ -42,17 +42,45 @@
       <a th:href="@{/account/passkeys}">Actueel overzicht openen</a>
     </div>
   </section>
-  <section th:if="${confirmed}" class="panel">
+  <section class="panel" th:if="${managementSecure}">
+    <h2>Passkeys beheren</h2>
+    <p>Bevestig je huidige wachtwoord voor eigen beheer. De bevestiging geldt maximaal vijf minuten,
+      ook voor registratie. Bekijken, hernoemen en intrekken werken ook zonder JavaScript.</p>
+    <p th:if="${managementNotice}" class="notice success" role="status" th:text="${managementNotice}"></p>
+    <form class="form-stack" method="post" th:action="@{/account/passkeys/confirm}">
+      <label for="management-password">Wachtwoord voor beheer</label>
+      <input id="management-password" name="password" type="password" required maxlength="72" autocomplete="current-password">
+      <button type="submit">Beheer bevestigen</button>
+    </form>
+  </section>
+  <p th:unless="${managementSecure}">Eigen passkeybeheer werkt uitsluitend via
+    <a th:href="${passkeyOrigin + '/account/passkeys'}">de vertrouwde HTTPS-pagina</a>.</p>
+  <section th:if="${confirmed and managementSecure}" class="panel">
     <h2>Eigen passkeys</h2>
     <p th:if="${#lists.isEmpty(passkeys)}">Je hebt nog geen actieve passkeys.</p>
     <ul th:unless="${#lists.isEmpty(passkeys)}">
       <li th:each="key : ${passkeys}">
         <strong th:text="${key.label}"></strong>
-        <span>Aangemaakt: <time th:text="${key.createdAt}"></time></span>
+        <span>Geregistreerd (UTC): <time th:datetime="${key.createdAt}" th:text="${key.createdAt}"></time></span>
+        <span th:if="${key.lastUsedAt != null}">Laatst gebruikt (UTC):
+          <time th:datetime="${key.lastUsedAt}" th:text="${key.lastUsedAt}"></time></span>
+        <span th:if="${key.lastUsedAt == null}">Nog nooit gebruikt om aan te melden.</span>
+        <a th:href="@{/account/passkeys/{id}/label(id=${key.credentialId.base64Url()})}">Naam wijzigen…</a>
+        <a th:href="@{/account/passkeys/{id}/revoke(id=${key.credentialId.base64Url()})}">Passkey intrekken…</a>
       </li>
     </ul>
-    <p>Maximaal tien actieve passkeys. Beheer en passkeylogin volgen in de volgende stappen;
-      gebruik tot die tijd je wachtwoord om aan te melden.</p>
+    <p>Maximaal tien actieve passkeys. Hernoemen verandert alleen het label.
+      Intrekken maakt alle bestaande browsersessies ongeldig, ook deze sessie;
+      andere niet-ingetrokken passkeys blijven geldig. Bevestig je wachtwoord opnieuw vóór je verder beheert.</p>
+  </section>
+  <section class="panel">
+    <h2>Apparaat kwijt of vervangen?</h2>
+    <p>Meld aan met je bestaande wachtwoord, bevestig het hierboven en trek de verloren passkey bewust in.
+      Meld daarna opnieuw aan en registreer op de vertrouwde HTTPS-pagina een passkey op het vervangende apparaat.</p>
+    <p>Ook je wachtwoord kwijt? Vraag een bevoegde beheerder om gecontroleerd herstel.
+      Een gewone wachtwoordreset behoudt bestaande passkeys. Bij mogelijk misbruik is expliciet volledig
+      credentialherstel nodig: een nieuw wachtwoord én intrekking van alle passkeys.
+      Er is geen automatisch herstel op basis van alleen een gebruikersnaam of e-mailadres.</p>
   </section>
 </main>
 </body>

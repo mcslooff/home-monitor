@@ -144,7 +144,7 @@ public class UserAdministrationService {
 		}
 	}
 
-	private static void validatePassword(String password) {
+	static void validatePassword(String password) {
 		if (password == null || password.isBlank() || password.length() < 12
 				|| password.getBytes(StandardCharsets.UTF_8).length > 72 || password.indexOf('\0') >= 0) {
 			throw new UserManagementException(INVALID_REQUEST,
