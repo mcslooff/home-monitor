@@ -13,7 +13,7 @@ import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRegistrationSetting
 public class PasskeyLoginConfiguration {
 	@Bean
 	PasskeyLoginSettings passkeyLoginSettings(@Value("${passkeys.login.enabled:false}") boolean enabled) {
-		return new PasskeyLoginSettings(enabled, PasskeyRegistrationSettings.ORIGIN);
+		return new PasskeyLoginSettings(enabled, PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 	}
 
 	@Bean

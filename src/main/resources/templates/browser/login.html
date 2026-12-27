@@ -14,7 +14,7 @@
     <form class="form-stack" method="post" th:action="@{/login}">
       <input th:if="${!#strings.isEmpty(next)}" type="hidden" name="next" th:value="${next}">
       <div><label for="username">Gebruikersnaam</label>
-        <input id="username" name="username" autocomplete="username" required autofocus maxlength="64"></div>
+        <input id="username" name="username" autocomplete="username" required maxlength="64"></div>
       <div><label for="password">Wachtwoord</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required></div>
       <button class="primary" type="submit">Aanmelden</button>

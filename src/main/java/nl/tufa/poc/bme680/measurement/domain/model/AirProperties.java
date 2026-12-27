@@ -13,7 +13,7 @@ import lombok.Builder;
 public record AirProperties(BigDecimal wetBulb, BigDecimal dewPoint, BigDecimal enthalpy,
 		BigDecimal absoluteHumidity, BigDecimal vaporPressureDeficit, BigDecimal humidex,
 		BigDecimal wbgtShade, BigDecimal saturationDegree, BigDecimal compensatedGasResistance, Integer version) {
-	public static final int VERSION = 1;
+	public static final int CALCULATION_VERSION = 1;
 	private static final double MOLECULAR_RATIO = 0.621945;
 	private static final double WATER_VAPOR_GAS_CONSTANT = 461.52;
 	private static final double SOLVER_MINIMUM = -100;
@@ -25,19 +25,19 @@ public record AirProperties(BigDecimal wetBulb, BigDecimal dewPoint, BigDecimal 
 		if (!Double.isFinite(temperature) || temperature < -40 || temperature > 60
 				|| !Double.isFinite(relativeHumidity) || relativeHumidity < 0 || relativeHumidity > 1
 				|| !Double.isFinite(pressure) || pressure < 30000 || pressure > 110000) {
-			return builder().version(VERSION).build();
+			return builder().version(CALCULATION_VERSION).build();
 		}
 		double saturatedVapor = saturationPressure(temperature);
 		double vapor = relativeHumidity * saturatedVapor;
 		if (saturatedVapor >= pressure) {
-			return builder().version(VERSION).build();
+			return builder().version(CALCULATION_VERSION).build();
 		}
 		double ratio = humidityRatio(vapor, pressure);
 		double saturatedRatio = humidityRatio(saturatedVapor, pressure);
 		var wetBulb = wetBulb(temperature, ratio, pressure);
 		double absoluteHumidity = 1000 * vapor / (WATER_VAPOR_GAS_CONSTANT * (temperature + 273.15));
 		var result = builder()
-				.version(VERSION)
+				.version(CALCULATION_VERSION)
 				.dewPoint(dewPoint(temperature, vapor))
 				.absoluteHumidity(decimal(absoluteHumidity))
 				.compensatedGasResistance(row.gasResistance().multiply(BigDecimal.valueOf(Math.exp(0.03 * absoluteHumidity))))

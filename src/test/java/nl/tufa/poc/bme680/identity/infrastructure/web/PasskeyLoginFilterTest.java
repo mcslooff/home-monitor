@@ -36,7 +36,7 @@ import nl.tufa.poc.bme680.security.StoredUserDetails;
 
 /** Mocked policy output only; no assertions, signatures or network authentication attempts. */
 class PasskeyLoginFilterTest {
-	private static final String ORIGIN = PasskeyRegistrationSettings.ORIGIN;
+	private static final String ORIGIN = PasskeyRegistrationSettings.CANONICAL_ORIGIN;
 	private final PasskeyLoginCoordinator login = mock(PasskeyLoginCoordinator.class);
 	private final PasskeyRegistrationJson json = new PasskeyRegistrationJson();
 	private final SessionAuthenticationStrategy sessions = mock(SessionAuthenticationStrategy.class);

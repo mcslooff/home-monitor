@@ -25,6 +25,7 @@ import org.springframework.http.HttpMethod;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.util.HttpSessionMutexListener;
 import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.PasskeyLoginCoordinator;
 import nl.tufa.poc.bme680.identity.infrastructure.PasskeyRegistrationJson;
@@ -36,6 +37,11 @@ import org.springframework.security.web.csrf.CsrfFilter;
 
 @Configuration
 public class BrowserSecurity {
+	@Bean
+	public HttpSessionMutexListener browserSessionMutexListener() {
+		return new HttpSessionMutexListener();
+	}
+
 	@Bean
 	@Order(1)
 	@DependsOn("httpUserBootstrap")

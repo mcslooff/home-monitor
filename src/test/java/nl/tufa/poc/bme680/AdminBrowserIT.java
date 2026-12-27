@@ -2,6 +2,7 @@ package nl.tufa.poc.bme680;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetAddress;
@@ -155,10 +156,13 @@ class AdminBrowserIT {
 				var expected = reader ? (manager ? List.of("Meetdashboard", "KNMI-weer", "Beheer")
 						: List.of("Meetdashboard", "KNMI-weer")) : List.of("Beheer");
 				for (boolean javascript : new boolean[]{true, false}) {
-					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+							var coverage = BrowserJavascriptCoverage.capture(context)) {
 						var page = context.newPage();
 						page.navigate(base + entries.get(index));
 						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						assertRenderedTitlesAndLabels(page);
+						assertNull(page.locator("#username").getAttribute("autofocus"));
 						page.locator("#username").fill(name);
 						page.locator("#password").fill(secret);
 						button(page, "Aanmelden").click();
@@ -203,7 +207,7 @@ class AdminBrowserIT {
 			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 			application.getBean(MeasurementRepository.class).store(browserReading(source, "Return_fixture", now, now));
 			String target = base + "/dashboard/sources/" + source + "/history?metric=humidity&range=24h";
-			try (var context = browser.newContext()) {
+			try (var context = browser.newContext(); var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				for (int login = 0; login < 2; login++) {
 					page.navigate(target);
@@ -244,7 +248,8 @@ class AdminBrowserIT {
 				repository.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(time).observation());
 				repository.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(time.plusSeconds(1200)).observation());
 				for (boolean javascript : new boolean[]{true, false}) {
-					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+							var coverage = BrowserJavascriptCoverage.capture(context)) {
 						var page = context.newPage();
 						var external = new ArrayList<String>();
 						page.onRequest(request -> {
@@ -275,6 +280,7 @@ class AdminBrowserIT {
 						link(page, "Historische KNMI-waarnemingen").click();
 						heading(page, "Historische KNMI-waarnemingen").waitFor();
 						assertEquals(2, page.locator("svg circle").count());
+						assertKeyboardChartScroll(page);
 						assertEquals(0, page.locator("svg polyline").count());
 						assertTrue(page.content().contains("Meetgat"));
 						assertFalse(page.content().contains("geen lokale sensormeting"));
@@ -321,7 +327,8 @@ class AdminBrowserIT {
 				String id = prefix + (javascript ? "livejs" : "liveplain");
 				Instant time = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 				repository.store(browserReading(id, "Initial_reading", time.minusSeconds(301), time));
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.navigate(base + "/dashboard/login");
 					page.locator("#username").fill(name);
@@ -397,7 +404,7 @@ class AdminBrowserIT {
 	@Timeout(90)
 	void testTrendsCompareOnlySuccessfulVisibleRefreshesAndKeepExactDecimalsAndSourceIdentity() {
 		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
-			try (var context = browser.newContext()) {
+			try (var context = browser.newContext(); var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				page.clock().install();
 				page.clock().pauseAt("2030-01-01T00:00:00Z");
@@ -544,7 +551,7 @@ class AdminBrowserIT {
 	@Timeout(90)
 	void testDashboardPollingPolicyHasOneInflightBackoffVisibilityAndAuthorizationStop() {
 		BrowserSmokeChecks.run(Step.DASHBOARD, () -> {
-			try (var context = browser.newContext()) {
+			try (var context = browser.newContext(); var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				page.clock().install();
 				page.clock().pauseAt("2030-01-01T00:00:00Z");
@@ -610,7 +617,8 @@ class AdminBrowserIT {
 				repository.store(browserReading(id, "History_fixture", time.plusSeconds(index), time.plusSeconds(index + 1)));
 			}
 			for (boolean javascript : new boolean[]{true, false}) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.navigate(base + "/dashboard/login");
 					page.locator("#username").fill(name);
@@ -741,7 +749,8 @@ class AdminBrowserIT {
 			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 			application.getBean(MeasurementRepository.class).store(browserReading(source, "Window_fixture", now, now));
 			for (boolean javascript : new boolean[]{true, false}) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.setDefaultTimeout(15000);
 					page.navigate(base + "/login");
@@ -853,7 +862,8 @@ class AdminBrowserIT {
 			credentials.add(secret);
 			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
 			for (boolean javascript : new boolean[]{true, false}) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.setDefaultTimeout(15000);
 					page.navigate(base + "/login");
@@ -910,7 +920,8 @@ class AdminBrowserIT {
 			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 			application.getBean(MeasurementRepository.class).store(browserReading(source, "Recovery_fixture", now, now));
 			for (boolean javascript : new boolean[]{true, false}) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.setDefaultTimeout(15000);
 					page.navigate(base + "/login");
@@ -938,6 +949,7 @@ class AdminBrowserIT {
 					submitRecoveryFilters(page, 200);
 					assertEquals(bounds, windowBounds(page, "history"));
 					assertEquals(1, page.locator("svg").count());
+					assertKeyboardChartScroll(page);
 					page.locator("#history-period").selectOption("minute");
 					submitRecoveryFilters(page, 400);
 					assertEquals(bounds, windowBounds(page, "history"));
@@ -962,7 +974,8 @@ class AdminBrowserIT {
 			credentials.add(secret);
 			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
 			for (boolean javascript : new boolean[]{true, false}) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.setDefaultTimeout(15000);
 					page.navigate(base + "/login");
@@ -1009,12 +1022,34 @@ class AdminBrowserIT {
 		page.waitForCondition(() -> page.locator("[data-browser-before-filter]").count() == 0);
 		if (status == 400) {
 			heading(page, "Controleer je invoer").waitFor();
+			assertRenderedTitlesAndLabels(page);
 			page.waitForFunction("document.activeElement.id === 'filter-errors'");
 			assertCurrentNavigation(page, "Hoofdnavigatie",
 					page.url().startsWith(base + "/dashboard/weather/") ? "KNMI-weer" : "Meetdashboard", "location");
 		} else {
 			assertEquals(0, page.locator("#filter-errors").count());
 		}
+	}
+
+	private static void assertRenderedTitlesAndLabels(Page page) {
+		assertEquals(1, page.locator("head title").count());
+		assertFalse(page.title().isBlank());
+		assertEquals(Boolean.TRUE, page.evaluate("""
+				() => [...document.querySelectorAll('input')].every(input =>
+				  ['hidden', 'submit', 'button', 'reset'].includes(input.type) || input.labels.length > 0)
+				"""));
+	}
+
+	private static void assertKeyboardChartScroll(Page page) {
+		page.setViewportSize(390, 844);
+		var chart = page.locator(".chart-scroll");
+		assertEquals("region", chart.getAttribute("role"));
+		assertFalse(chart.getAttribute("aria-label").isBlank());
+		assertEquals("0", chart.getAttribute("tabindex"));
+		chart.focus();
+		chart.press("ArrowRight");
+		page.waitForCondition(() -> ((Number) chart.evaluate("element => element.scrollLeft")).doubleValue() > 0);
+		page.setViewportSize(1280, 720);
 	}
 
 	@Test
@@ -1027,7 +1062,8 @@ class AdminBrowserIT {
 				var users = application.getBean(UserAdministrationService.class);
 				users.create(first, UUID.randomUUID().toString(), true, Set.of(Role.SENSOR));
 				users.create(second, UUID.randomUUID().toString(), false, Set.of(Role.USER));
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var a = context.newPage();
 					login(a);
 					var b = context.newPage();
@@ -1037,8 +1073,13 @@ class AdminBrowserIT {
 					link(b, second).click();
 					assertTrue(a.url().contains("overview="));
 					assertTrue(b.url().contains("overview="));
+					assertRenderedTitlesAndLabels(a);
 					link(a, "Rollen wijzigen…").click();
 					assertTrue(a.locator("input[name=overview]").inputValue().contains("role=SENSOR"));
+					assertEquals(Boolean.TRUE, a.evaluate("""
+							() => [...document.querySelectorAll('input[name="overview"]')]
+							  .every(input => input.type === 'hidden')
+							"""));
 					link(a, "Terug naar account").click();
 					link(a, "Terug naar resultaten").click();
 					assertAccountFilters(a, "/admin/ui/users", first, "role", "SENSOR", "enabled");
@@ -1076,7 +1117,8 @@ class AdminBrowserIT {
 				var mqtt = application.getBean(nl.tufa.poc.bme680.identity.application.MqttAdministrationService.class);
 				mqtt.createDevice(first, first);
 				mqtt.createService(second);
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var a = context.newPage();
 					login(a);
 					var b = context.newPage();
@@ -1118,7 +1160,8 @@ class AdminBrowserIT {
 	void testFilteredMqttProvisioningKeepsOverviewContextWithoutReissuingSecrets() {
 		BrowserSmokeChecks.run(Step.MQTT_CREATE, () -> {
 			for (boolean javascript : new boolean[]{true, false}) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					login(page);
 					String search = prefix + "noresult";
@@ -1188,7 +1231,8 @@ class AdminBrowserIT {
 			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
 			application.getBean(MeasurementRepository.class).store(browserReading(source, "Navigation_fixture", now, now));
 			for (boolean javascript : List.of(true, false)) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					var page = context.newPage();
 					page.setDefaultTimeout(15000);
 					page.navigate(base + "/login");
@@ -1324,7 +1368,8 @@ class AdminBrowserIT {
 			credentials.add(secret);
 			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER, Role.ADMIN));
 			for (boolean javascript : new boolean[]{true, false}) {
-				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
 					context.addCookies(List.of(new Cookie("JSESSIONID", "test-legacy-session")
 							.setDomain("127.0.0.1").setPath("/admin/ui").setHttpOnly(true).setSameSite(SameSiteAttribute.LAX)));
 					var page = context.newPage();
@@ -1368,7 +1413,7 @@ class AdminBrowserIT {
 	@Timeout(180)
 	void testAdminHttpHtmxAndMqttSecretHistoryFlow() {
 		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
-			try (var context = browser.newContext()) {
+			try (var context = browser.newContext(); var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				var errors = new ArrayList<String>();
 				page.onPageError(error -> errors.add("Browser page error"));
@@ -1429,7 +1474,8 @@ class AdminBrowserIT {
 	@Timeout(180)
 	void testOrdinaryFormsWithoutJavaScriptAndOneTimePostRefresh() {
 		BrowserSmokeChecks.run(Step.FALLBACK, () -> {
-			try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false))) {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				login(page);
 				link(page, "Gebruikers en HTTP-clients beheren").click();
@@ -1464,7 +1510,7 @@ class AdminBrowserIT {
 	@Timeout(120)
 	void testMqttTransportFailureAndTimeoutOfferReadOnlyRecoveryWithoutRetrying() {
 		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
-			try (var context = browser.newContext()) {
+			try (var context = browser.newContext(); var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				login(page);
 				createDevice(page, prefix + "uncertain");
@@ -1540,7 +1586,7 @@ class AdminBrowserIT {
 	@Timeout(120)
 	void testMqttExpectedServerErrorsKeepTheirFeedbackInsteadOfTransportWarning() {
 		BrowserSmokeChecks.run(Step.HTTP_ACCOUNT, () -> {
-			try (var context = browser.newContext()) {
+			try (var context = browser.newContext(); var coverage = BrowserJavascriptCoverage.capture(context)) {
 				var page = context.newPage();
 				login(page);
 				createDevice(page, prefix + "serverfeedback");

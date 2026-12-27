@@ -33,7 +33,7 @@ import nl.tufa.poc.bme680.weather.domain.port.WeatherReadFailure.Reason;
 
 /** One request per invocation; the caller must schedule, never sleep/retry in this adapter. */
 public final class KnmiEdrClient implements WeatherReadClient, AutoCloseable {
-	static final URI ENDPOINT = URI.create("https://api.dataplatform.knmi.nl/edr/v1/collections/"
+	static final URI DEFAULT_ENDPOINT = URI.create("https://api.dataplatform.knmi.nl/edr/v1/collections/"
 			+ "10-minute-in-situ-meteorological-observations/locations/" + KnmiCoverageReader.STATION);
 	static final int MAX_BYTES = 1_048_576;
 	static final Duration MIN_INTERVAL = Duration.ofMinutes(3);
@@ -56,7 +56,7 @@ public final class KnmiEdrClient implements WeatherReadClient, AutoCloseable {
 
 	public KnmiEdrClient(boolean enabled, Path keyFile, Clock clock) {
 		this(enabled, keyFile, clock, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-				.followRedirects(HttpClient.Redirect.NEVER).build(), ENDPOINT, Duration.ofSeconds(10), System::nanoTime);
+				.followRedirects(HttpClient.Redirect.NEVER).build(), DEFAULT_ENDPOINT, Duration.ofSeconds(10), System::nanoTime);
 	}
 
 	// Non-public transport seam for local mock-server tests; production URL is not configurable.

@@ -216,6 +216,18 @@
 					<classpathScope>test</classpathScope>
 					<mainClass>com.microsoft.playwright.CLI</mainClass>
 				</configuration>
+				<executions>
+					<execution>
+						<id>browser-javascript-coverage</id>
+						<phase>post-integration-test</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<executable>node</executable>
+							<arguments><argument>tools/js-coverage/report.cjs</argument></arguments>
+							<skip>${skipTests}</skip>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>

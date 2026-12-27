@@ -22,7 +22,7 @@ public final class AirPropertiesBackfill {
 	public void run() throws SQLException {
 		while (!Thread.currentThread().isInterrupted()) {
 			if (!runBatch()) {
-				log.info("Measurement calculation backfill version {} complete", AirProperties.VERSION);
+				log.info("Measurement calculation backfill version {} complete", AirProperties.CALCULATION_VERSION);
 				return;
 			}
 		}
@@ -53,7 +53,7 @@ public final class AirPropertiesBackfill {
 		try (var checkpoint = connection.prepareStatement(
 				"SELECT last_id, completed FROM measurement_calculation_backfill WHERE version = ? FOR UPDATE NOWAIT")) {
 			checkpoint.setQueryTimeout(30);
-			checkpoint.setInt(1, AirProperties.VERSION);
+			checkpoint.setInt(1, AirProperties.CALCULATION_VERSION);
 			try (var result = checkpoint.executeQuery()) {
 				if (!result.next()) {
 					throw new SQLException("Missing measurement backfill checkpoint");
@@ -118,11 +118,11 @@ public final class AirPropertiesBackfill {
 			checkpoint.setLong(1, last);
 			checkpoint.setInt(2, rows.size());
 			checkpoint.setBoolean(3, selected < BATCH_SIZE);
-			checkpoint.setInt(4, AirProperties.VERSION);
+			checkpoint.setInt(4, AirProperties.CALCULATION_VERSION);
 			checkpoint.executeUpdate();
 		}
 		log.info("Measurement calculation backfill version {}: checkpoint {}, {} calculated rows in batch",
-				AirProperties.VERSION, last, rows.size());
+				AirProperties.CALCULATION_VERSION, last, rows.size());
 		return selected == BATCH_SIZE;
 	}
 

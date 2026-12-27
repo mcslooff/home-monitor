@@ -159,6 +159,11 @@ zie het [operationele runbook](docs/operations.md) en de
 
 De `pom.xml` specificeert Java 21. Voor lokaal ontwikkelen heb je een JDK, Maven en MariaDB 11.8 LTS nodig. Voor de integratietests is standaard een Docker-compatibele containeromgeving nodig.
 
+De volledige `verify` gebruikt daarnaast Node 22 en npm om echte Chromium-
+JavaScriptcoverage naar LCOV om te zetten. Dit voegt geen frontend-build of
+runtimeafhankelijkheid toe. Zie [SonarQube en coverage](docs/sonar-quality.md)
+voor de rapporten, reproductiestappen en onderbouwde issuetriage.
+
 | Onderdeel | Standaardinstelling |
 | --- | --- |
 | HTTP-poort van de applicatie | `8180` |

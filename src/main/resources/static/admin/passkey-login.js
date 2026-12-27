@@ -48,7 +48,7 @@
     function encode(buffer) {
         let binary = "";
         new Uint8Array(buffer).forEach(value => { binary += String.fromCharCode(value); });
-        return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/={1,2}$/, "");
     }
 
     function requestOptions(options) {
