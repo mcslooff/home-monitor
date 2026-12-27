@@ -19,7 +19,7 @@
 		<maven.compiler.target>${java.version}</maven.compiler.target>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<camel.version>4.24.0</camel.version>
-		<playwright.version>1.66.0</playwright.version>
+		<playwright.version>1.66.1</playwright.version>
 	</properties>
 
 	<dependencyManagement>
