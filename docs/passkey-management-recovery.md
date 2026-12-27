@@ -115,6 +115,13 @@ in URLs gezet of in foutmeldingen opgenomen.
   wachtwoordhashes, revisies, beide passkeytabellen en tombstones. Bewaar handles
   exact; genereer ze niet opnieuw. Zie [opslag en herstel](passkey-storage.md).
 - Herstel eerst geïsoleerd en controleer accountbinding, tombstones en metadata.
+  Vervang geen database onder een draaiende applicatie: stop eerst de instantie
+  en start na herstel met passkeylogin/registratie uit. Zo zijn oude in-memory
+  browsersessies, herauthenticatiebewijzen en ceremonies weg vóór een mogelijk
+  teruggedraaide sessierevisie weer gelezen wordt.
+  Houd de herstelinstantie afgeschermd van normaal gebruik tot wachtwoorden,
+  accountstatus en intrekkingen gecontroleerd zijn; een oud wachtwoord kan
+  immers ook via de behouden wachtwoordmethode weer bruikbaar zijn.
   Houd passkeylogin/registratie uit totdat intrekkingen ná de backup zijn
   gereconcilieerd. Een oude backup kan ingetrokken credentials en een oud
   wachtwoord terugbrengen; een applicatierestart alleen trekt geen credential in.
@@ -138,3 +145,45 @@ Dit zijn geen claims over echte verloren apparaten, externe providers,
 cross-devicegedrag of een live restore. Die acceptatie blijft bij #122 en
 afzonderlijke uitrolgoedkeuring. Geen netwerk-aanvalstests, live accountmutaties,
 cryptografische bypasses, Moquettewijzigingen of schemawijzigingen.
+
+### Lokaal uitgevoerd op 27 december 2026
+
+Codecommit `3a87e2f` is volledig geverifieerd met de bestaande rootless-Podman-
+testomgeving, begrensde heap en geïsoleerde HTTPS-browserfixture:
+
+- **237 unit-/policytests en 156 integratie-/browsertests**, zonder failures,
+  errors of skips in de afsluitende ongefilterde `clean verify`.
+- Checkstyle, beide JS-regressiechecks, JaCoCo en LCOV voor alle vijf eigen
+  scripts geslaagd. Ook de zes Python CI-contracttests slagen lokaal.
+- De eerste volledige poging had twee timeouts in bestaande `AdminBrowserIT`-
+  cases voor accountfilters en historiepresets. Beide slaagden vervolgens
+  gericht zonder code-/timeoutwijzigingen; daarna slaagde de gehele suite in
+  10:48. De oorzaak van de eerdere timeouts is niet vastgesteld. Er zijn geen
+  tests overgeslagen of gates/timeoutgrenzen verlaagd/verruimd.
+- Logs: `/tmp/opencode/121-clean-verify.log` (eerste poging),
+  `/tmp/opencode/121-browser-timeout-recheck.log` (gerichte hercontrole) en
+  `/tmp/opencode/121-clean-verify-final.log` (volledig geslaagd).
+
+Deze documentatie-update verandert de geverifieerde productie-/testcode niet.
+Geen live wijzigingen, push of PR uitgevoerd bij deze lokale verificatie.
+
+### SonarQube
+
+De bestaande scanner is na de geslaagde volledige suite uitgevoerd en bevestigt
+SCM-revision `3a87e2f3e48a13951e604ce79a89ad0ae263a9be`. De server verwerkte
+het rapport; nieuwe-codecoverage **86,3%** en nieuwe duplicatie **0,0%** zijn
+groen. De gate is nog **ERROR** door onderstaande drie nieuwe, open
+templatebevindingen. Scanner-exitcode 3 duidt hier op de gate, niet op een
+mislukte rapportimport.
+
+| Issue | Regel / locatie onder `templates/` | Voorgestelde afhandeling |
+|---|---|---|
+| `99b0798a-595c-4414-a1c8-cc887f9c7e77` | `Web:PageWithoutTitleCheck`, `admin/users/credential-recovery.html:3` | False positive: `admin/fragments/layout :: head('Volledig credentialherstel')` levert via `browser/fragments/head :: metadata` de echte `<title>` op regel 7 van dat gedeelde fragment. |
+| `67194eea-0f00-4f11-8130-3507290e651e` | `Web:PageWithoutTitleCheck`, `browser/passkey-edit.html:3` | False positive: de head includeert rechtstreeks `browser/fragments/head :: metadata('Eigen passkey beheren', '/admin/ui')`, inclusief `<title>`. |
+| `0e326aae-2f23-435a-a0e8-ef505a91e974` | `Web:InputWithoutLabelCheck`, `admin/users/credential-recovery.html:18` | False positive: `th:replace` vervangt de placeholder door `admin/fragments/overview :: field`, uitsluitend een hidden input als filters actief zijn; anders verdwijnt hij. Een label is niet van toepassing. |
+
+De motivering volgt hetzelfde gecontroleerde fragmentpatroon als #132.
+Er zijn geen Sonar-statussen/commentaren gewijzigd, productie-exclusions
+toegevoegd of regels/gatedrempels aangepast. Handmatige triage staat nog open.
+De single-branchscanner registreert deze lokale featurebranch-snapshot onder
+`home-monitor` / `main`; dit is geen Git-merge.
