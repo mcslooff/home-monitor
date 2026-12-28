@@ -684,8 +684,10 @@ beperking, niet als geslaagd.
   vanaf V11 ook `weather_import_control` met activering, voortgang en wachttijden,
   MQTT-identities/grants/generaties/reserveringen,
   HTTP-sessierevisies en HTTP-naamreserveringen,
-  vanaf V12 ook `passkey_user` en `passkey_credential` inclusief ingetrokken
-  handle-/credentialtombstones (geen handles opnieuw genereren),
+   vanaf V12 ook `passkey_user` en `passkey_credential` inclusief ingetrokken
+   handle-/credentialtombstones (geen handles opnieuw genereren),
+   vanaf V13 ook `passkey_feature_control` met beide beschikbaarheidskeuzes en
+   de configuratierevisie,
   administration-locktabellen en `flyway_schema_history`. Een identity-only of
   pre-V5-back-up bevat geen latere meetgeschiedenis. Maak tijdens de dump geen
   DDL-/migratiewijzigingen. Bewaar serveraccountprivileges, configuratie,
@@ -754,9 +756,10 @@ goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie nie
 
 ### Schema en rollbackcompatibiliteit van beheer
 
-De **codebaseline is V13; de devbaseline blijft V12**.
-[#136](passkey-settings.md) voegt een duurzame beheeroptie voor registratie en
-passkeylogin toe; deze wijziging is nog niet gedeployd of live ingeschakeld.
+De **code- en devbaseline is V13**.
+De afzonderlijk goedgekeurde [#136-uitrol](passkey-settings.md) op 28 december
+2026 voegt een duurzame beheeroptie voor registratie en passkeylogin toe.
+Beide functies blijven uitgeschakeld; de beheerder kan ze afzonderlijk aanzetten.
 De afzonderlijk goedgekeurde
 [#121-uitrol](passkey-management-recovery.md#afzonderlijk-goedgekeurde-deployment-naar-home-monitor-dev)
 op 27 december 2026 voegt eigen passkeybeheer en gecontroleerd credentialherstel
@@ -786,6 +789,7 @@ Flyway-validatie altijd de schrijverssemantiek:
 | V10 | Twee nieuwe weather-tabellen, geen wijziging aan bestaande gegevens; oudere code kent deze opslag niet. Beoordeel Flyway/writers vóór rollback; geen automatische downgrade |
 | V11 | Persistente importcontrole/lease/backoff; een oude checkpoint kan hervatting en budget beïnvloeden. Geen reset om wachttijden te omzeilen; activering blijft afzonderlijk |
 | V12 | Additieve passkeytabellen met permanente handle-/credentialreserveringen. Neem beide op in de coherente backup; geen tabelverwijdering of blinde upsert. Artifactrollback laat V12 staan en houdt passkeys uit; zie [opslag-/herstelgrenzen](passkey-storage.md) |
+| V13 | Duurzame passkeyschakelaars en configuratierevisie. Neem de tabel op in backups. V12 kan op het additieve schema starten, maar kent de schakelaars niet en gebruikt zijn oude opstartflags; controleer die afzonderlijk. Geen tabelverwijdering of reset; zie [beheer en uitrolgrenzen](passkey-settings.md) |
 
 Voor V8→V9: beoordeel vóór het onderhoudsvenster de UPDATE-rechten op uitsluitend
 de negen afgeleide kolommen plus `calculation_version`, en op de checkpoint-tabel.
