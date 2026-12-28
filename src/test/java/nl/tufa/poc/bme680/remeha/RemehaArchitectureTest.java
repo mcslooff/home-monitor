@@ -12,6 +12,17 @@ import com.tngtech.archunit.core.importer.ImportOption;
 
 class RemehaArchitectureTest {
 	@Test
+	void testAuthenticationApplicationDependsOnlyOnJavaAndRemehaContracts() {
+		var application = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+				.importPackages("nl.tufa.poc.bme680.remeha.application");
+		var allowed = JavaClass.Predicates.resideInAnyPackage("java..", "nl.tufa.poc.bme680.remeha.application..",
+				"nl.tufa.poc.bme680.remeha.domain..")
+				.or(DescribedPredicate.describe("Lombok generated-code marker",
+						(JavaClass dependency) -> dependency.getName().equals("lombok.Generated")));
+		classes().should().onlyDependOnClassesThat(allowed).check(application);
+	}
+
+	@Test
 	void testDomainRemainsIndependentOfParserAndFrameworks() {
 		var domain = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 				.importPackages("nl.tufa.poc.bme680.remeha.domain");

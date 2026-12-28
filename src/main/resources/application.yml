@@ -38,6 +38,10 @@ measurement:
   # Containers use the NTP-synchronized host clock.
   future-tolerance: 1m
 
+remeha:
+  # Provision outside the database/repository. No login or collection at startup.
+  key-file: ${REMEHA_KEY_FILE:}
+
 weather:
   knmi:
     # Both switches must be explicitly enabled; never activate import through a client-only opt-in.

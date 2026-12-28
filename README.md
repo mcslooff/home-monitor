@@ -15,9 +15,11 @@ Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie g
 | Weer | KNMI EDR, Rotterdam Airport (gerealiseerd; afzonderlijk geactiveerd op dev) | 16 waarnemingsvelden, waaronder temperatuur, neerslag en wind; geen verwachtingen |
 | Slimme meter | Uitleesinterface nog te bepalen | Actueel elektriciteitsvermogen, meterstanden, teruglevering en gasverbruik waar beschikbaar |
 
-Voor Remeha is het [cloud-API-responscontract](docs/remeha-api-contract.md)
-voorbereid (#142), met lokale decoder en synthetische testfixtures.
-Login, accountopslag, periodieke uitlezing en presentatie zijn nog niet
+Voor Remeha zijn het [cloud-API-responscontract](docs/remeha-api-contract.md)
+(#142) en de [interne authenticatie-/opslagbasis](docs/remeha-authentication.md)
+(#143, V14) voorbereid. De backend valideert uitsluitend op expliciet verzoek,
+bewaart credentials versleuteld na succes en voorkomt automatische loginlussen.
+Het ADMIN-scherm, periodieke uitlezing en presentatie zijn nog niet
 geïmplementeerd; er is geen live koppeling geactiveerd.
 
 ## Van meting naar inzicht
