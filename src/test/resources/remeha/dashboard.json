@@ -1,0 +1,124 @@
+{
+  "appliances": [
+    {
+      "applianceId": "fixture-appliance-a",
+      "applianceOnline": true,
+      "applianceConnectionStatus": "Connected",
+      "applianceType": "Boiler",
+      "pairingStatus": "Paired",
+      "houseName": "Fixture home",
+      "errorStatus": "Running",
+      "activeThermalMode": "FutureThermalMode",
+      "operatingMode": "AutomaticHeating",
+      "outdoorTemperatureInformation": {
+        "outdoorTemperatureSource": "None",
+        "internetOutdoorTemperature": null,
+        "applianceOutdoorTemperature": -1.125,
+        "utilizeOutdoorTemperature": null,
+        "internetOutdoorTemperatureExpected": false,
+        "isDayTime": true,
+        "weatherCode": "fixture weather",
+        "cloudOutdoorTemperature": -2,
+        "cloudOutdoorTemperatureStatus": "FutureWeatherStatus"
+      },
+      "currentTimestamp": null,
+      "holidaySchedule": {
+        "startTime": "0001-01-01T00:00:00Z",
+        "endTime": "0001-01-01T00:00:00Z",
+        "active": false
+      },
+      "autoFillingMode": "Disabled",
+      "autoFilling": {"mode": "Disabled", "status": "Standby"},
+      "waterPressure": 1.2345678901234567890123456789,
+      "waterPressureOK": true,
+      "capabilityEnergyConsumption": true,
+      "capabilityCooling": false,
+      "capabilityPreHeat": true,
+      "capabilityMultiSchedule": true,
+      "capabilityPowerSettings": false,
+      "capabilityOutdoorTemperature": true,
+      "capabilityUtilizeOutdoorTemperature": false,
+      "capabilityInternetOutdoorTemperatureExpected": true,
+      "capabilityFutureFlag": null,
+      "hasOverwrittenActivityNames": true,
+      "gasCalorificValue": 10.8134,
+      "isActive": true,
+      "hotWaterZones": [
+        {
+          "hotWaterZoneId": "fixture-dhw-a",
+          "applianceId": "fixture-appliance-a",
+          "name": "Fixture DHW",
+          "zoneType": "DHW",
+          "dhwZoneMode": "Off",
+          "dhwStatus": "FutureDhwStatus",
+          "dhwType": "Combi",
+          "nextSwitchActivity": "Reduced",
+          "capabilityBoostMode": true,
+          "dhwTemperature": null,
+          "targetSetpoint": 58.5,
+          "reducedSetpoint": 15,
+          "comfortSetPoint": 58.5,
+          "setPointMin": 40,
+          "setPointMax": 65,
+          "setPointRanges": {
+            "comfortSetpointMin": 40,
+            "comfortSetpointMax": 65,
+            "reducedSetpointMin": 10,
+            "reducedSetpointMax": 60
+          },
+          "boostDuration": null,
+          "boostModeEndTime": null,
+          "nextSwitchTime": "2026-12-28T22:00:00+01:00",
+          "activeDwhTimeProgramNumber": 1
+        },
+        {
+          "hotWaterZoneId": "fixture-dhw-b",
+          "applianceId": "fixture-appliance-a",
+          "dhwTemperature": 0
+        }
+      ],
+      "climateZones": [
+        {
+          "climateZoneId": "fixture-climate-a",
+          "applianceId": "fixture-appliance-a",
+          "name": "Fixture living room",
+          "zoneIcon": 3,
+          "zoneType": "CH",
+          "activeComfortDemand": "FutureDemand",
+          "zoneMode": "Scheduling",
+          "controlStrategy": "Automatic",
+          "firePlaceModeActive": false,
+          "capabilityFirePlaceMode": true,
+          "roomTemperature": 20.125,
+          "setPoint": 20.5,
+          "nextSetpoint": 19,
+          "nextSwitchTime": "2026-12-28T17:30:00Z",
+          "setPointMin": 5,
+          "setPointMax": 30,
+          "currentScheduleSetPoint": 20.5,
+          "activeHeatingClimateTimeProgramNumber": 1,
+          "capabilityCooling": false,
+          "capabilityTemporaryOverrideEndTime": true,
+          "preHeat": {"enabled": false, "active": false},
+          "temporaryOverride": {"endTime": "0001-01-01T00:00:00Z"},
+          "futureZoneProperty": {"ignored": true}
+        },
+        {
+          "climateZoneId": "fixture-climate-b",
+          "applianceId": "fixture-appliance-a",
+          "roomTemperature": null
+        }
+      ],
+      "solarThermals": [],
+      "futureProperty": {"ignored": [1, 2, 3]}
+    },
+    {
+      "applianceId": "fixture-appliance-b",
+      "applianceOnline": false,
+      "applianceConnectionStatus": "FutureConnectionStatus",
+      "currentTimestamp": "2026-12-28T10:00:00.123456789+01:00",
+      "climateZones": [],
+      "hotWaterZones": null
+    }
+  ]
+}

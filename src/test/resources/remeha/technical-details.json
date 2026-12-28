@@ -1,0 +1,8 @@
+{
+  "applianceName": "Fixture appliance",
+  "internetConnectedGateways": [
+    {"name": "Fixture gateway A", "hardwareVersion": "fixture-1", "softwareVersion": "fixture-2"},
+    {"name": "Fixture gateway B", "hardwareVersion": null}
+  ],
+  "futureMetadata": {"ignored": true}
+}

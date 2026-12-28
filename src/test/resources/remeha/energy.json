@@ -1,0 +1,21 @@
+{
+  "startDateTimeUsed": "2026-12-27T00:00:00+01:00",
+  "endDateTimeUsed": "2026-12-29T00:00:00+01:00",
+  "data": [
+    {
+      "timeStamp": "2026-12-27T00:00:00+01:00",
+      "heatingEnergyConsumed": 12.345678901234567890123456789,
+      "hotWaterEnergyConsumed": 2.5,
+      "coolingEnergyConsumed": 0,
+      "heatingEnergyDelivered": 0,
+      "hotWaterEnergyDelivered": 0,
+      "coolingEnergyDelivered": null,
+      "futurePeriodProperty": true
+    },
+    {
+      "timeStamp": "2026-12-28T00:00:00+01:00",
+      "heatingEnergyConsumed": 3.125
+    }
+  ],
+  "futureResponseProperty": "ignored"
+}

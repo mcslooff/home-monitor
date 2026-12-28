@@ -11,9 +11,14 @@ Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie g
 | Bron | Koppeling | Voorbeelden van gegevens |
 | --- | --- | --- |
 | [ESP8266/BME680-sensornodes](https://github.com/mcslooff/esp8266_bme680_display) | MQTT (operationeel) | Temperatuur, relatieve luchtvochtigheid, luchtdruk en gasweerstand |
-| Remeha-cv-installatie | Uitleesinterface nog te bepalen | Bedrijfsstatus en aanvoer- en retourtemperatuur, afhankelijk van model en interface |
+| Remeha-cv-installatie | Remeha Home-cloud-API (gepland; responscontract voorbereid) | Bedrijfsstatus, ruimtetemperatuur, setpoints en waterdruk waar beschikbaar |
 | Weer | KNMI EDR, Rotterdam Airport (gerealiseerd; afzonderlijk geactiveerd op dev) | 16 waarnemingsvelden, waaronder temperatuur, neerslag en wind; geen verwachtingen |
 | Slimme meter | Uitleesinterface nog te bepalen | Actueel elektriciteitsvermogen, meterstanden, teruglevering en gasverbruik waar beschikbaar |
+
+Voor Remeha is het [cloud-API-responscontract](docs/remeha-api-contract.md)
+voorbereid (#142), met lokale decoder en synthetische testfixtures.
+Login, accountopslag, periodieke uitlezing en presentatie zijn nog niet
+geïmplementeerd; er is geen live koppeling geactiveerd.
 
 ## Van meting naar inzicht
 
