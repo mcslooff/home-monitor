@@ -1,0 +1,126 @@
+package nl.tufa.poc.bme680.remeha.infrastructure.web;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import nl.tufa.poc.bme680.identity.infrastructure.web.AdminFormNonces;
+import nl.tufa.poc.bme680.remeha.application.RemehaAuthentication;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
+import nl.tufa.poc.bme680.security.BrowserResponses;
+
+/** Scalar POST parameters only: no binding-result, session, model or flash object may contain credentials. */
+@Controller
+@RequestMapping("/admin/ui/remeha")
+@RequiredArgsConstructor
+public class RemehaAdminController {
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss XXX")
+			.withZone(ZoneId.of("Europe/Amsterdam"));
+	private final RemehaAuthentication authentication;
+	private final AdminFormNonces nonces;
+
+	@GetMapping
+	public String page(@RequestParam(defaultValue = "") String result, Model model,
+			HttpServletRequest request, HttpServletResponse response) {
+		response.setHeader("Cache-Control", "no-store");
+		var status = authentication.status();
+		model.addAttribute("remeha", status);
+		model.addAttribute("validatedAt", time(status.validatedAt()));
+		model.addAttribute("nextAttemptAt", time(status.nextAttemptAt()));
+		model.addAttribute("lastFailure", status.lastFailure() == null ? "Geen" : message(status.lastFailure().name()));
+		model.addAttribute("feedback", message(result));
+		model.addAttribute("validationNonce", nonces.issue(request.getSession(), binding("validate", status.revision())));
+		model.addAttribute("enableNonce", nonces.issue(request.getSession(), binding("enable", status.revision())));
+		model.addAttribute("disableNonce", nonces.issue(request.getSession(), binding("disable", status.revision())));
+		return "admin/remeha";
+	}
+
+	@PostMapping(path = "/validate", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+	public void validate(@RequestParam(defaultValue = "") String nonce, @RequestParam(defaultValue = "") String revision,
+			@RequestParam(defaultValue = "") String account, @RequestParam(defaultValue = "") String password,
+			HttpServletRequest request, HttpServletResponse response) {
+		mutate("validate", nonce, revision, request, response,
+				version -> authentication.validateAndSave(version, account, password));
+	}
+
+	@PostMapping(path = "/enable", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+	public void enable(@RequestParam(defaultValue = "") String nonce, @RequestParam(defaultValue = "") String revision,
+			HttpServletRequest request, HttpServletResponse response) {
+		mutate("enable", nonce, revision, request, response, version -> authentication.setEnabled(version, true));
+	}
+
+	@PostMapping(path = "/disable", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+	public void disable(@RequestParam(defaultValue = "") String nonce, @RequestParam(defaultValue = "") String revision,
+			HttpServletRequest request, HttpServletResponse response) {
+		mutate("disable", nonce, revision, request, response, version -> authentication.setEnabled(version, false));
+	}
+
+	private void mutate(String action, String nonce, String revision, HttpServletRequest request,
+			HttpServletResponse response, java.util.function.LongConsumer operation) {
+		String result;
+		try {
+			if (request.getQueryString() != null || !revision.matches("[0-9]{1,18}")) {
+				throw new RemehaAuthFailure(Reason.INPUT);
+			}
+			long version = Long.parseLong(revision);
+			nonces.consume(request.getSession(), nonce, binding(action, version));
+			operation.accept(version);
+			result = action;
+		} catch (AdminFormNonces.ExpiredFormException failure) {
+			result = Reason.STALE.name();
+		} catch (RemehaAuthFailure failure) {
+			result = failure.reason().name();
+		}
+		redirect(request, response, result);
+	}
+
+	static void redirect(HttpServletRequest request, HttpServletResponse response, String result) {
+		response.setHeader("Cache-Control", "no-store");
+		String destination = request.getContextPath() + "/admin/ui/remeha?result=" + result;
+		if (BrowserResponses.isFragment(request)) {
+			response.setHeader("HX-Redirect", destination);
+			response.setStatus(200);
+		} else {
+			response.setHeader("Location", destination);
+			response.setStatus(303);
+		}
+	}
+
+	private String binding(String action, long revision) {
+		return "remeha:" + action + ":" + revision;
+	}
+
+	private String time(Instant value) {
+		return value == null || value.equals(Instant.EPOCH) ? "Niet beschikbaar" : TIME.format(value);
+	}
+
+	private String message(String code) {
+		return switch (code) {
+			case "validate" -> "De credentials zijn gevalideerd en opgeslagen. Uitlezen staat uit; schakel dit afzonderlijk in.";
+			case "enable" -> "Toestemming voor periodiek uitlezen is ingeschakeld. Bekijk hieronder de actuele stand.";
+			case "disable" -> "Uitlezen is uitgeschakeld. Een late validatie- of refreshreactie kan dit niet opnieuw inschakelen.";
+			case "INPUT" -> "Vul een geldig account en wachtwoord in. Open bij een ongeldig formulier de pagina opnieuw.";
+			case "BUSY" -> "Er loopt een authenticatiepoging of de wachttijd is nog niet voorbij. Vernieuw de status; probeer niet automatisch opnieuw.";
+			case "STALE" -> "Dit formulier is verlopen, al gebruikt of de instellingen zijn gewijzigd. Vernieuw de status en kies je actie opnieuw.";
+			case "DISABLED" -> "Valideer eerst credentials voordat je uitlezen inschakelt.";
+			case "AUTHENTICATION" -> "Remeha heeft de authenticatie afgewezen of hervalidatie is nodig. Controleer het account en wachtwoord en valideer opnieuw na de wachttijd.";
+			case "KEY" -> "De encryptiesleutel ontbreekt, is onbruikbaar of past niet bij de opslag. Controleer de externe keyfile; er is geen plaintextfallback.";
+			case "TRANSPORT", "REMOTE" -> "Remeha is tijdelijk niet bereikbaar of beschikbaar. Wacht tot de aangegeven tijd en probeer alleen bewust opnieuw.";
+			case "RESPONSE" -> "De authenticatierespons van Remeha is niet bruikbaar. Controleer de koppeling voordat je opnieuw valideert.";
+			case "STORAGE" -> "De opslag is tijdelijk niet beschikbaar; de uitkomst kan onzeker zijn. Controleer de actuele status voordat je een actie herhaalt.";
+			default -> "";
+		};
+	}
+}

@@ -21,6 +21,7 @@
     </nav>
     <nav th:if="${canManage and browserSection == 'admin'}" class="main-nav admin-nav" aria-label="Beheer">
       <a th:href="@{/admin/ui}" th:attr="aria-current=${adminActive == 'home' ? 'page' : null}">Beheeroverzicht</a>
+      <a th:href="@{/admin/ui/remeha}" th:attr="aria-current=${adminActive == 'remeha' ? 'page' : null}">Remeha</a>
       <a th:href="@{/admin/ui/users}"
          th:attr="aria-current=${adminActive == 'users' ? (browserPath == '/admin/ui/users' ? 'page' : 'location') : null}">Gebruikers en HTTP-clients</a>
       <a th:href="@{/admin/ui/mqtt-identities}"

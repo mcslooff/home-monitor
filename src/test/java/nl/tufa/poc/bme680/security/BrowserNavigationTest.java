@@ -40,10 +40,13 @@ class BrowserNavigationTest {
 		assertEquals(history + "&preset=24h", BrowserNavigation.safeTarget(history + "&preset=24h"));
 		assertEquals("/dashboard/weather/history?range=4d", BrowserNavigation.safeTarget("/dashboard/weather/history?range=4d"));
 		assertEquals("/admin/ui/users/7/roles", BrowserNavigation.safeTarget("/admin/ui/users/7/roles"));
+		assertEquals("/admin/ui/remeha", BrowserNavigation.safeTarget("/admin/ui/remeha"));
+		assertEquals("/admin/ui/remeha?result=validate", BrowserNavigation.safeTarget("/admin/ui/remeha?result=validate"));
 		for (String rejected : List.of("https://example.test/dashboard", "//example.test/dashboard",
 				"/dashboard#fragment", "/dashboard/../admin/ui", "/admin/ui/assets/admin.js",
 				"/admin/ui/mqtt-identities/7/credentials", "/admin/ui/users?password=not-retained",
 				"/admin/ui/users/7/roles?nonce=not-retained", "/dashboard?after=a&after=b",
+				"/admin/ui/remeha?password=not-retained", "/admin/ui/remeha/validate",
 				"/dashboard?after=%0A", "/dashboard?after=" + "a".repeat(1025), "/unknown")) {
 			assertEquals("", BrowserNavigation.safeTarget(rejected));
 		}

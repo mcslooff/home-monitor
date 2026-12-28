@@ -89,6 +89,7 @@ class AdminBrowserIT {
 							"server.address=127.0.0.1", "server.port=0",
 							"mqtt.broker.host=127.0.0.1", "mqtt.broker.port=" + port,
 							"mqtt.consumer.enabled=false", "mqtt.producer.enabled=false",
+							"remeha.key-file=",
 							"camel.component.paho.broker-url=tcp://127.0.0.1:" + port,
 							"BOOTSTRAP_ADMIN_USERNAME=" + username, "BOOTSTRAP_ADMIN_PASSWORD=" + password)
 							.applyTo(context))
@@ -135,6 +136,58 @@ class AdminBrowserIT {
 					if (database != null) {
 						database.close();
 					}
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(120)
+	void testRemehaFormUsesPrgAndScrubsSensitiveFieldsWithoutCloudAuthentication() {
+		BrowserSmokeChecks.run(Step.LOGIN, () -> {
+			String account = "browser-fixture@example.invalid";
+			String secret = "browser-remote-fixture-password";
+			credentials.add(account);
+			credentials.add(secret);
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
+					var page = context.newPage();
+					login(page);
+					link(page, "Remeha instellen").click();
+					heading(page, "Remeha instellen").waitFor();
+					assertRenderedTitlesAndLabels(page);
+					assertEquals("", page.locator("#remeha-account").inputValue());
+					assertEquals("", page.locator("#remeha-password").inputValue());
+					if (javascript) {
+						page.locator("#remeha-account").fill(account);
+						page.locator("#remeha-password").fill(secret);
+						assertEquals(secret, page.evaluate(
+								"new FormData(document.querySelector('form[data-sensitive-form]')).get('password')"));
+						assertEquals("", page.locator("#remeha-account").inputValue());
+						assertEquals("", page.locator("#remeha-password").inputValue());
+						page.locator("#remeha-account").fill(account);
+						page.locator("#remeha-password").fill(secret);
+						page.navigate(base + "/admin/ui");
+						page.goBack();
+						heading(page, "Remeha instellen").waitFor();
+						assertEquals("", page.locator("#remeha-account").inputValue());
+						assertEquals("", page.locator("#remeha-password").inputValue());
+					}
+					page.locator("#remeha-account").fill(account);
+					page.locator("#remeha-password").fill(secret);
+					button(page, "Valideren en opslaan").click();
+					page.waitForURL("**/admin/ui/remeha?result=KEY");
+					assertTrue(page.locator("#remeha-feedback").textContent().contains("encryptiesleutel"));
+					assertEquals("", page.locator("#remeha-account").inputValue());
+					assertEquals("", page.locator("#remeha-password").inputValue());
+					assertNoCredentials(page.content());
+					if (javascript) {
+						assertFalse(page.evaluate("JSON.stringify(Object.entries(localStorage))").toString().contains(secret));
+						assertFalse(page.evaluate("JSON.stringify(Object.entries(localStorage))").toString().contains(account));
+					}
+					assertNull(application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthStore.class)
+							.read().sealedSecret());
 				}
 			}
 		});

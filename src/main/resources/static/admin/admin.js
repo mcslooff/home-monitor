@@ -24,11 +24,16 @@ document.addEventListener("htmx:after:swap", function (event) {
 });
 
 function clearPasswords(root) {
-    root.querySelectorAll('input[type="password"]').forEach(input => {
+    root.querySelectorAll('input[type="password"], input[data-sensitive-field]').forEach(input => {
         input.value = "";
         input.removeAttribute("value");
     });
 }
+
+// Ordinary sensitive POST forms: serialize first, then scrub the live DOM while the request runs.
+document.addEventListener("formdata", function (event) {
+    if (event.target.matches("form[data-sensitive-form]")) clearPasswords(event.target);
+}, true);
 
 document.addEventListener("htmx:finally:request", function (event) {
     clearPasswords(event.detail.ctx.sourceElement);

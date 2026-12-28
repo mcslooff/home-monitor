@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('Remeha instellen')}"></head>
+<body>
+<header th:replace="~{admin/fragments/layout :: navigation('remeha')}"></header>
+<main id="content" tabindex="-1">
+  <section aria-labelledby="page-title">
+    <nav class="breadcrumbs" aria-label="Kruimelpad"><ol>
+      <li><a th:href="@{/admin/ui}">Beheer</a></li><li aria-current="page">Remeha</li>
+    </ol></nav>
+    <h1 id="page-title">Remeha instellen</h1>
+    <p>Valideer je bestaande Remeha Home-account, sla de credentials na succes versleuteld op en geef daarna
+      afzonderlijk toestemming voor periodiek uitlezen. Verwarming bedienen is geen onderdeel van deze koppeling.</p>
+    <p class="notice">Periodieke API-uitlezing is nog niet geïmplementeerd (#149).
+      Inschakelen bewaart nu alleen je toestemming; er worden nog geen metingen opgehaald.</p>
+    <p id="remeha-feedback" role="status" th:if="${!feedback.isEmpty()}" th:text="${feedback}"></p>
+    <section class="panel" aria-labelledby="remeha-status-title">
+      <h2 id="remeha-status-title">Actuele status</h2>
+      <dl id="remeha-status">
+        <dt>Credentials</dt>
+        <dd th:text="${remeha.configured() ? 'Gevalideerde credentials opgeslagen' : 'Niet ingesteld'}"></dd>
+        <dt>Toestemming voor periodiek uitlezen</dt>
+        <dd th:text="${remeha.enabled() ? 'Ingeschakeld' : 'Uitgeschakeld'}"></dd>
+        <dt>Authenticatie</dt>
+        <dd th:if="${remeha.operationInProgress()}">Validatie of tokenvernieuwing bezig; wacht en vernieuw de status.</dd>
+        <dd th:if="${!remeha.operationInProgress() and remeha.authenticationBlocked()}">Gepauzeerd — expliciete hervalidatie nodig. Een herstart heft dit niet op.</dd>
+        <dd th:if="${!remeha.operationInProgress() and !remeha.authenticationBlocked()}">Geen authenticatiepoging bezig of authenticatieblokkade vastgelegd.</dd>
+        <dt>Laatste geslaagde credentialvalidatie</dt><dd th:text="${validatedAt}"></dd>
+        <dt>Volgende authenticatiepoging vanaf</dt><dd th:text="${nextAttemptAt}"></dd>
+        <dt>Laatste authenticatiefout</dt><dd th:text="${lastFailure}"></dd>
+        <dt>Laatste geslaagde gegevenscollectie</dt><dd>Niet beschikbaar — periodieke uitlezing volgt in #149.</dd>
+      </dl>
+      <p>Tijden zijn Europe/Amsterdam, inclusief UTC-offset. De validatietijd is geen meet- of collectietijd.</p>
+      <a class="button" th:href="@{/admin/ui/remeha}">Status vernieuwen</a>
+    </section>
+    <section class="panel" aria-labelledby="remeha-credentials-title">
+      <h2 id="remeha-credentials-title" th:text="${remeha.configured() ? 'Credentials vervangen of opnieuw valideren' : 'Credentials valideren'}"></h2>
+      <p>Gebruik de vertrouwde HTTPS-pagina. De externe encryptiesleutel moet vooraf via REMEHA_KEY_FILE zijn ingericht.
+        Account, wachtwoord en tokens worden nooit teruggetoond.</p>
+      <p>Een mislukte validatie slaat de ingevoerde credentials niet op en behoudt eventuele eerder gevalideerde credentials.
+        Een geslaagde validatie vervangt deze en zet uitlezen uit. Er is één loginpoging per ingediend formulier,
+        zonder automatische retry. Bij wachttijd moet je later zelf opnieuw kiezen.</p>
+      <form method="post" th:action="@{/admin/ui/remeha/validate}" autocomplete="off" data-once="true" data-sensitive-form>
+        <input type="hidden" name="nonce" th:value="${validationNonce}">
+        <input type="hidden" name="revision" th:value="${remeha.revision()}">
+        <div class="field"><label for="remeha-account">Remeha-account (e-mailadres)</label>
+          <input id="remeha-account" name="account" type="email" autocomplete="off" spellcheck="false"
+            autocapitalize="off" maxlength="254" data-sensitive-field required></div>
+        <div class="field"><label for="remeha-password">Remeha-wachtwoord</label>
+          <input id="remeha-password" name="password" type="password" autocomplete="new-password" maxlength="1024" required></div>
+        <button type="submit" class="primary" th:disabled="${remeha.operationInProgress()}">Valideren en opslaan</button>
+      </form>
+    </section>
+    <section class="panel" aria-labelledby="remeha-enable-title">
+      <h2 id="remeha-enable-title">Afzonderlijk in- of uitschakelen</h2>
+      <p>Inschakelen gebruikt alleen al gevalideerde credentials en start geen login. Een authenticatieblokkade
+        vraagt eerst een geslaagde hervalidatie; uit-/inschakelen omzeilt die blokkade niet.</p>
+      <form method="post" th:action="@{/admin/ui/remeha/enable}" data-once="true">
+        <input type="hidden" name="nonce" th:value="${enableNonce}">
+        <input type="hidden" name="revision" th:value="${remeha.revision()}">
+        <button type="submit" th:disabled="${!remeha.configured() or remeha.enabled() or remeha.authenticationBlocked() or remeha.operationInProgress()}">Uitlezen inschakelen</button>
+      </form>
+      <p>Uitschakelen maakt ook een lopende validatie ongeldig. Een late reactie kan dan geen nieuwe credentials opslaan
+        of uitlezen opnieuw inschakelen.</p>
+      <form method="post" th:action="@{/admin/ui/remeha/disable}" data-once="true">
+        <input type="hidden" name="nonce" th:value="${disableNonce}">
+        <input type="hidden" name="revision" th:value="${remeha.revision()}">
+        <button type="submit">Uitlezen uitschakelen</button>
+      </form>
+    </section>
+  </section>
+</main>
+</body>
+</html>

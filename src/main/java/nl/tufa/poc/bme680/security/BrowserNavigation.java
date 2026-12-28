@@ -129,6 +129,9 @@ public final class BrowserNavigation {
 		if (path.equals("/admin/ui/mqtt-identities")) {
 			return Set.of("q", "kind", "status", "result");
 		}
+		if (path.equals("/admin/ui/remeha")) {
+			return Set.of("result");
+		}
 		if (path.matches("/admin/ui/(users|mqtt-identities)/[1-9][0-9]{0,18}")) {
 			return Set.of("result", "overview");
 		}
