@@ -9,7 +9,7 @@ en `passkeys.registration.enabled=false` alleen als initiële waarden voor de
 duurzame beheerinstellingen. Daarna kan een ADMIN beide functies afzonderlijk
 wijzigen via **Beheer → Passkeys instellen**. Login inschakelen schakelt
 registratie niet in, en andersom. De hieronder beschreven V12-uitrol is historisch;
-de nieuwe V13-beheeroptie is nog niet gedeployd.
+de V13-beheeroptie is afzonderlijk uitgerold op 28 december 2026.
 
 De broncode- en teststap wijzigt geen live accounts of credentials. De daarna
 afzonderlijk goedgekeurde lokale deployment staat onderaan beschreven.
