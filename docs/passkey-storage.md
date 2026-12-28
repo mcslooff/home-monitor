@@ -4,6 +4,8 @@ Deze stap voegt **alleen opslag en applicatie-use-cases** toe conform
 [het passkeycontract](passkey-contract.md). Geen nieuwe browserroutes,
 registratie-/loginfilters, wachtwoordvervanging of passkeyactivering.
 Live database-, account- en deploymentwijzigingen vallen buiten deze wijziging.
+Dit beschrijft de historische #119-stap. De latere browserimplementatie en
+client-/regressieacceptatie zijn gebundeld bij [#122](passkey-acceptance.md).
 
 ## Schema en binding
 

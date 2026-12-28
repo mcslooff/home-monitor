@@ -3,6 +3,8 @@
 Deze stap implementeert het lifecyclebeleid uit [#113](passkey-contract.md).
 Wachtwoordlogin blijft bestaan. Er worden geen accounts, rollen, passkeys,
 featureflags of live diensten automatisch gewijzigd.
+Actuele clientacceptatie en het toekomstige private smokeplan staan bij
+[#122](passkey-acceptance.md); de uitrolverslagen hieronder zijn historisch.
 
 ## Eigen beheer
 
@@ -116,7 +118,11 @@ in URLs gezet of in foutmeldingen opgenomen.
   exact; genereer ze niet opnieuw. Zie [opslag en herstel](passkey-storage.md).
 - Herstel eerst geïsoleerd en controleer accountbinding, tombstones en metadata.
   Vervang geen database onder een draaiende applicatie: stop eerst de instantie
-  en start na herstel met passkeylogin/registratie uit. Zo zijn oude in-memory
+  en houd na herstel passkeylogin/registratie uit. **Sinds V13 moet dit ook in
+  de duurzame beheerkeuzes gecontroleerd worden:** alleen envflags uitzetten
+  overschrijft eerder opgeslagen enabled-keuzes niet. Houd de herstelinstantie
+  afgeschermd tot die controle volgens het goedgekeurde herstelplan is uitgevoerd.
+  Zo zijn oude in-memory
   browsersessies, herauthenticatiebewijzen en ceremonies weg vóór een mogelijk
   teruggedraaide sessierevisie weer gelezen wordt.
   Houd de herstelinstantie afgeschermd van normaal gebruik tot wachtwoorden,

@@ -289,6 +289,134 @@ class PasskeyRegistrationIT {
 
 	@Test
 	@Timeout(90)
+	void testRegistrationBrowserRefusalAndNetworkFailureExplainFallbackWithoutCredentialMutation() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
+				var transaction = application.getBean(UserAdministrationTransaction.class);
+				var before = transaction.execute(() -> application.getBean(PasskeyRepository.class).findActive(owner.id()));
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				login(page);
+				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				confirmManagement(page, password);
+				// UI-only browser refusal: no credential material or cryptographic response is constructed.
+				page.evaluate("""
+						Object.defineProperty(navigator.credentials, 'create', { configurable: true,
+						  value: async () => { throw new DOMException('Disposable UI refusal', 'NotAllowedError'); } });
+						""");
+				page.locator("#passkey-label").fill("Refused fixture");
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Passkey toevoegen").setExact(true)).click();
+				page.locator("#passkey-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("De browser heeft de registratie niet toegestaan")).waitFor();
+				assertTrue(page.locator("#passkey-status").textContent().contains("zonder certificaatwaarschuwing"));
+				assertTrue(page.locator("#passkey-status").textContent().contains("wachtwoordlogin blijft bruikbaar"));
+				assertTrue(page.locator("#passkey-cancel").isDisabled());
+				page.route("**/webauthn/register/options", com.microsoft.playwright.Route::abort);
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Passkey toevoegen").setExact(true)).click();
+				page.locator("#passkey-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("Geen verbinding of geen tijdig antwoord")).waitFor();
+				assertEquals(before, transaction.execute(() -> application.getBean(PasskeyRepository.class).findActive(owner.id())));
+				logout(page);
+				login(page);
+				logout(page);
+			}
+		});
+	}
+
+	@Test
+	@Timeout(90)
+	void testLoginBrowserRefusalAndNetworkFailureExplainFallbackWithoutCreatingSession() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_LOGIN, () -> {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				page.navigate(BASE + "/login");
+				page.evaluate("""
+						Object.defineProperty(navigator.credentials, 'get', { configurable: true,
+						  value: async () => { throw new DOMException('Disposable UI refusal', 'NotAllowedError'); } });
+						""");
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+				page.locator("#passkey-login-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("De browser heeft de passkeyaanmelding niet toegestaan")).waitFor();
+				assertTrue(page.locator("#passkey-login-status").textContent().contains("zonder certificaatwaarschuwing"));
+				assertTrue(page.url().endsWith("/login"));
+				page.route("**/webauthn/authenticate/options", com.microsoft.playwright.Route::abort);
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+				page.locator("#passkey-login-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("Geen verbinding of geen tijdig antwoord")).waitFor();
+				assertTrue(page.url().endsWith("/login"));
+				login(page);
+				logout(page);
+			}
+		});
+	}
+
+	@Test
+	@Timeout(90)
+	void testRegistrationUnconfirmedStorageResponseDoesNotRetryAndKeepsPasswordFallback() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
+				var transaction = application.getBean(UserAdministrationTransaction.class);
+				var before = transaction.execute(() -> application.getBean(PasskeyRepository.class).findActive(owner.id()));
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				login(page);
+				var protocol = context.newCDPSession(page);
+				protocol.send("WebAuthn.enable");
+				virtualDevice(protocol, true);
+				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				confirmManagement(page, password);
+				var completions = new java.util.concurrent.atomic.AtomicInteger();
+				// Normal authenticator output, but only a mocked unavailable response.
+				// Do not inspect/export its material or forward an altered protocol request.
+				page.route("**/webauthn/register", route -> {
+					completions.incrementAndGet();
+					route.fulfill(new com.microsoft.playwright.Route.FulfillOptions()
+							.setStatus(503).setContentType("application/json")
+							.setBody("{\"message\":\"Disposable storage unavailable\"}"));
+				});
+				page.locator("#passkey-label").fill("Unconfirmed fixture");
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Passkey toevoegen").setExact(true)).click();
+				page.locator("#passkey-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("De opslag is niet bevestigd")).waitFor();
+				assertTrue(page.locator("#passkey-status").textContent().contains("registreer niet automatisch opnieuw"));
+				assertEquals(before, transaction.execute(() -> application.getBean(PasskeyRepository.class).findActive(owner.id())));
+				logout(page);
+				login(page);
+				logout(page);
+				assertEquals(1, completions.get());
+			}
+		});
+	}
+
+	@Test
+	@Timeout(60)
+	void testMissingWebAuthnExplainsLimitWhilePasswordLoginAndNativeManagementRemainAvailable() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.FALLBACK, () -> {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				page.addInitScript("Object.defineProperty(window, 'PublicKeyCredential', { configurable: true, value: undefined });");
+				page.navigate(BASE + "/login");
+				assertTrue(page.locator("#passkey-login-support").textContent().contains("geen passkey gebruiken"));
+				assertTrue(page.locator("#passkey-login").isDisabled());
+				login(page);
+				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				assertTrue(page.locator("#passkey-support").textContent().contains("geen passkey registreren"));
+				assertTrue(page.locator("#passkey-password").isDisabled());
+				confirmManagement(page, password);
+				assertTrue(page.locator("#passkey-label").isDisabled());
+				logout(page);
+			}
+		});
+	}
+
+	@Test
+	@Timeout(90)
 	void testUserCanCancelAuthenticatorPromptWithoutAddingCredential() {
 		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
 			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));

@@ -1,5 +1,10 @@
 # Passkeys instellen en eenvoudiger rollenbeheer (#136)
 
+De uitrolgegevens hieronder beschrijven de afzonderlijk goedgekeurde #136-uitrol,
+waarbij beide functies uit bleven. De eigenaar heeft ze daarna ingeschakeld en
+Chrome op Windows/Windows Hello en Chrome op Android als werkend gevalideerd.
+Zie [de #122-clientmatrix en het volgende uitrolplan](passkey-acceptance.md).
+
 ## Gebruik
 
 Ga als ADMIN op `https://pai01.home:8443` naar **Beheer → Passkeys instellen**.
@@ -56,10 +61,29 @@ passkeylogin op basis van een gecachete enabled-waarde.
 
 ## Uitrol en herstelgrenzen
 
-Dit werk schakelt **niets live in** en is nog niet gedeployd. De bestaande
-devinstallatie blijft op V12 met registratie/login uit. Live activering en
-deployment vereisen afzonderlijke toestemming; controleer daarbij ook de
-bestaande private HTTPS-proxy en authenticatorcompatibiliteit.
+De eigenaar heeft commit, push, PR en lokale deployment apart goedgekeurd.
+Codecommit `771bed173302cf9289a4c6925c3b740cd2418dd8` is op **28 december 2026**
+naar `home-monitor-dev` uitgerold als
+`localhost/home-monitor:settings136-771bed173302`, met **schema V13**.
+De uitrol schakelt **niets automatisch in**: registratie en passkeylogin blijven
+uit. Live activering is een afzonderlijke beheerderskeuze; controleer daarbij
+ook de bestaande private HTTPS-proxy en authenticatorcompatibiliteit.
+
+Controleer vóór uitrol de runtimeprivileges: naast de al bestaande database-
+`CREATE`/`SELECT`/`INSERT`-rechten is `UPDATE` op uitsluitend
+`homemonitor.passkey_feature_control` nodig. Bij een nog ontbrekende tabel kan
+een DBA vooraf onderstaande tabelgrant vastleggen; `CREATE` heeft het huidige
+devaccount al op databaseniveau. De migratie blijft verantwoordelijk voor het
+aanmaken van de tabel:
+
+```sql
+GRANT CREATE, UPDATE ON homemonitor.passkey_feature_control TO 'home_monitor'@'%';
+```
+
+Dit is geïsoleerd met MariaDB 11.8 bevestigd terwijl de tabel nog niet bestond.
+Geen breed database-`UPDATE` of `GRANT OPTION` nodig. Het devaccount kan deze grant
+niet zelf geven; de eigenaar heeft de beperkte toevoeging apart goedgekeurd en
+uitgevoerd vóór de #136-uitrol.
 
 Neem de nieuwe tabel mee in volledige backups en in eventuele
 behoud-/restorevergelijkingen. Een restore herstelt ook de beschikbaarheidskeuzes.
@@ -70,6 +94,50 @@ Een eventuele artifactrollback naar de V12-binary mag de V13-tabel niet
 verwijderen. De oudere binary kent deze beheerschakelaars niet en gebruikt zijn
 oude opstartflags; controleer die afzonderlijk en stop eerst de nieuwe writer.
 Geen impliciete database-downgrade of restore over live data.
+
+### Bewijs van de goedgekeurde lokale uitrol
+
+- [PR #137](https://github.com/mcslooff/home-monitor/pull/137) staat open; geen
+  automatische merge. Beide hosted CI-builds en dependencyreview op codecommit
+  `771bed1` zijn groen.
+- Het runtimebasisimage, effectieve environment, gebruiker/keep-id, netwerk,
+  mounts, limieten en cookie-/proxyinstellingen zijn behouden. Alleen de exact
+  volledig geteste JAR en revisionlabel zijn vervangen.
+- De twaalf bestaande migratiebestanden zijn byte-identiek. Een versleutelde
+  preflightbackup is op een netwerkgeïsoleerde MariaDB hersteld. De nieuwe binary
+  migreert naar V13 zonder bestaande tabelinhoud te veranderen; de nieuwe
+  configuratierij bevat `false`, `false`, revisie `0`.
+- Ook de concrete vorige V12-binary is op de geïsoleerde V13-database gestart,
+  zonder datawijziging. Dit toetst artifactrollback, niet een schema-downgrade.
+- Voor omschakeling is de oude app graceful gestopt met
+  `drained=true pending=0`. Een tweede coherente versleutelde backup is opnieuw
+  geïsoleerd hersteld en exact vergeleken, gevolgd door een nieuwe V13-startproef.
+- **166776 bestaande meetrijen** zijn inhoudelijk behouden, naast accounts,
+  rollen, MQTT-identiteiten/grants/reserveringen, passkeytabellen, weatherhistorie,
+  berekeningscheckpoint en de oorspronkelijke Flyway-history. De bestaande
+  KNMI-importer blijft ongewijzigd ingeschakeld; latere succesvolle import heeft
+  alleen zijn normale voortgang/volgende poging bijgewerkt en nieuwe historie
+  toegevoegd. Die voortgang is afzonderlijk van historische databewaring getoetst.
+- Vertrouwde HTTPS-wachtwoordlogin/logout, sessie-ID-wissel en
+  Secure/HttpOnly/SameSite=Lax/host-only rootcookie zijn met én zonder JavaScript
+  gecontroleerd. De nieuwe instellingenpagina en vereenvoudigde rollenformulieren
+  zijn read-only bezocht; geen live rollen, credentials of instellingen gewijzigd.
+  HTTP-/HTTPS-Basic-GETs slagen; de MQTT-listener is zonder publicatie gecontroleerd.
+- Tijdens de eindcontrole zijn **21 normale nieuwe sensormetingen** ontvangen;
+  geen kunstmatige meet-/MQTT-publicaties. De tijdelijke restorepod met datavolume,
+  losse credential-/JAR-kopieën en tijdelijke NSS-browsertrust zijn opgeruimd.
+  Beide passkeytabellen bevatten nog nul rijen; registratie/login blijven uit.
+- De bestaande publieke CA- en leaf-fingerprints zijn gecontroleerd. Geen private
+  CA-/serversleutels gelezen, TLS-verificatie uitgezet, DNS/proxy gewijzigd of
+  globale browsertrust toegevoegd. Bij-Houden en de Home Monitor-proxy hebben
+  dezelfde procesidentiteiten/starttijden als vóór de uitrol.
+
+De vorige container
+`home-monitor-dev-before-settings136-20261228t083913z` en beide versleutelde
+backups blijven behouden, samen met de beschermde herstelsleutel. Het private
+deploymentrecord staat onder
+`~/.local/state/home-monitor/backups/deployment-settings136-20261228T083913Z.json`.
+Dit is geen off-host disaster-recovery-, reboot- of echte-authenticatoracceptatie.
 
 ## Verificatie
 
