@@ -4,9 +4,12 @@
 
 Implementatie voor de gedeelde `/login`, volgens het
 [RP-/accountcontract](passkey-contract.md). **Standaard uitgeschakeld**:
-`passkeys.login.enabled=false`. De afzonderlijke registratievlag
-`passkeys.registration.enabled=false` blijft bestaan. Login inschakelen schakelt
-registratie niet in, en andersom.
+`passkeys.login.enabled=false`. Sinds [#136](passkey-settings.md) dienen deze vlag
+en `passkeys.registration.enabled=false` alleen als initiële waarden voor de
+duurzame beheerinstellingen. Daarna kan een ADMIN beide functies afzonderlijk
+wijzigen via **Beheer → Passkeys instellen**. Login inschakelen schakelt
+registratie niet in, en andersom. De hieronder beschreven V12-uitrol is historisch;
+de nieuwe V13-beheeroptie is nog niet gedeployd.
 
 De broncode- en teststap wijzigt geen live accounts of credentials. De daarna
 afzonderlijk goedgekeurde lokale deployment staat onderaan beschreven.

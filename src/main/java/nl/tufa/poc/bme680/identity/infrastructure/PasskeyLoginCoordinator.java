@@ -1,6 +1,7 @@
 package nl.tufa.poc.bme680.identity.infrastructure;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 import org.springframework.security.web.webauthn.api.PublicKeyCredentialRequestOptions;
 
@@ -12,6 +13,7 @@ import nl.tufa.poc.bme680.identity.application.PasskeyCeremonyStore.Purpose;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageService;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser;
 import nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes;
+import nl.tufa.poc.bme680.identity.domain.model.PasskeyFeatures;
 
 @RequiredArgsConstructor
 public final class PasskeyLoginCoordinator {
@@ -21,12 +23,17 @@ public final class PasskeyLoginCoordinator {
 	private final PasskeyRegistrationJson json;
 	private final String rpId;
 	private final String origin;
+	private final Supplier<PasskeyFeatures> features;
 
 	public Start begin(PasskeyBytes sessionKey) {
+		var configuration = features.get();
+		if (!configuration.loginEnabled()) {
+			throw invalid();
+		}
 		var binding = new Binding(sessionKey, Purpose.AUTHENTICATION, null, 0, null, rpId, origin);
 		var options = library.options();
 		String serialized = json.options(options);
-		ceremonies.issue(binding, options, null);
+		ceremonies.issue(binding, options, null, configuration.revision());
 		return new Start(binding, serialized);
 	}
 
@@ -40,6 +47,10 @@ public final class PasskeyLoginCoordinator {
 		var response = json.assertion(body);
 		return storage.authenticate(new PasskeyBytes(response.getRawId().getBytes()),
 				new PasskeyBytes(response.getResponse().getUserHandle().getBytes()), current -> {
+					var configuration = features.get();
+					if (!configuration.loginEnabled() || configuration.revision() != pending.configurationRevision()) {
+						throw invalid();
+					}
 					if (!sessionCurrent.getAsBoolean()) {
 						throw invalid();
 					}

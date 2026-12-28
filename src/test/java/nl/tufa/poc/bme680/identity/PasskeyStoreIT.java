@@ -37,6 +37,7 @@ import nl.tufa.poc.bme680.DatabaseFixture;
 import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.application.PasskeyAccess;
 import nl.tufa.poc.bme680.identity.application.CredentialRecoveryService;
+import nl.tufa.poc.bme680.identity.application.PasskeyFeatureService;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageException;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageService;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageService.VerifiedUsage;
@@ -47,8 +48,11 @@ import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
 import nl.tufa.poc.bme680.identity.domain.model.PasskeyBytes;
 import nl.tufa.poc.bme680.identity.domain.model.PasskeyCredential;
 import nl.tufa.poc.bme680.identity.domain.model.PasswordHash;
+import nl.tufa.poc.bme680.identity.domain.model.PasskeyFeatures;
 import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
 import nl.tufa.poc.bme680.identity.domain.port.PasskeyRepository;
+import nl.tufa.poc.bme680.identity.domain.port.PasskeyFeatureRepository;
+import nl.tufa.poc.bme680.identity.infrastructure.persistence.JdbcPasskeyFeatureRepository;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.HttpUserEntity;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.JpaHttpUserRepositoryAdapter;
 import nl.tufa.poc.bme680.identity.infrastructure.persistence.JpaPasskeyRepositoryAdapter;
@@ -84,6 +88,50 @@ class PasskeyStoreIT {
 		if (database != null) {
 			database.close();
 		}
+	}
+
+	@Test
+	void testPasskeyFeatureChangesPersistAcrossRestartAndIgnoreNewBootstrapDefaults() {
+		var actor = users.save(new HttpUser(null, "features" + UUID.randomUUID().toString().replace("-", ""),
+				hash, true, Set.of(Role.ADMIN)));
+		var owner = user();
+		var access = access(owner);
+		var handle = service.userHandle(access);
+		var key = credential(handle);
+		service.register(access, key);
+		var existingKeys = transaction.execute(() -> credentials.findActive(owner.id()));
+		var features = features();
+		features.initialize(false, false);
+		var initial = features.current();
+		var saved = features.change(actor.id(), actor.sessionRevision(), "disposable-test-password",
+				initial.revision(), !initial.registrationEnabled(), !initial.loginEnabled());
+		reopen();
+		var restarted = features();
+		restarted.initialize(initial.registrationEnabled(), initial.loginEnabled());
+		assertEquals(saved, restarted.current());
+		assertEquals(actor, users.findById(actor.id()).orElseThrow());
+		assertEquals(owner, users.findById(owner.id()).orElseThrow());
+		assertEquals(existingKeys, transaction.execute(() -> credentials.findActive(owner.id())));
+	}
+
+	@Test
+	void testJdbcFeatureWriteRollsBackWithIdentityLifecycleTransaction() {
+		var features = features();
+		features.initialize(false, false);
+		var before = features.current();
+		var repository = context.getBean(PasskeyFeatureRepository.class);
+		assertThrows(IllegalStateException.class, () -> transaction.execute(() -> {
+			assertTrue(repository.update(before.revision(),
+					new PasskeyFeatures(!before.registrationEnabled(), before.loginEnabled(), before.revision() + 1)));
+			throw new IllegalStateException("disposable rollback");
+		}));
+		assertEquals(before, features.current());
+	}
+
+	private PasskeyFeatureService features() {
+		var encoder = new WebSecurity().passwordEncoder();
+		return new PasskeyFeatureService(context.getBean(PasskeyFeatureRepository.class), users,
+				(raw, stored) -> encoder.matches(raw, stored.encoded()), transaction);
 	}
 
 	@Test
@@ -416,7 +464,8 @@ class PasskeyStoreIT {
 	@EnableAutoConfiguration(exclude = CamelAutoConfiguration.class)
 	@EntityScan(basePackageClasses = HttpUserEntity.class)
 	@EnableJpaRepositories(basePackageClasses = SpringDataHttpUserRepository.class)
-	@Import({JpaHttpUserRepositoryAdapter.class, JpaPasskeyRepositoryAdapter.class, JpaUserAdministrationTransaction.class})
+	@Import({JpaHttpUserRepositoryAdapter.class, JpaPasskeyRepositoryAdapter.class, JpaUserAdministrationTransaction.class,
+			JdbcPasskeyFeatureRepository.class})
 	static class Configuration {
 	}
 }

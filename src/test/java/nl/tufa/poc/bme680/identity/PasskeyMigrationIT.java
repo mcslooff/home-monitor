@@ -51,14 +51,14 @@ class PasskeyMigrationIT {
 						""");
 			}
 			var before = snapshots(connection);
-			assertEquals(1, database.flyway().migrate().migrationsExecuted);
+			assertEquals(2, database.flyway().migrate().migrationsExecuted);
 			assertEquals(before, snapshots(connection));
 			assertEquals(0, database.flyway().migrate().migrationsExecuted);
 			database.flyway().validate();
 			// A temporary migration resource directory represents the prior V11 artifact.
 			var resources = java.nio.file.Path.of("src/main/resources/db/migration");
 			try (var files = java.nio.file.Files.list(resources)) {
-				for (var source : files.filter(path -> !path.getFileName().toString().startsWith("V12__")).toList()) {
+				for (var source : files.filter(path -> !path.getFileName().toString().matches("V(12|13)__.*")).toList()) {
 					java.nio.file.Files.copy(source, legacy.resolve(source.getFileName()));
 				}
 			}

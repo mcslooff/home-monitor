@@ -148,14 +148,13 @@ public class UserUiController {
 
 	@PostMapping("/{id}/roles")
 	public String changeRoles(@PathVariable long id, @RequestParam(defaultValue = "") List<String> roles,
-			@RequestParam String nonce, @RequestParam(defaultValue = "false") boolean confirmed,
+			@RequestParam String nonce,
 			@AuthenticationPrincipal StoredUserDetails actor, Model model,
 			HttpServletRequest request, HttpServletResponse response) {
 		nonces.consume(request.getSession(), nonce, binding("roles:" + id));
 		account(id, actor, model);
 		var errors = new LinkedHashMap<String, String>();
 		var selected = roles(roles, errors);
-		confirmation(confirmed, errors);
 		model.addAttribute("selectedRoles", selected);
 		if (!errors.isEmpty()) {
 			return invalidEdit("roles", id, errors, model, request, response);

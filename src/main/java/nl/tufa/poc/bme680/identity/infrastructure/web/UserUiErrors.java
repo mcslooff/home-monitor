@@ -17,7 +17,8 @@ import nl.tufa.poc.bme680.identity.application.UserManagementException;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageException;
 import nl.tufa.poc.bme680.security.BrowserResponses;
 
-@ControllerAdvice(assignableTypes = {UserUiController.class, PasskeyManagementController.class, CredentialRecoveryController.class})
+@ControllerAdvice(assignableTypes = {UserUiController.class, PasskeyManagementController.class,
+		CredentialRecoveryController.class, PasskeyFeatureController.class})
 @RequiredArgsConstructor
 public class UserUiErrors {
 	private final BrowserResponses responses;
