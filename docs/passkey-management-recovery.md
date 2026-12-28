@@ -172,9 +172,10 @@ Geen live wijzigingen, push of PR uitgevoerd bij deze lokale verificatie.
 De bestaande scanner is na de geslaagde volledige suite uitgevoerd en bevestigt
 SCM-revision `3a87e2f3e48a13951e604ce79a89ad0ae263a9be`. De server verwerkte
 het rapport; nieuwe-codecoverage **86,3%** en nieuwe duplicatie **0,0%** zijn
-groen. De gate is nog **ERROR** door onderstaande drie nieuwe, open
+groen. De gate was aanvankelijk **ERROR** door onderstaande drie nieuwe
 templatebevindingen. Scanner-exitcode 3 duidt hier op de gate, niet op een
-mislukte rapportimport.
+mislukte rapportimport. Na handmatige triage bevestigt MCP **0 open issues,
+0 nieuwe issues en Quality Gate OK**; er is geen tweede scan uitgevoerd.
 
 | Issue | Regel / locatie onder `templates/` | Voorgestelde afhandeling |
 |---|---|---|
@@ -183,7 +184,66 @@ mislukte rapportimport.
 | `0e326aae-2f23-435a-a0e8-ef505a91e974` | `Web:InputWithoutLabelCheck`, `admin/users/credential-recovery.html:18` | False positive: `th:replace` vervangt de placeholder door `admin/fragments/overview :: field`, uitsluitend een hidden input als filters actief zijn; anders verdwijnt hij. Een label is niet van toepassing. |
 
 De motivering volgt hetzelfde gecontroleerde fragmentpatroon als #132.
-Er zijn geen Sonar-statussen/commentaren gewijzigd, productie-exclusions
-toegevoegd of regels/gatedrempels aangepast. Handmatige triage staat nog open.
+De agent heeft geen Sonar-statussen/commentaren gewijzigd, productie-exclusions
+toegevoegd of regels/gatedrempels aangepast. De tabel legt de motivering vast,
+niet de historie van de handmatige statusovergangen.
 De single-branchscanner registreert deze lokale featurebranch-snapshot onder
 `home-monitor` / `main`; dit is geen Git-merge.
+
+## Afzonderlijk goedgekeurde deployment naar home-monitor-dev
+
+De eigenaar heeft op **27 december 2026** push, PR en lokale deployment expliciet
+goedgekeurd. [PR #135](https://github.com/mcslooff/home-monitor/pull/135) is
+aangemaakt; er is niet automatisch gemergd.
+
+Codecommit **`3a87e2f3e48a13951e604ce79a89ad0ae263a9be`** draait op
+`home-monitor-dev` als **`localhost/home-monitor:passkey121-3a87e2f3e48`**.
+Het runtimebasisimage is ongewijzigd; alleen de geverifieerde applicatie-JAR en
+revisionlabel zijn vervangen. Beide hosted CI-builds, dependencyreview en het
+afzonderlijke coverage-commentaar voor de gepushte code/documentatie zijn groen.
+Deze aanvullende deploymentdocumentatie verandert de productie-/testcode niet.
+
+Uitgevoerd:
+
+- Alle twaalf migratiebestanden zijn gelijk aan de vorige binary; schema
+  **V12 blijft ongewijzigd**. Geen Flyway-repair, downgrade of nieuwe migratie.
+- Vooraf is een versleutelde databasebackup geïsoleerd hersteld. Het nieuwe
+  image start daarop zonder wijziging van de volledige tabelinventaris.
+  Een bestandsrechtenfout van het eerste kandidaatimage is in die geïsoleerde
+  proef gevonden en hersteld vóór enige live omschakeling.
+- De vorige app is graceful gestopt met `drained=true pending=0`. Een tweede,
+  coherente backup van de gestopte bron is opnieuw geïsoleerd hersteld en exact
+  vergeleken vóór de nieuwe container is gestart.
+- Gebruiker/keep-id, netwerk, environment, mounts, limieten en HTTPS/proxy/cookie-
+  instellingen zijn behouden. Bij-Houden en de Home Monitor-proxy zijn niet
+  herstart of gewijzigd; hun procesidentiteiten/starttijden zijn gelijk.
+- **163752 bestaande meetrijen** zijn na startup op inhoud vergeleken en behouden,
+  evenals accounts, rollen, passkey-/MQTT-gegevens, reserveringen, grants,
+  Flyway-history en berekeningscheckpoint. Tijdens de controle zijn **9 nieuwe
+  normale sensormetingen** ontvangen; geen kunstmatige meet- of MQTT-publicaties.
+- Vertrouwde HTTPS-wachtwoordlogin, sessie-ID-wissel, Secure/HttpOnly/SameSite=Lax/
+  host-only rootcookie en POST-logout slagen. Ook Basic-GETs via HTTP en HTTPS
+  en de MQTT-listener zijn gecontroleerd, zonder brokerbeleid te beproeven.
+- De nieuwe eigen beheerpagina, native wachtwoordbevestiging en het via normale
+  ADMIN-accountselectie geopende herstelformulier zijn bereikbaar via HTTPS.
+  Alleen kortlevend sessiebewijs is aangemaakt en daarna met logout gewist:
+  geen live credential geregistreerd, hernoemd, ingetrokken of hersteld.
+- **Registratie en passkeylogin blijven uitgeschakeld.** De beide passkeytabellen
+  bevatten nog nul rijen. Echte authenticator-/provideracceptatie is niet uitgevoerd.
+- TLS en het bestaande leafcertificaat zijn met de eerder vastgelegde publieke
+  CA/fingerprints gevalideerd. Geen private CA-/serversleutels gelezen, TLS-
+  verificatie uitgezet of globale trust gewijzigd. De tijdelijke NSS-trust,
+  restorepod/data en losse tijdelijke credentialbestanden zijn verwijderd.
+
+De vorige container **`home-monitor-dev-before-passkey121-20261227t171307z`**,
+de versleutelde backups en de beschermde herstelsleutel zijn behouden.
+Het private deploymentrecord staat onder
+`~/.local/state/home-monitor/backups/deployment-passkey121-20261227T171307Z.json`.
+Dit is geen off-host disaster-recovery- of rebootacceptatie.
+
+Artifactrollback vereist eerst stoppen van de nieuwe app en vervolgens
+gecontroleerd herstarten van de bewaarde vorige container; laat geen twee
+identity-/measurementwriters tegelijk draaien. Behoud V12, de actuele data en
+intrekkingen/revisies: geen automatische databaserestore, schema-downgrade of
+Flyway-historywijziging. De vorige V12-binary begrijpt dezelfde credentialstatus
+en sessierevisies, maar biedt deze nieuwe beheer-/herstel-UI niet.

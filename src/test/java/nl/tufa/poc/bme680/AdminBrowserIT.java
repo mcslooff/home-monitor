@@ -153,8 +153,8 @@ class AdminBrowserIT {
 				application.getBean(UserAdministrationService.class).create(name, secret, true, roles.get(index));
 				boolean reader = roles.get(index).contains(Role.USER);
 				boolean manager = roles.get(index).contains(Role.ADMIN);
-				var expected = reader ? (manager ? List.of("Meetdashboard", "KNMI-weer", "Beheer")
-						: List.of("Meetdashboard", "KNMI-weer")) : List.of("Beheer");
+				var expected = reader ? (manager ? List.of("Meetdashboard", "KNMI-weer", "Beheer", "Mijn passkeys")
+						: List.of("Meetdashboard", "KNMI-weer", "Mijn passkeys")) : List.of("Beheer", "Mijn passkeys");
 				for (boolean javascript : new boolean[]{true, false}) {
 					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
 							var coverage = BrowserJavascriptCoverage.capture(context)) {
@@ -1093,7 +1093,8 @@ class AdminBrowserIT {
 					link(a, "Rollen wijzigen…").click();
 					a.locator("#role-USER").check();
 					a.locator("#role-SENSOR").uncheck();
-					confirm(a);
+					assertEquals(0, a.locator("input[name=confirmed]").count());
+					assertFalse(a.locator("main").textContent().contains("Gevolgen voor toegang en metingen"));
 					button(a, "Rollen opslaan").click();
 					assertAccountFilters(a, "/admin/ui/users", first, "role", "SENSOR", "enabled");
 					assertEquals(0, link(a, first).count(), "Do not silently change a filter to keep the edited account visible");
@@ -1452,7 +1453,8 @@ class AdminBrowserIT {
 				assertTrue(page.locator(".role-list").innerText().contains("SENSOR"));
 				link(page, "Rollen wijzigen…").click();
 				page.locator("#role-SENSOR").uncheck();
-				confirm(page);
+				assertEquals(0, page.locator("input[name=confirmed]").count());
+				assertFalse(page.locator("main").textContent().contains("Gevolgen voor toegang en metingen"));
 				var roles = page.waitForResponse(response -> response.url().endsWith("/roles")
 						&& response.request().method().equals("POST"), () -> button(page, "Rollen opslaan").click());
 				assertEquals("true", roles.request().headerValue("HX-Request"));
@@ -1486,6 +1488,12 @@ class AdminBrowserIT {
 				page.locator("#username").fill(name);
 				password(page, accountPassword, accountPassword);
 				button(page, "HTTP-account aanmaken").click();
+				heading(page, name).waitFor();
+				link(page, "Rollen wijzigen…").click();
+				assertEquals(0, page.locator("input[name=confirmed]").count());
+				assertFalse(page.locator("main").textContent().contains("Gevolgen voor toegang en metingen"));
+				page.locator("#role-USER").check();
+				button(page, "Rollen opslaan").click();
 				heading(page, name).waitFor();
 				link(page, "HTTP-account permanent verwijderen…").click();
 				page.locator("#confirmationName").fill(name);

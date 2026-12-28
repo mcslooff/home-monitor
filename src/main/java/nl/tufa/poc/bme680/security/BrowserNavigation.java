@@ -120,7 +120,7 @@ public final class BrowserNavigation {
 		if (path.matches("/dashboard/sources/[A-Za-z0-9_-]{1,64}/(history|periods)")) {
 			return HISTORY_FILTERS;
 		}
-		if (path.equals("/admin/ui") || path.equals("/admin/ui/")) {
+		if (path.equals("/admin/ui") || path.equals("/admin/ui/") || path.equals("/admin/ui/passkeys")) {
 			return Set.of();
 		}
 		if (path.equals("/admin/ui/users")) {

@@ -30,6 +30,7 @@ public final class PasskeyRequestFilter extends OncePerRequestFilter {
 			throws ServletException, IOException {
 		String path = BrowserResponses.path(request);
 		boolean management = path.equals("/account/passkeys/confirm")
+				|| path.equals("/admin/ui/passkeys")
 				|| path.matches("/account/passkeys/[A-Za-z0-9_-]{2,1364}/(label|revoke)")
 				|| path.matches("/admin/ui/users/[1-9][0-9]{0,18}/credential-recovery");
 		if (!(path.equals("/account/passkeys") || path.startsWith("/account/passkeys/")

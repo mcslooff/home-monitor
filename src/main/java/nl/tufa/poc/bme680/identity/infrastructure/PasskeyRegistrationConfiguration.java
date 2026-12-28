@@ -2,13 +2,14 @@ package nl.tufa.poc.bme680.identity.infrastructure;
 
 import java.time.Clock;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 
 import nl.tufa.poc.bme680.identity.application.PasskeyCeremonyStore;
 import nl.tufa.poc.bme680.identity.application.PasskeyReauthenticationService;
 import nl.tufa.poc.bme680.identity.application.PasskeyStorageService;
+import nl.tufa.poc.bme680.identity.application.PasskeyFeatureService;
 import nl.tufa.poc.bme680.identity.application.port.PasswordVerifier;
 import nl.tufa.poc.bme680.identity.application.port.UserAdministrationTransaction;
 import nl.tufa.poc.bme680.identity.domain.port.HttpUserRepository;
@@ -17,9 +18,10 @@ import nl.tufa.poc.bme680.identity.infrastructure.web.PasskeyRegistrationSetting
 @Configuration(proxyBeanMethods = false)
 public class PasskeyRegistrationConfiguration {
 	@Bean
-	PasskeyRegistrationSettings passkeyRegistrationSettings(
-			@Value("${passkeys.registration.enabled:false}") boolean enabled) {
-		return new PasskeyRegistrationSettings(enabled, PasskeyRegistrationSettings.CANONICAL_ORIGIN);
+	@DependsOn("passkeyFeatureBootstrap")
+	PasskeyRegistrationSettings passkeyRegistrationSettings(PasskeyFeatureService features) {
+		return new PasskeyRegistrationSettings(features::registrationEnabled,
+				PasskeyRegistrationSettings.CANONICAL_ORIGIN);
 	}
 
 	@Bean
@@ -40,10 +42,11 @@ public class PasskeyRegistrationConfiguration {
 
 	@Bean
 	PasskeyRegistrationCoordinator passkeyRegistrationCoordinator(PasskeyStorageService storage,
-			PasskeyRegistrationJson json, PasskeyRegistrationSettings settings, PasskeyCeremonyStore<Object> ceremonies) {
+			PasskeyRegistrationJson json, PasskeyRegistrationSettings settings, PasskeyCeremonyStore<Object> ceremonies,
+			PasskeyFeatureService features) {
 		return new PasskeyRegistrationCoordinator(storage,
 				ceremonies,
 				new PasskeyRegistrationLibrary(PasskeyRegistrationSettings.RP_ID, settings.origin()),
-				json, PasskeyRegistrationSettings.RP_ID, settings.origin());
+				json, PasskeyRegistrationSettings.RP_ID, settings.origin(), features::current);
 	}
 }

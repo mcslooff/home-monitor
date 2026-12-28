@@ -754,7 +754,15 @@ goedgekeurde restore naar een geïsoleerd doel. Verwijder bestaande historie nie
 
 ### Schema en rollbackcompatibiliteit van beheer
 
-De huidige **code- en devbaseline is V12**. De afzonderlijk goedgekeurde
+De **codebaseline is V13; de devbaseline blijft V12**.
+[#136](passkey-settings.md) voegt een duurzame beheeroptie voor registratie en
+passkeylogin toe; deze wijziging is nog niet gedeployd of live ingeschakeld.
+De afzonderlijk goedgekeurde
+[#121-uitrol](passkey-management-recovery.md#afzonderlijk-goedgekeurde-deployment-naar-home-monitor-dev)
+op 27 december 2026 voegt eigen passkeybeheer en gecontroleerd credentialherstel
+toe zonder schemawijziging. De vorige container en gecontroleerde versleutelde
+backups zijn behouden; registratie en passkeylogin blijven uitgeschakeld.
+De eerdere afzonderlijk goedgekeurde
 [#115-uitrol](passkey-login.md#afzonderlijk-goedgekeurde-lokale-deployment) op
 26 december 2026 voegt de passkeytabellen toe; registratie en passkeylogin blijven
 uitgeschakeld. Backup/restore, behoud van bestaande data en de concrete vorige

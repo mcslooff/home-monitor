@@ -134,6 +134,38 @@ class HttpUserSecurityIT {
 	}
 
 	@Test
+	void testAdminPasskeyFeatureFormHonorsCsrfAndChangesDurableStatusWithoutTouchingCredentials() throws Exception {
+		assertTrue(database.isDisposable(), "Feature control proof requires disposable data");
+		var features = context.getBean(nl.tufa.poc.bme680.identity.application.PasskeyFeatureService.class);
+		var before = features.current();
+		var session = browserLogin(admin, adminPassword, new MockHttpSession());
+		var actor = context.getBean(HttpUserRepository.class).findById(administratorId()).orElseThrow();
+		try {
+			String path = "/admin/ui/passkeys";
+			var page = mvc.perform(get(path).session(session).with(HttpUserSecurityIT::passkeyRequest))
+					.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+					.andReturn();
+			assertFalse(page.getResponse().getContentAsString().contains("name=\"confirmed\""));
+			String nonce = (String) page.getModelAndView().getModel().get("nonce");
+			mvc.perform(post(path).session(session).with(HttpUserSecurityIT::passkeyRequest)
+					.param("nonce", nonce).param("revision", Long.toString(before.revision()))
+					.param("administratorPassword", adminPassword).param("registrationEnabled", "true"))
+					.andExpect(status().isForbidden());
+			assertEquals(before, features.current());
+			mvc.perform(post(path).session(session).with(csrf()).with(HttpUserSecurityIT::passkeyRequest)
+					.param("nonce", nonce).param("revision", Long.toString(before.revision()))
+					.param("administratorPassword", adminPassword).param("registrationEnabled", "true"))
+					.andExpect(status().isSeeOther()).andExpect(header().string("Location", path + "?saved"));
+			assertTrue(features.current().registrationEnabled());
+			assertFalse(features.current().loginEnabled());
+			assertEquals(actor, context.getBean(HttpUserRepository.class).findById(actor.id()).orElseThrow());
+		} finally {
+			features.change(actor.id(), actor.sessionRevision(), adminPassword, features.current().revision(),
+					before.registrationEnabled(), before.loginEnabled());
+		}
+	}
+
+	@Test
 	void testOwnPasskeyManagementUsesFreshPasswordCsrfAndNonceThenInvalidatesAllOldSessions() throws Exception {
 		assertTrue(database.isDisposable(), "Credential mutation checks require disposable data");
 		var service = context.getBean(UserAdministrationService.class);

@@ -34,7 +34,8 @@ class PasskeyLoginPolicyTest {
 	private final PasskeyRegistrationJson json = new PasskeyRegistrationJson();
 	private final PasskeyCeremonyStore<Object> ceremonies = new PasskeyCeremonyStore<>(Clock.systemUTC());
 	private final PasskeyStorageService storage = mock(PasskeyStorageService.class);
-	private final PasskeyLoginCoordinator login = new PasskeyLoginCoordinator(storage, ceremonies, library, json, RP, ORIGIN);
+	private final PasskeyLoginCoordinator login = new PasskeyLoginCoordinator(storage, ceremonies, library, json, RP, ORIGIN,
+			() -> new nl.tufa.poc.bme680.identity.domain.model.PasskeyFeatures(true, true, 0));
 	private final PasskeyBytes session = new PasskeyBytes(new byte[32]);
 
 	@Test

@@ -87,7 +87,7 @@ class UserUiControllerTest {
 		request.addParameter("actorId", "99");
 		var nonce = nonces.issue(request.getSession(), "http-users:roles:99");
 		var response = new MockHttpServletResponse();
-		controller.changeRoles(99, List.of("USER", "SENSOR"), nonce, true, actor,
+		controller.changeRoles(99, List.of("USER", "SENSOR"), nonce, actor,
 				new ExtendedModelMap(), request, response);
 		verify(users).changeRoles(actor.getAccountId(), 99, Set.of(Role.USER, Role.SENSOR));
 		assertEquals(303, response.getStatus());
@@ -106,7 +106,7 @@ class UserUiControllerTest {
 			request.addParameter("overview", "q=target&role=SENSOR&status=enabled");
 			var nonce = nonces.issue(request.getSession(), "http-users:roles:99");
 			var response = new MockHttpServletResponse();
-			controller.changeRoles(99, List.of("USER"), nonce, true, actor, new ExtendedModelMap(), request, response);
+			controller.changeRoles(99, List.of("USER"), nonce, actor, new ExtendedModelMap(), request, response);
 			assertEquals("/monitor/admin/ui/users?q=target&role=SENSOR&status=enabled&result=roles",
 					response.getHeader(htmx ? "HX-Redirect" : "Location"));
 			assertThrows(AdminFormNonces.ExpiredFormException.class,
@@ -126,7 +126,7 @@ class UserUiControllerTest {
 		request.setSession(session);
 		var nonce = nonces.issue(session, "http-users:roles:7");
 		var response = new MockHttpServletResponse();
-		controller.changeRoles(7, List.of("ADMIN", "USER"), nonce, true, actor, new ExtendedModelMap(), request, response);
+		controller.changeRoles(7, List.of("ADMIN", "USER"), nonce, actor, new ExtendedModelMap(), request, response);
 		assertTrue(session.isInvalid());
 		assertEquals("/login?accountChanged&next=%2Fadmin%2Fui%2Fusers%3Fq%3Doperator%26role%3DADMIN%26status%3Denabled",
 				response.getHeader("Location"));

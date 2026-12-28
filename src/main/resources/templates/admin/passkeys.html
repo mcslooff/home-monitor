@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{admin/fragments/layout :: head('Passkeys instellen')}"></head>
+<body>
+<header th:replace="~{admin/fragments/layout :: navigation('passkeys')}"></header>
+<main id="content" tabindex="-1">
+  <section>
+    <nav class="breadcrumbs" aria-label="Kruimelpad"><ol>
+      <li><a th:href="@{/admin/ui}">Beheer</a></li><li aria-current="page">Passkeys</li>
+    </ol></nav>
+    <h1>Passkeys instellen</h1>
+    <p>Deze instellingen gelden voor alle gebruikers en blijven na een herstart behouden.
+      Inloggen met een wachtwoord blijft beschikbaar.</p>
+    <p role="status" th:if="${param.saved != null}">De passkeyinstellingen zijn opgeslagen.</p>
+    <p role="alert" th:if="${error != null}" th:text="${error}"></p>
+    <section class="panel">
+      <h2>Beschikbaarheid</h2>
+      <dl>
+        <dt>Nieuwe passkeys registreren</dt>
+        <dd th:text="${features.registrationEnabled() ? 'Ingeschakeld' : 'Uitgeschakeld'}"></dd>
+        <dt>Inloggen met passkeys</dt>
+        <dd th:text="${features.loginEnabled() ? 'Ingeschakeld' : 'Uitgeschakeld'}"></dd>
+      </dl>
+      <p>Uitschakelen verwijdert geen bestaande passkeys. Gebruikers kunnen hun eigen passkeys blijven beheren.</p>
+      <form method="post" th:action="@{/admin/ui/passkeys}">
+        <input type="hidden" name="nonce" th:value="${nonce}">
+        <input type="hidden" name="revision" th:value="${features.revision()}">
+        <div class="field"><label><input type="checkbox" name="registrationEnabled" value="true"
+          th:checked="${features.registrationEnabled()}"> Nieuwe passkeys registreren</label></div>
+        <div class="field"><label><input type="checkbox" name="loginEnabled" value="true"
+          th:checked="${features.loginEnabled()}"> Inloggen met passkeys</label></div>
+        <div class="field"><label for="administratorPassword">Je huidige beheerderswachtwoord</label>
+          <input id="administratorPassword" name="administratorPassword" type="password"
+            autocomplete="current-password" maxlength="72" required></div>
+        <div class="actions"><button type="submit" class="primary">Instellingen opslaan</button>
+          <a th:href="@{/admin/ui}">Terug naar beheer</a></div>
+      </form>
+    </section>
+  </section>
+</main>
+</body>
+</html>

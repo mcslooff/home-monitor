@@ -25,8 +25,15 @@ public final class PasskeyCeremonyStore<T> {
 	}
 
 	public synchronized void issue(Binding binding, T options, String label) {
+		issue(binding, options, label, 0);
+	}
+
+	public synchronized void issue(Binding binding, T options, String label, long configurationRevision) {
 		Objects.requireNonNull(binding);
 		Objects.requireNonNull(options);
+		if (configurationRevision < 0) {
+			throw new IllegalArgumentException("Invalid configuration revision");
+		}
 		if (binding.purpose() == Purpose.REGISTRATION) {
 			PasskeyCredential.validateLabel(label);
 		}
@@ -36,7 +43,7 @@ public final class PasskeyCeremonyStore<T> {
 		if (!pending.containsKey(slot) && pending.size() >= CAPACITY) {
 			throw new PasskeyCeremonyException(PasskeyCeremonyException.Reason.CAPACITY);
 		}
-		pending.put(slot, new Pending<>(binding, now, now.plus(LIFETIME), options, label));
+		pending.put(slot, new Pending<>(binding, now, now.plus(LIFETIME), options, label, configurationRevision));
 	}
 
 	/** Remove atomically before binding/expiry checks and before library verification. */
@@ -94,7 +101,8 @@ public final class PasskeyCeremonyStore<T> {
 		}
 	}
 
-	public record Pending<T>(Binding binding, Instant issuedAt, Instant expiresAt, T options, String label) {
+	public record Pending<T>(Binding binding, Instant issuedAt, Instant expiresAt, T options, String label,
+			long configurationRevision) {
 		@Override
 		public String toString() {
 			return "[pending passkey ceremony]";

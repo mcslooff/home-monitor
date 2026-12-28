@@ -42,6 +42,7 @@ import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.options.AriaRole;
 
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
+import nl.tufa.poc.bme680.identity.application.PasskeyFeatureService;
 import nl.tufa.poc.bme680.identity.application.port.UserAdministrationTransaction;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
@@ -59,6 +60,7 @@ class PasskeyRegistrationIT {
 	private static final String KEYSTORE_PASSWORD = "disposable-fixture-only";
 	private final String username = "passkey" + UUID.randomUUID().toString().replace("-", "");
 	private final String password = UUID.randomUUID().toString();
+	private final String administratorPassword = UUID.randomUUID().toString();
 	private ConfigurableApplicationContext application;
 	private DatabaseFixture database;
 	private Playwright playwright;
@@ -93,7 +95,7 @@ class PasskeyRegistrationIT {
 							"mqtt.broker.host=127.0.0.1", "mqtt.broker.port=" + port,
 							"mqtt.consumer.enabled=false", "mqtt.producer.enabled=false",
 							"camel.component.paho.broker-url=tcp://127.0.0.1:" + port,
-							"BOOTSTRAP_ADMIN_USERNAME=fixture-admin", "BOOTSTRAP_ADMIN_PASSWORD=" + UUID.randomUUID())
+							"BOOTSTRAP_ADMIN_USERNAME=fixture-admin", "BOOTSTRAP_ADMIN_PASSWORD=" + administratorPassword)
 							.applyTo(context))
 					.run("--spring.config.location=classpath:/application.yml", "--spring.config.import=",
 							"--spring.config.additional-location=");
@@ -127,6 +129,43 @@ class PasskeyRegistrationIT {
 						database.close();
 					}
 				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(150)
+	void testAdminCanPersistIndependentPasskeySwitchesWithoutJavascriptOrGenericConfirmation() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_REGISTRATION, () -> {
+			var features = application.getBean(PasskeyFeatureService.class);
+			try (var context = browser.newContext(new Browser.NewContextOptions()
+					.setIgnoreHTTPSErrors(false).setJavaScriptEnabled(false))) {
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				login(page, "fixture-admin", administratorPassword, "/admin/ui");
+				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Passkeys instellen")).click();
+				assertEquals(0, page.locator("input[name=confirmed]").count());
+				page.locator("input[name=registrationEnabled]").uncheck();
+				page.locator("#administratorPassword").fill(administratorPassword);
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Instellingen opslaan")).click();
+				page.getByRole(AriaRole.STATUS).waitFor();
+				assertEquals(false, features.current().registrationEnabled());
+				assertEquals(true, features.current().loginEnabled());
+				page.reload();
+				assertEquals(false, page.locator("input[name=registrationEnabled]").isChecked());
+				page.locator("input[name=loginEnabled]").uncheck();
+				page.locator("#administratorPassword").fill(administratorPassword);
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Instellingen opslaan")).click();
+				page.getByRole(AriaRole.STATUS).waitFor();
+				assertEquals(false, features.current().loginEnabled());
+				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				assertEquals(1, page.locator("#management-password").count());
+				logout(page);
+				assertEquals(0, page.locator("#passkey-login").count());
+			} finally {
+				var actor = application.getBean(HttpUserRepository.class).findByUsername("fixture-admin").orElseThrow();
+				features.change(actor.id(), actor.sessionRevision(), administratorPassword,
+						features.current().revision(), true, true);
 			}
 		});
 	}
@@ -479,14 +518,14 @@ class PasskeyRegistrationIT {
 	static class FixtureSettings {
 		@Bean
 		@Primary
-		PasskeyRegistrationSettings fixturePasskeyRegistrationSettings() {
-			return new PasskeyRegistrationSettings(true, BASE);
+		PasskeyRegistrationSettings fixturePasskeyRegistrationSettings(PasskeyFeatureService features) {
+			return new PasskeyRegistrationSettings(features::registrationEnabled, BASE);
 		}
 
 		@Bean
 		@Primary
-		PasskeyLoginSettings fixturePasskeyLoginSettings() {
-			return new PasskeyLoginSettings(true, BASE);
+		PasskeyLoginSettings fixturePasskeyLoginSettings(PasskeyFeatureService features) {
+			return new PasskeyLoginSettings(features::loginEnabled, BASE);
 		}
 	}
 }

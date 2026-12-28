@@ -13,7 +13,9 @@
     <aside th:replace="~{admin/users/fragments :: requestFeedback}"></aside>
     <p role="alert" th:unless="${errors.isEmpty()}">Controleer de gemarkeerde velden. Wachtwoorden worden niet bewaard; vul ze zo nodig opnieuw in.</p>
     <section th:replace="~{admin/users/fragments :: metadata(${account})}"></section>
-    <aside th:replace="~{admin/users/fragments :: effects}"></aside>
+    <th:block th:if="${operation != 'roles'}">
+      <aside th:replace="~{admin/users/fragments :: effects}"></aside>
+    </th:block>
     <p th:if="${operation == 'password'}" class="notice">Een gewone wachtwoordreset behoudt bestaande passkeys.
       Dit is geen volledig credentialherstel; andere niet-ingetrokken passkeys kunnen daarna nog aanmelden.</p>
     <p class="notice" th:if="${ownAccount and (operation == 'password' or operation == 'roles')}">
@@ -43,7 +45,9 @@
           aria-describedby="username-error" th:attr="aria-invalid=${errors.containsKey('username') ? 'true' : null}">
         <p class="field-error" id="username-error" th:text="${errors.get('username')}"></p>
       </div>
-      <div th:replace="~{admin/users/fragments :: confirmation}"></div>
+      <th:block th:if="${operation != 'roles'}">
+        <div th:replace="~{admin/users/fragments :: confirmation}"></div>
+      </th:block>
       <button type="submit" th:class="${operation == 'delete' ? 'danger' : 'primary'}"
         th:text="${operation == 'roles' ? 'Rollen opslaan' : (operation == 'password' ? 'Wachtwoord vervangen' : (operation == 'delete' ? 'Permanent verwijderen' : 'Accountstatus opslaan'))}"></button>
     </form>
