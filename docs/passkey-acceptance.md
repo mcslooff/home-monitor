@@ -16,7 +16,7 @@ compatibiliteit van alle versies, apparaten of providers.
 De bevestiging betreft de bestaande private devbaseline
 `localhost/home-monitor:settings136-771bed173302`, broncode
 `771bed173302cf9289a4c6925c3b740cd2418dd8`; de aanvullende #122-feedback is
-nog niet live uitgerold of op die fysieke clients herhaald.
+later afzonderlijk uitgerold, maar niet door de agent op die fysieke clients herhaald.
 
 Deze stap verbetert alleen browserfeedback en regressiedekking. Geen nieuwe
 cryptografische verifier, algoritmenkeuze, origin, RP ID, migratie of
@@ -190,18 +190,28 @@ Daarna weigerde de coveragegate oude captures uit een eerdere build die niet
 meer bij de gewijzigde JS-bronnen pasten. De volledige schone run hierboven
 lost dat op zonder controles over te slaan of gates te versoepelen. Logs:
 `/tmp/opencode/122-focused-verify.log` en `/tmp/opencode/122-clean-verify.log`.
+Deze tijdelijke lokale logs zijn na de latere hostherstart verdwenen; het
+gepubliceerde CI-rapport en het beschermde deploymentrecord blijven bewaard.
 
 Geteste werkboom op `feature/122-passkey-acceptance-runbook`, tegen main `9a27b5e`;
-de productie-/testwijzigingen zijn op dit moment nog niet gecommit:
+na verificatie ongewijzigd vastgelegd als codecommit
+`81e4786fce16be8febbb93dec5e766f65750adbf`:
 
 - SHA-256 van `git diff --binary 9a27b5e -- src/main src/test pom.xml`:
   `0a5932cd7bf0cfb126cb85b2920a9611c3f9a91acb9c3750bc59452ffd8fd65c`.
 - Geteste `target/bme680-0.0.1-SNAPSHOT.jar`, SHA-256:
   `a6388214eeb66575dae51cf3d2d95e11ff6b93e9ed74a6207f5d5830fdef78d0`.
 
-Geen nieuwe hosted CI-run, push/PR, deployment of fysieke clientherhaling voor
-deze aanvullende feedbackwijziging. Die stappen blijven afzonderlijk; de
-412 lokale tests zijn geen vervanging van toekomstige hosted CI/review.
+De eigenaar heeft daarna commit, push, PR en lokale deployment afzonderlijk
+goedgekeurd. [PR #138][pr] is aangemaakt met `Closes #122`; geen automatische merge.
+De eigenaar heeft PR #138 daarna gemergd.
+De 412 lokale tests zijn geen vervanging van hosted CI/review. Een nieuwe
+fysieke Windows-/Androidceremonie is niet door de agent uitgevoerd.
+Beide hosted builds en dependencyreview op codecommit `81e4786` zijn groen.
+De afzonderlijke coverageworkflow heeft het [CI-rapport][coverage] gepubliceerd:
+gecombineerde JVM-linecoverage **93,2%**, branchcoverage **79,6%**.
+Uitvoerbare-JAR-subprocessen zijn daarin niet geïnstrumenteerd; er is geen
+nieuwe coverage-minimumdrempel toegevoegd.
 
 ## Afzonderlijk goed te keuren private uitrol-/smokeplan
 
@@ -254,6 +264,68 @@ V12-binary is niet automatisch het juiste rollbackdoel: die kent de duurzame
 schakelaars niet. Een artifactrollback herstelt geen verloren data of fout
 teruggezette intrekkingen.
 
+### Afzonderlijk goedgekeurde #122-uitrol — 28 december 2026
+
+De eigenaar heeft het bovenstaande plan voor de lokale uitrol afzonderlijk
+goedgekeurd. `home-monitor-dev` draait
+**`localhost/home-monitor:accept122-81e4786fce16`**, exact codecommit
+**`81e4786fce16be8febbb93dec5e766f65750adbf`**, met de hierboven vastgelegde
+geteste JAR-checksum. Geen automatische merge.
+
+- Alle **dertien migratiebestanden zijn ongewijzigd**; schema blijft V13. Geen
+  nieuwe migratie, schema-/grantcorrectie of Flyway-repair.
+- Vooraf zijn de benodigde tabel-UPDATE-grants read-only bevestigd.
+  Een versleutelde backup is netwerkgeïsoleerd hersteld. Zowel de kandidaat als
+  de concrete vorige V13-binary starten daarop zonder tabelinhoud te veranderen.
+- Na graceful stop/drain (`drained=true pending=0`) is een tweede coherente
+  backup gemaakt, geïsoleerd hersteld en exact vergeleken vóór de kandidaatstart.
+- **167313 bestaande meetrijen**, accounts, rollen, MQTT-/weatherhistorie,
+  reserveringen, checkpoints, Flyway-history en de volledige credentialstaat
+  zijn bij omschakeling inhoudelijk behouden. De snapshot bevat twee
+  passkeyhandletabellerijen en drie credentialrijen; geen rij opnieuw gebonden,
+  aangemaakt, ingetrokken of hersteld door de deployment.
+- **Registratie en passkeylogin blijven ingeschakeld**, beide `true`,
+  configuratierevisie `1`. De uitrol overschrijft de eigenaarskeuzes niet met
+  historische disabled-defaults.
+- Runtimebasis, effectieve environment, gebruiker/keep-id, netwerk, mounts,
+  limieten en cookie-/proxyconfiguratie zijn behouden. Bij-Houden en de
+  Home Monitor-proxy zijn tijdens de uitrol niet herstart of gewijzigd.
+- Beide hosted codebuilds en dependencyreview zijn groen. De deployment
+  startte op basis van de lokale 412 tests plus de geïsoleerde restoreproef;
+  de hosted builds zijn daarna succesvol afgerond.
+
+Vorige container **`home-monitor-dev-before-passkey122-20261228t101029z`** en de
+versleutelde backups/herstelsleutel blijven behouden. Het private record staat in
+`~/.local/state/home-monitor/backups/deployment-passkey122-20261228T101029Z.json`.
+Eindrooktest geslaagd:
+
+- Vertrouwde HTTPS-wachtwoordlogin/logout, sessie-ID-wissel en rootcookie zijn
+  met én zonder JavaScript gecontroleerd. De huidige ADMIN-instellingen en het
+  eigen overzicht zijn alleen bekeken; wachtwoordbevestiging leverde uitsluitend
+  kortlevend sessiebewijs op, dat met logout is verwijderd.
+- Anonieme passkey-options met vaste RP ID/vereiste UV en vervolgens annuleren
+  slagen. Geen authenticatorprompt, assertion of echte credentialoperatie uitgevoerd;
+  dit is geen nieuwe fysieke Windows-/Android-passkeyloginacceptatie.
+- Beide gewijzigde JS-assets zijn via vertrouwde HTTPS inhoudelijk vergeleken.
+  De HTTPS-uitleg en status ná het registratieformulier zijn in de echte
+  browserpagina gecontroleerd. HTTP-/HTTPS-Basic-GETs en de MQTT-listener slagen,
+  zonder testpublicaties of credential-/rol-/flagwijzigingen.
+- De eerste metingcontrole viel vóór nieuwe normale sensorontvangst. De
+  begrensde herhaling ontving **19 normale nieuwe sensormetingen**, zonder
+  kunstmatige meetpublicaties. Bestaande historie, credentialstaat en instellingen
+  waren tijdens de eindcontrole behouden.
+- Bij hervatting na een latere hostherstart waren de tijdelijke `/tmp`-bestanden
+  en de geïsoleerde browsertrust al verdwenen. Alleen de op ID/pod gecontroleerde,
+  gestopte #122-restorecontainers, hun anonieme datavolume en de eigen pod zijn
+  daarna verwijderd. De oude containers van andere uitrollen zijn niet aangeraakt.
+- De vorige containerconfiguratie is beschermd vastgelegd vanuit de behouden
+  vorige container. Beide versleutelde backups zijn op checksum gecontroleerd en
+  de beschermde herstelsleutel is behouden. Dit bewijst geen off-host DR.
+- De herstartte live container heeft nog dezelfde kandidaat-ID/revisionlabel en
+  exact dezelfde JAR-checksum. Read-only nacontrole: V13, registratie/login beide
+  `true` op revisie `1`, drie credentialrijen, vertrouwde HTTPS-loginpagina HTTP 200.
+  Dit is een beperkte herstartnacontrole, geen volledige reboot-/clientacceptatie.
+
 ## Verlies, restore en toekomstige domeinmigratie
 
 - Gebruik [eigen beheer en gecontroleerd herstel](passkey-management-recovery.md):
@@ -278,3 +350,5 @@ teruggezette intrekkingen.
   vereisen expliciete contractreview.
 
 [parent]: https://github.com/mcslooff/home-monitor/issues/112
+[pr]: https://github.com/mcslooff/home-monitor/pull/138
+[coverage]: https://github.com/mcslooff/home-monitor/pull/138#issuecomment-8146942565
