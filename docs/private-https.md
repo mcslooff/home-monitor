@@ -3,8 +3,10 @@
 **Status: live geactiveerd op 24 december 2026 na expliciete toestemming.**
 Home Monitor is bereikbaar op **https://pai01.home:8443/login**.
 De eigenaar bevestigt werkende login en navigatie op desktop en mobiel.
-Exacte OS-/browsercombinaties zijn niet opgegeven.
-Passkeys zelf zijn nog niet geïmplementeerd/geactiveerd.
+Dit betreft de historische #114-basis; toen waren exacte OS-/browsercombinaties
+niet opgegeven en waren passkeys nog niet geïmplementeerd/geactiveerd.
+De latere implementatie en werkelijke Windows-/Androidacceptatie staan bij
+[#122](passkey-acceptance.md); de netwerk-/CA-grenzen uit dit runbook blijven gelden.
 Bij menselijke controle is een Basic-/formulierloginconflict gevonden; de
 [browser-entrycorrectie](#browser-entry-en-csrf-correctie) is getest; de eigenaar
 bevestigt na toepassing dat redirect, login en alle navigatie werken.

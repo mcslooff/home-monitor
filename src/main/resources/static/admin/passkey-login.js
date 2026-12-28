@@ -19,6 +19,7 @@
     let active = null;
     let cancelled = false;
     class ServerFailure extends Error {}
+    class NetworkFailure extends Error {}
 
     async function post(url, body, signal) {
         const headers = { "Content-Type": "application/json", "Accept": "application/json" };
@@ -29,8 +30,13 @@
         if (signal?.aborted) network.abort();
         const timeout = setTimeout(abort, 15000);
         try {
-            const response = await fetch(url, { method: "POST", credentials: "same-origin", cache: "no-store",
-                redirect: "error", headers, body: JSON.stringify(body), signal: network.signal });
+            let response;
+            try {
+                response = await fetch(url, { method: "POST", credentials: "same-origin", cache: "no-store",
+                    redirect: "error", headers, body: JSON.stringify(body), signal: network.signal });
+            } catch {
+                throw new NetworkFailure();
+            }
             const data = await response.json();
             if (!response.ok) throw new ServerFailure(data.message || "Open de loginpagina opnieuw of gebruik je wachtwoord.");
             return data;
@@ -106,10 +112,19 @@
         } catch (failure) {
             if (completing && !(failure instanceof ServerFailure)) {
                 status.textContent = "Geen bevestiging ontvangen. Open de loginpagina opnieuw om je sessie te controleren. Herhaal niet automatisch.";
-            } else if (cancelled || failure.name === "AbortError" || failure.name === "NotAllowedError") {
+            } else if (cancelled) {
                 status.textContent = "Passkeyaanmelding geannuleerd of verlopen. Je kunt je wachtwoord gebruiken.";
+            } else if (failure instanceof NetworkFailure) {
+                status.textContent = "Geen verbinding of geen tijdig antwoord van de server. Gebruik je wachtwoord en probeer later bewust opnieuw.";
+            } else if (failure.name === "NotAllowedError") {
+                status.textContent = "De browser heeft de passkeyaanmelding niet toegestaan of het verzoek is verlopen. "
+                    + "Controleer of HTTPS zonder certificaatwaarschuwing opent en je passkeyprovider beschikbaar is. "
+                    + "Je kunt je wachtwoord gebruiken.";
+            } else if (failure.name === "AbortError") {
+                status.textContent = "Het aanmeldverzoek is afgebroken of verlopen. Je kunt je wachtwoord gebruiken.";
             } else if (failure.name === "NotSupportedError" || failure.name === "SecurityError") {
-                status.textContent = "Deze authenticator kan hier niet aanmelden. Gebruik je wachtwoord.";
+                status.textContent = "De browser of authenticator kan hier niet aanmelden. "
+                    + "Controleer de vertrouwde HTTPS-verbinding en gebruik je wachtwoord.";
             } else {
                 status.textContent = failure instanceof ServerFailure ? failure.message
                     : "Passkeyaanmelding is niet gelukt. Open de loginpagina opnieuw of gebruik je wachtwoord.";

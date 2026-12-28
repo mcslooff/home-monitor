@@ -760,6 +760,9 @@ De **code- en devbaseline is V13**.
 De afzonderlijk goedgekeurde [#136-uitrol](passkey-settings.md) op 28 december
 2026 voegt een duurzame beheeroptie voor registratie en passkeylogin toe.
 Beide functies blijven uitgeschakeld; de beheerder kan ze afzonderlijk aanzetten.
+Dit beschrijft de stand tijdens de #136-uitrol. De eigenaar heeft daarna
+registratie/login ingeschakeld en Windows/Chrome/Windows Hello en Android/Chrome
+als werkend bevestigd; zie [de #122-clientmatrix en het uitrol-/smokeplan](passkey-acceptance.md).
 De afzonderlijk goedgekeurde
 [#121-uitrol](passkey-management-recovery.md#afzonderlijk-goedgekeurde-deployment-naar-home-monitor-dev)
 op 27 december 2026 voegt eigen passkeybeheer en gecontroleerd credentialherstel

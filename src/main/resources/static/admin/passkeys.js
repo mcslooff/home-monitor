@@ -19,6 +19,7 @@
     let busy = false;
     let manuallyCancelled = false;
     class ServerFailure extends Error {}
+    class NetworkFailure extends Error {}
 
     async function post(url, body) {
         const headers = { "Content-Type": "application/json", "Accept": "application/json" };
@@ -26,10 +27,15 @@
         const network = new AbortController();
         const timeout = setTimeout(() => network.abort(), 15000);
         try {
-            const response = await fetch(url, {
-                method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
-                headers, body: JSON.stringify(body), signal: network.signal
-            });
+            let response;
+            try {
+                response = await fetch(url, {
+                    method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+                    headers, body: JSON.stringify(body), signal: network.signal
+                });
+            } catch {
+                throw new NetworkFailure();
+            }
             const data = await response.json();
             if (!response.ok) throw new ServerFailure(data.message || "Het verzoek kon niet worden bevestigd. Open het overzicht opnieuw.");
             return data;
@@ -78,7 +84,9 @@
             await post(event.currentTarget.action, { password });
             window.location.reload();
         } catch (failure) {
-            status.textContent = failure instanceof ServerFailure ? failure.message
+            status.textContent = failure instanceof NetworkFailure
+                ? "Geen verbinding of geen tijdig antwoord van de server. Je wachtwoord is niet bewaard; probeer later bewust opnieuw."
+                : failure instanceof ServerFailure ? failure.message
                 : "Bevestiging niet ontvangen. Open het overzicht opnieuw; je wachtwoord is niet bewaard.";
         } finally {
             setBusy(false);
@@ -130,10 +138,19 @@
             if (completing) {
                 status.textContent = "De opslag is niet bevestigd. De passkey kan al zijn opgeslagen. "
                     + "Open het actuele overzicht en registreer niet automatisch opnieuw.";
-            } else if (failure.name === "AbortError" || failure.name === "NotAllowedError" || manuallyCancelled) {
+            } else if (manuallyCancelled) {
                 status.textContent = "Registratie geannuleerd of verlopen. Je wachtwoordlogin blijft bruikbaar.";
+            } else if (failure instanceof NetworkFailure) {
+                status.textContent = "Geen verbinding of geen tijdig antwoord van de server. Gebruik je wachtwoord en probeer later bewust opnieuw.";
+            } else if (failure.name === "NotAllowedError") {
+                status.textContent = "De browser heeft de registratie niet toegestaan of het verzoek is verlopen. "
+                    + "Controleer of HTTPS zonder certificaatwaarschuwing opent en je passkeyprovider beschikbaar is. "
+                    + "Je wachtwoordlogin blijft bruikbaar.";
+            } else if (failure.name === "AbortError") {
+                status.textContent = "Het registratieverzoek is afgebroken of verlopen. Je wachtwoordlogin blijft bruikbaar.";
             } else if (failure.name === "NotSupportedError" || failure.name === "SecurityError") {
-                status.textContent = "Deze authenticator kan hier geen geschikte passkey registreren. Gebruik je wachtwoord.";
+                status.textContent = "De browser of authenticator kan hier geen geschikte passkey registreren. "
+                    + "Controleer de vertrouwde HTTPS-verbinding en gebruik zo nodig je wachtwoord.";
             } else {
                 status.textContent = failure instanceof ServerFailure ? failure.message
                     : "Registratie niet bevestigd. Controleer het overzicht voordat je bewust opnieuw begint.";

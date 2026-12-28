@@ -7,6 +7,9 @@ Geen passkeyfunctie, dependency, configuratie of databaseschema wordt hiermee
 ingeschakeld. Geen live registratie, DNS-/CA-wijziging of deployment toegestaan.
 De onderstaande keuzes zijn het implementatiecontract na goedkeuring van deze
 wijziging; werkelijk client-/HTTPS-bewijs volgt bij #114 en #122.
+De implementatie-/clientresultaten zijn inmiddels gebundeld bij
+[#122](passkey-acceptance.md). De oorspronkelijke contractgrenzen hieronder
+blijven gelden; deze stap verruimt geen RP/origin of verificatiebeleid.
 
 ## 1. Keuzes in het kort
 

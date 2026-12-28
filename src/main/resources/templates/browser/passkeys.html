@@ -11,6 +11,8 @@
     <h1>Mijn passkeys</h1>
     <p>Beheer passkeys van je eigen account of voeg een passkey toe. Je wachtwoord blijft bruikbaar.
       De privésleutel en eventuele biometrie blijven bij je authenticator.</p>
+    <p>Deze HTTPS-pagina moet zonder certificaatwaarschuwing openen.
+      Een waarschuwing negeren is niet voldoende voor passkeys; laat zo nodig de interne CA op je apparaat vertrouwen.</p>
     <p th:unless="${registrationEnabled}" role="status">Passkeyregistratie is nog niet ingeschakeld.</p>
     <p th:if="${registrationEnabled and !registrationSecure}" role="status">
       Gebruik hiervoor de vertrouwde HTTPS-pagina:
@@ -20,7 +22,6 @@
       Aanmelden met je bestaande wachtwoord blijft beschikbaar.</p></noscript>
     <div th:if="${registrationSecure}" id="passkey-controls" th:attr="data-confirmed=${confirmed}">
       <p id="passkey-support" role="status">Controleer of je browser passkeyregistratie ondersteunt.</p>
-      <p id="passkey-status" role="status" aria-live="polite"></p>
       <form class="form-stack" id="passkey-confirm" th:action="@{/account/passkeys/reauthenticate}" method="post">
         <h2>Bevestig je identiteit</h2>
         <p>Bevestig je huidige wachtwoord opnieuw. Deze bevestiging is maximaal vijf minuten geldig.</p>
@@ -39,6 +40,7 @@
         <button type="submit" disabled data-passkey-enable>Passkey toevoegen</button>
         <button id="passkey-cancel" type="button" disabled>Annuleren</button>
       </form>
+      <p id="passkey-status" role="status" aria-live="polite"></p>
       <a th:href="@{/account/passkeys}">Actueel overzicht openen</a>
     </div>
   </section>

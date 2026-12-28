@@ -2,6 +2,10 @@
 
 ## Status en grenzen
 
+De resultaten van deze #115-stap en de V12-uitrol zijn historisch.
+Zie [#122: clientacceptatie, regressies en uitrolplan](passkey-acceptance.md)
+voor de latere eigenaarsacceptatie en de operationele privilege-/trustvoorwaarden.
+
 Implementatie voor de gedeelde `/login`, volgens het
 [RP-/accountcontract](passkey-contract.md). **Standaard uitgeschakeld**:
 `passkeys.login.enabled=false`. Sinds [#136](passkey-settings.md) dienen deze vlag

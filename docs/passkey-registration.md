@@ -1,15 +1,18 @@
 # Registratie van een eigen passkey (#120)
 
-Deze stap implementeert registratie, **niet passkeylogin**. Registratie staat
-standaard uit (`passkeys.registration.enabled=false`). Er is geen live
-uitrol, credentialregistratie of accountmutatie uitgevoerd.
+Dit document beschrijft de historische #120-stap: registratie, **niet passkeylogin**.
+De toenmalige test-/uitrolclaims hieronder zijn geen actuele statusweergave.
+Sinds V13 is `passkeys.registration.enabled=false` alleen een initiële waarde;
+de duurzame beheerkeuze is leidend. Zie [beschikbaarheidsbeheer](passkey-settings.md)
+en de [actuele clientacceptatie en uitrolgrenzen (#122)](passkey-acceptance.md).
 
 ## Gebruikersflow
 
 1. Meld normaal aan met het bestaande wachtwoord. USER en/of ADMIN mogen hun
    **eigen** passkeys registreren; SENSOR-only krijgt geen webtoegang.
-2. Na afzonderlijke activering verschijnt **Mijn passkeys** in de gedeelde
-   navigatie. Gebruik de vertrouwde origin `https://pai01.home:8443`.
+2. Open **Mijn passkeys** in de gedeelde navigatie. Eigen beheer blijft sinds #136
+   zichtbaar bij uitgeschakelde registratie; toevoegen vereist afzonderlijke
+   activering. Gebruik de vertrouwde origin `https://pai01.home:8443`.
 3. Bevestig het eigen actuele wachtwoord opnieuw. Een gewone sessie of het
    openen van een pagina verlengt deze bevestiging niet.
 4. Kies een herkenbaar label en druk bewust op **Passkey toevoegen**.

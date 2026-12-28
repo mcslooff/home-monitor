@@ -129,22 +129,25 @@ V6, veilige diagnostiek en operationele grenzen, en de
 [lokale verificatie van de UI-basis](docs/admin-ui-foundation.md) voor testbewijs
 en resterende verificatiegaten.
 
-Passkeys naast wachtwoorden zijn gepland in #112. Het
+Passkeys naast wachtwoorden zijn geïmplementeerd voor #112. Het
 [RP-/account-/librarycontract uit #113](docs/passkey-contract.md) beschrijft de
-beoogde private HTTPS-integratie voor `pai01.home`, accountbinding en herstel.
-[Passkeylogin uit #115](docs/passkey-login.md) is afzonderlijk opt-in en standaard
-uitgeschakeld (`passkeys.login.enabled=false`). De
-[eigen passkeyregistratie uit #120](docs/passkey-registration.md) is afzonderlijk
-opt-in en standaard uitgeschakeld; er is geen live activering uitgevoerd.
+private HTTPS-integratie voor `pai01.home`, accountbinding en herstel.
+[Passkeylogin uit #115](docs/passkey-login.md) en
+[eigen passkeyregistratie uit #120](docs/passkey-registration.md) zijn
+afzonderlijk opt-in. Sinds V13 beheert een ADMIN de duurzame keuzes via
+[Beheer → Passkeys instellen](docs/passkey-settings.md); opstartflags zijn alleen
+initiële waarden en standaard uit.
 Wachtwoordlogin en Basic/JSON-/SENSOR-clients blijven behouden.
 De [duurzame opslag en accountlifecycle uit #119](docs/passkey-storage.md)
-voegen alleen schema V12 en interne use-cases toe, geen browserceremonies.
-Het [private-HTTPS-runbook uit #114](docs/private-https.md) en de niet-actieve
-voorbeelden onder `config/private-https/` bereiden DNS, interne CA, proxy en
-Secure-cookies voor. De afzonderlijk goedgekeurde devinrichting is nu actief op
+leggen de V12-credentialbindingen vast; V13 voegt de beschikbaarheidskeuzes toe.
+Het [private-HTTPS-runbook uit #114](docs/private-https.md) en de
+voorbeelden onder `config/private-https/` beschrijven DNS, interne CA, proxy en
+Secure-cookies. De afzonderlijk goedgekeurde devinrichting is actief op
 **https://pai01.home:8443/login**, met een eigen Nginx-instantie en leaf/key onder
-de bestaande CA; Bij-Houden behoudt 443. Passkeys blijven uit. De eigenaar heeft
-desktop en mobiel bevestigd; zie het live bewijs en de beheergrenzen in het runbook.
+de bestaande CA; Bij-Houden behoudt 443. De eigenaar heeft passkeys als werkend
+gevalideerd in Chrome op Windows met Windows Hello en Chrome op Android.
+Zie de [clientmatrix, regressies en het private uitrolplan (#122)](docs/passkey-acceptance.md)
+voor de precieze bewijsscope en ongeteste combinaties.
 
 **Begin als beheerder bij het [bedieningsrunbook](docs/operations.md#dagelijks-browserbeheer).**
 Daar staan de normale accounttaken, tweede-ADMIN-inrichting, veilige vervolgstappen

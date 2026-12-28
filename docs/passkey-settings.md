@@ -1,5 +1,10 @@
 # Passkeys instellen en eenvoudiger rollenbeheer (#136)
 
+De uitrolgegevens hieronder beschrijven de afzonderlijk goedgekeurde #136-uitrol,
+waarbij beide functies uit bleven. De eigenaar heeft ze daarna ingeschakeld en
+Chrome op Windows/Windows Hello en Chrome op Android als werkend gevalideerd.
+Zie [de #122-clientmatrix en het volgende uitrolplan](passkey-acceptance.md).
+
 ## Gebruik
 
 Ga als ADMIN op `https://pai01.home:8443` naar **Beheer → Passkeys instellen**.
