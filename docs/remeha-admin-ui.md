@@ -178,3 +178,60 @@ collectiefouten aan de status toevoegen zodra de collector bestaat.
    Geen CI-/Sonar-resultaat voor deze nog lokale wijzigingen.
 
 Logs: `/tmp/opencode/home-monitor-141-{unit-tests,verify,coverage-recheck}.log`.
+
+## Afzonderlijk goedgekeurde deployment — 29 december 2026
+
+De eigenaar heeft commit, push, PR en deployment naar `home-monitor-dev`
+uitdrukkelijk goedgekeurd. [PR #154](https://github.com/mcslooff/home-monitor/pull/154)
+bevat codecommit **`3b5e0d056d08e5faee0116d20daecf4b9aebcca9`**.
+Beide hosted builds en dependencyreview op die codecommit zijn groen.
+Geen automatische merge uitgevoerd.
+
+De devcontainer draait **`localhost/home-monitor:ui141-3b5e0d056d08`** met
+schema **V14**. Exacte geteste/geïnstalleerde JAR-SHA-256:
+`af25b0ab9e02d3afc881086e7c18b46f25d696e2721f908ce8ddedc5d2b1844a`.
+
+- De eigenaar heeft vooraf het beperkte CREATE/UPDATE-recht op
+  `homemonitor.remeha_authentication` toegevoegd; dit is read-only bevestigd.
+  Geen andere grants zijn tijdens de uitrol gewijzigd.
+- Een versleutelde preflightbackup is netwerkgeïsoleerd hersteld.
+  V13→V14 behield de inhoud van alle zeventien bestaande tabellen; de concrete
+  vorige binary startte eveneens op V14 zonder inhoudswijziging.
+- Een eerste omschakeling stopte vóór kandidaatstart op een afwijkende
+  containergebruiker. De oude app is automatisch herstart. Een aanvullende
+  configuratieproef ontdekte dat Podman-clone ook host networking niet behield.
+  De definitieve kandidaat is daarom vooraf aangemaakt met de oorspronkelijke
+  expliciete opties, daarna vergeleken op environment, gebruiker/ID-mapping,
+  netwerk, mounts, command en relevante limieten.
+- Bij de definitieve omschakeling is de oude writer graceful gestopt met
+  `drained=true pending=0`. Een **verse** versleutelde cutoverbackup is geïsoleerd
+  hersteld, exact vergeleken en opnieuw met de kandidaat gestart vóór live start.
+  De dertien oude migratiebestanden zijn byte-identiek; geen Flyway-repair,
+  schema-downgrade of restore over de live database.
+- **175153 bestaande meetrijen** zijn inhoudelijk behouden. Ook vaste identity-,
+  credential-, reserverings-, configuratie- en checkpointgegevens zijn
+  vergeleken. De geïsoleerde proef dekt behoud van weatherhistorie; de bestaande
+  live KNMI-worker blijft zijn normale voortgang/toevoegingen uitvoeren.
+  Tijdens de eindcontrole kwamen **20 normale nieuwe metingen** binnen,
+  zonder kunstmatige HTTP-/MQTT-meetpublicaties.
+- Vertrouwde HTTPS-wachtwoordlogin/logout, sessie-ID-wissel,
+  Secure/HttpOnly/SameSite=Lax-rootcookie, read-only Remeha-beheer,
+  het beheeroverzicht, de exacte JS-asset en HTTPS-Basic-GET zijn gecontroleerd.
+  De publieke CA is aan de bekende fingerprint getoetst. Geen private sleutel
+  gelezen, certificaatcontrole uitgeschakeld of globale trust gewijzigd.
+- Home Monitor-proxy en beide Bij-Houden-diensten behielden hun PID/starttijd.
+  Passkeyregistratie en -login bleven beide `true`, configuratierevisie `1`.
+- **Remeha blijft ongeconfigureerd en uit:** geen account/wachtwoord/tokens,
+  revisie `0`, geen authenticatieblokkade. Er is geen Remeha-login uitgevoerd.
+  De externe Remeha-keyfile is niet geprovisioneerd; die moet volgens het
+  sleutelrunbook worden ingericht voordat credentialvalidatie kan slagen.
+  Periodieke uitlezing is nog geen onderdeel van deze versie.
+
+De vorige container
+`home-monitor-dev-before-ui141-20261228t143435z`, drie geldige versleutelde
+backups en de beschermde herstelsleutel blijven behouden. De actieve
+cutoverbackup staat als `cutover-try2` in het private record
+`~/.local/state/home-monitor/backups/deployment-ui141-20261228T143435Z.json`.
+De eigen tijdelijke restorecontainers/pod/datavolume, losse JAR-/credential-
+en sessiebestanden zijn verwijderd. De door de eigenaar aangeleverde publieke
+CA-kopie blijft beschikbaar; er is geen nieuwe clienttrust geïnstalleerd.
