@@ -36,8 +36,9 @@
     <section class="panel" aria-labelledby="remeha-credentials-title">
       <h2 id="remeha-credentials-title" th:text="${remeha.configured() ? 'Credentials vervangen of opnieuw valideren' : 'Credentials valideren'}"></h2>
       <p>Gebruik de vertrouwde HTTPS-pagina. De externe encryptiesleutel moet vooraf via REMEHA_KEY_FILE zijn ingericht.
-        Account, wachtwoord en tokens worden nooit teruggetoond.</p>
-      <p>Een mislukte validatie slaat de ingevoerde credentials niet op en behoudt eventuele eerder gevalideerde credentials.
+        Het e-mailadres blijft binnen je beheersessie ingevuld, ook na een mislukte validatie.
+        Uitloggen wist dit geheugensteuntje. Wachtwoord en tokens worden nooit teruggetoond.</p>
+      <p>Een mislukte validatie slaat geen nieuwe credentials in de database op en behoudt eventuele eerder gevalideerde credentials.
         Een geslaagde validatie vervangt deze en zet uitlezen uit. Er is één loginpoging per ingediend formulier,
         zonder automatische retry. Bij wachttijd moet je later zelf opnieuw kiezen.</p>
       <form method="post" th:action="@{/admin/ui/remeha/validate}" autocomplete="off" data-once="true" data-sensitive-form>
@@ -45,7 +46,7 @@
         <input type="hidden" name="revision" th:value="${remeha.revision()}">
         <div class="field"><label for="remeha-account">Remeha-account (e-mailadres)</label>
           <input id="remeha-account" name="account" type="email" autocomplete="off" spellcheck="false"
-            autocapitalize="off" maxlength="254" data-sensitive-field required></div>
+            autocapitalize="off" maxlength="254" th:value="${account}" required></div>
         <div class="field"><label for="remeha-password">Remeha-wachtwoord</label>
           <input id="remeha-password" name="password" type="password" autocomplete="new-password" maxlength="1024" required></div>
         <button type="submit" class="primary" th:disabled="${remeha.operationInProgress()}">Valideren en opslaan</button>

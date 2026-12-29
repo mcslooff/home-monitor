@@ -48,12 +48,13 @@ public class DatabaseFixtureExtension implements ParameterResolver {
 		private final MariaDBContainer container;
 
 		private SharedServer() {
-			container = new MariaDBContainer("mariadb:11.8")
+			container = TestContainerResources.limited(new MariaDBContainer("mariadb:11.8")
 					.withDatabaseName("test").withUsername("test").withPassword(UUID.randomUUID().toString())
 					.withCopyFileToContainer(MountableFile.forClasspathResource("db/test/shared-databases.sql"),
-							"/docker-entrypoint-initdb.d/10-shared-test-databases.sql");
+							"/docker-entrypoint-initdb.d/10-shared-test-databases.sql"));
 			try {
 				container.start();
+				TestContainerResources.verify(container);
 			} catch (RuntimeException exception) {
 				container.close();
 				throw exception;

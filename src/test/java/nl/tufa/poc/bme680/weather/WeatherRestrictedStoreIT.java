@@ -33,6 +33,7 @@ import nl.tufa.poc.bme680.weather.domain.model.WeatherObservation;
 import nl.tufa.poc.bme680.weather.domain.model.WeatherParameter;
 import nl.tufa.poc.bme680.weather.domain.model.WeatherValue;
 import nl.tufa.poc.bme680.weather.domain.model.WeatherValue.Status;
+import nl.tufa.poc.bme680.TestContainerResources;
 import nl.tufa.poc.bme680.weather.domain.port.WeatherImportControl;
 import nl.tufa.poc.bme680.weather.domain.port.WeatherRepository;
 import nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.StoreResult;
@@ -51,8 +52,9 @@ class WeatherRestrictedStoreIT {
 
 	@BeforeAll
 	void start() {
-		database = new MariaDBContainer("mariadb:11.8");
+		database = TestContainerResources.limited(new MariaDBContainer("mariadb:11.8"));
 		database.start();
+		TestContainerResources.verify(database);
 		var root = new DriverManagerDataSource(database.getJdbcUrl(), "root", database.getPassword());
 		Flyway.configure().dataSource(root).cleanDisabled(true).load().migrate();
 		var jdbc = new JdbcTemplate(root);

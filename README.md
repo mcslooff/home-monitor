@@ -171,6 +171,11 @@ Voor eerste installatie, secrets, firmwarevoorwaarden, omschakeling en herstel:
 zie het [operationele runbook](docs/operations.md) en de
 [niet-geheime configuratievoorbeelden](config/runtime.env.example).
 
+Voor herhaalde, expliciet goedgekeurde code-only devuitrollen: zie het
+[backup/build/deploy-script](docs/dev-deployment.md). Dit bewaart een
+tijdgestempelde rollbackcontainer en versleutelde databasebackup, voert een
+nieuwe `clean verify` uit en bewaakt de omschakeling zonder commit/push.
+
 De `pom.xml` specificeert Java 21. Voor lokaal ontwikkelen heb je een JDK, Maven en MariaDB 11.8 LTS nodig. Voor de integratietests is standaard een Docker-compatibele containeromgeving nodig.
 
 De volledige `verify` gebruikt daarnaast Node 22 en npm om echte Chromium-

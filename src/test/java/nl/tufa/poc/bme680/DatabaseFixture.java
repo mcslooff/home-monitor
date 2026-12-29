@@ -51,9 +51,10 @@ public final class DatabaseFixture implements AutoCloseable {
 			return new DatabaseFixture(null, externalUrl,
 					requiredEnvironment("TEST_DATABASE_USERNAME"), requiredEnvironment("TEST_DATABASE_PASSWORD"));
 		}
-		MariaDBContainer container = new MariaDBContainer("mariadb:11.8");
+		MariaDBContainer container = TestContainerResources.limited(new MariaDBContainer("mariadb:11.8"));
 		try {
 			container.start();
+			TestContainerResources.verify(container);
 			return new DatabaseFixture(container, container.getJdbcUrl(),
 					container.getUsername(), container.getPassword());
 		} catch (RuntimeException e) {

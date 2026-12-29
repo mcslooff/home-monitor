@@ -1,6 +1,5 @@
 package nl.tufa.poc.bme680.remeha.infrastructure.auth;
 
-import java.io.IOException;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -35,11 +34,14 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaTokens;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthenticator;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
+import nl.tufa.poc.bme680.remeha.infrastructure.auth.RemehaAuthDiagnostics.CallbackPath;
+import nl.tufa.poc.bme680.remeha.infrastructure.auth.RemehaAuthDiagnostics.Step;
 
 /** Fixed provider endpoints; one flow per explicit invocation, no retry or password fallback. */
 public final class RemehaOAuthClient implements RemehaAuthenticator {
 	private static final String CLIENT_ID = "6ce007c6-0628-419e-88f4-bee2e6418eec";
 	private static final String CALLBACK = "com.b2c.remehaapp://login-callback";
+	private static final URI CALLBACK_TARGET = URI.create(CALLBACK);
 	private static final String POLICY = "B2C_1A_RPSignUpSignInNewRoomV3.1";
 	private static final String POLICY_PATH = "B2C_1A_RPSignUpSignInNewRoomv3.1";
 	private static final URI PROVIDER = URI.create("https://remehalogin.bdrthermea.net/bdrb2cprod.onmicrosoft.com/");
@@ -68,6 +70,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 	public RemehaTokens login(String account, String password) {
 		var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ORIGINAL_SERVER);
 		var http = client(cookies);
+		var diagnostics = new RemehaAuthDiagnostics("LOGIN");
 		long deadline = System.nanoTime() + budget.toNanos();
 		try {
 			String state = randomString(32);
@@ -82,86 +85,127 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 					Map.entry("code_challenge_method", "S256"), Map.entry("p", POLICY),
 					Map.entry("brand", "remeha"), Map.entry("lang", "en"), Map.entry("nonce", randomString(32)),
 					Map.entry("prompt", "login"), Map.entry("signUp", "False")));
-			var page = get(http, authorize, deadline, false);
+			var page = get(http, authorize, deadline, false, diagnostics, Step.AUTHORIZE);
 			int redirects = 0;
 			while (page.statusCode() >= 300 && page.statusCode() < 400) {
-				require(++redirects <= 3);
-				authorize = authorize.resolve(page.headers().firstValue("location").orElseThrow());
-				require(sameOrigin(authorize));
-				page = get(http, authorize, deadline, false);
+				diagnostics.require(++redirects <= 3, "REDIRECT_LIMIT");
+				diagnostics.expect("INVALID_AUTHORIZE_REDIRECT");
+				authorize = authorize.resolve(page.headers().firstValue("location")
+						.orElseThrow(() -> diagnostics.failure(Reason.RESPONSE, "MISSING_AUTHORIZE_LOCATION")));
+				diagnostics.require(sameOrigin(authorize), "AUTHORIZE_REDIRECT_ORIGIN");
+				page = get(http, authorize, deadline, false, diagnostics, Step.AUTHORIZE);
 			}
-			check(page.statusCode());
-			String requestId = page.headers().firstValue("x-request-id").orElseThrow();
-			require(requestId.length() <= 128 && !requestId.isBlank());
+			check(page.statusCode(), diagnostics);
+			String requestId = page.headers().firstValue("x-request-id")
+					.orElseThrow(() -> diagnostics.failure(Reason.RESPONSE, "MISSING_REQUEST_ID"));
+			diagnostics.require(requestId.length() <= 128 && !requestId.isBlank(), "INVALID_REQUEST_ID");
+			diagnostics.expect("TRANSACTION_ENCODING");
 			String transaction = "StateProperties=" + Base64.getUrlEncoder().withoutPadding()
 					.encodeToString(mapper.writeValueAsBytes(Map.of("TID", requestId)));
 			String csrf = cookies.getCookieStore().getCookies().stream()
-					.filter(c -> "x-ms-cpim-csrf".equals(c.getName())).findFirst().orElseThrow().getValue();
-			require(!csrf.isBlank() && csrf.length() <= 4096);
+					.filter(c -> "x-ms-cpim-csrf".equals(c.getName())).findFirst()
+					.orElseThrow(() -> diagnostics.failure(Reason.RESPONSE, "MISSING_CSRF_COOKIE")).getValue();
+			diagnostics.require(!csrf.isBlank() && csrf.length() <= 4096, "INVALID_CSRF_COOKIE");
 			var login = exchange(http, HttpRequest.newBuilder(endpoint(POLICY_PATH + "/SelfAsserted",
 					Map.of("tx", transaction, "p", POLICY_PATH)))
 					.header("x-csrf-token", csrf).header("Content-Type", "application/x-www-form-urlencoded")
 					.POST(HttpRequest.BodyPublishers.ofString(form(Map.of(
-							"request_type", "RESPONSE", "signInName", account, "password", password)))), deadline, true);
-			check(login.statusCode());
-			if (!"200".equals(json(login).path("status").asString())) {
-				throw new RemehaAuthFailure(Reason.AUTHENTICATION);
+							"request_type", "RESPONSE", "signInName", account, "password", password)))),
+					deadline, true, diagnostics, Step.CREDENTIALS);
+			check(login.statusCode(), diagnostics);
+			var loginStatus = json(login, diagnostics).path("status");
+			diagnostics.require(loginStatus.isString(), "MISSING_OR_INVALID_LOGIN_STATUS");
+			if (!"200".equals(loginStatus.asString())) {
+				throw diagnostics.failure(Reason.AUTHENTICATION, "CREDENTIALS_REJECTED");
 			}
 			var confirmed = get(http, endpoint(POLICY_PATH + "/api/CombinedSigninAndSignup/confirmed",
-					Map.of("rememberMe", "false", "csrf_token", csrf, "tx", transaction, "p", POLICY_PATH)), deadline, false);
+					Map.of("rememberMe", "false", "csrf_token", csrf, "tx", transaction, "p", POLICY_PATH)),
+					deadline, false, diagnostics, Step.CONFIRMATION);
 			if (confirmed.statusCode() != 302 && confirmed.statusCode() != 303) {
-				check(confirmed.statusCode());
-				throw new RemehaAuthFailure(Reason.RESPONSE);
+				check(confirmed.statusCode(), diagnostics);
+				throw diagnostics.failure(Reason.RESPONSE, "EXPECTED_CALLBACK_REDIRECT");
 			}
-			var callback = URI.create(confirmed.headers().firstValue("location").orElseThrow());
-			require(CALLBACK.equals(callback.getScheme() + "://" + callback.getRawAuthority())
-					&& (callback.getRawPath() == null || callback.getRawPath().isEmpty()) && callback.getRawFragment() == null);
-			var query = query(callback.getRawQuery());
-			require(state.equals(query.get("state")));
+			diagnostics.expect("INVALID_CALLBACK_URI");
+			var callback = URI.create(confirmed.headers().firstValue("location")
+					.orElseThrow(() -> diagnostics.failure(Reason.RESPONSE, "MISSING_CALLBACK_LOCATION")));
+			validateCallbackTarget(callback, diagnostics);
+			var query = query(callback.getRawQuery(), diagnostics);
+			diagnostics.require(state.equals(query.get("state")), "CALLBACK_STATE_MISMATCH");
 			String code = query.get("code");
-			require(code != null && !code.isBlank() && code.length() <= 16384);
-			return token(http, Map.of("grant_type", "authorization_code", "code", code,
-					"redirect_uri", CALLBACK, "code_verifier", verifier, "client_id", CLIENT_ID), null, deadline);
+			diagnostics.require(code != null && !code.isBlank() && code.length() <= 16384, "MISSING_OR_INVALID_CODE");
+			var tokens = token(http, Map.of("grant_type", "authorization_code", "code", code,
+					"redirect_uri", CALLBACK, "code_verifier", verifier, "client_id", CLIENT_ID), null, deadline, diagnostics);
+			diagnostics.completed();
+			return tokens;
 		} catch (RemehaAuthFailure failure) {
+			diagnostics.failed(failure);
 			throw failure;
 		} catch (Exception failure) {
-			throw new RemehaAuthFailure(Reason.RESPONSE);
+			var safe = new RemehaAuthFailure(Reason.RESPONSE);
+			diagnostics.failed(safe);
+			throw safe;
 		} finally {
 			cookies.getCookieStore().removeAll();
 			http.shutdownNow();
 		}
 	}
 
+	// Policy-only seam: never follow the callback or log its URI/query/fragment values.
+	static void validateCallbackTarget(URI callback, RemehaAuthDiagnostics diagnostics) {
+		String rawPath = callback.getRawPath();
+		CallbackPath path = rawPath == null || rawPath.isEmpty() ? CallbackPath.EMPTY
+				: "/".equals(rawPath) ? CallbackPath.ROOT : CallbackPath.OTHER;
+		boolean schemeMatches = CALLBACK_TARGET.getScheme().equals(callback.getScheme());
+		boolean authorityMatches = CALLBACK_TARGET.getRawAuthority().equals(callback.getRawAuthority());
+		boolean fragmentPresent = callback.getRawFragment() != null;
+		diagnostics.callback(schemeMatches, authorityMatches, path, fragmentPresent);
+		diagnostics.require(schemeMatches, "CALLBACK_SCHEME_MISMATCH");
+		diagnostics.require(authorityMatches, "CALLBACK_AUTHORITY_MISMATCH");
+		diagnostics.require(path != CallbackPath.OTHER, "CALLBACK_PATH_NOT_EMPTY_OR_ROOT");
+		diagnostics.require(!fragmentPresent, "CALLBACK_FRAGMENT_PRESENT");
+	}
+
 	@Override
 	public RemehaTokens refresh(String refreshToken) {
 		var http = client(new CookieManager(null, CookiePolicy.ACCEPT_NONE));
+		var diagnostics = new RemehaAuthDiagnostics("REFRESH");
 		try {
-			return token(http, Map.of("grant_type", "refresh_token", "refresh_token", refreshToken,
-					"client_id", CLIENT_ID), refreshToken, System.nanoTime() + budget.toNanos());
+			var tokens = token(http, Map.of("grant_type", "refresh_token", "refresh_token", refreshToken,
+					"client_id", CLIENT_ID), refreshToken, System.nanoTime() + budget.toNanos(), diagnostics);
+			diagnostics.completed();
+			return tokens;
 		} catch (RemehaAuthFailure failure) {
+			diagnostics.failed(failure);
 			throw failure;
 		} catch (Exception failure) {
-			throw new RemehaAuthFailure(Reason.RESPONSE);
+			var safe = new RemehaAuthFailure(Reason.RESPONSE);
+			diagnostics.failed(safe);
+			throw safe;
 		} finally {
 			http.shutdownNow();
 		}
 	}
 
-	private RemehaTokens token(HttpClient http, Map<String, String> fields, String oldRefresh, long deadline) {
+	private RemehaTokens token(HttpClient http, Map<String, String> fields, String oldRefresh, long deadline,
+			RemehaAuthDiagnostics diagnostics) {
 		var requestedAt = clock.instant();
 		var response = exchange(http, HttpRequest.newBuilder(endpoint("oauth2/v2.0/token", Map.of("p", POLICY)))
 				.header("Content-Type", "application/x-www-form-urlencoded")
-				.POST(HttpRequest.BodyPublishers.ofString(form(fields))), deadline, true);
-		check(response.statusCode());
-		var json = json(response);
-		require("Bearer".equalsIgnoreCase(text(json, "token_type")));
-		String access = text(json, "access_token");
+				.POST(HttpRequest.BodyPublishers.ofString(form(fields))), deadline, true, diagnostics, Step.TOKEN);
+		check(response.statusCode(), diagnostics);
+		var json = json(response, diagnostics);
+		diagnostics.require("Bearer".equalsIgnoreCase(text(json, "token_type", diagnostics)), "INVALID_TOKEN_TYPE");
+		String access = text(json, "access_token", diagnostics);
 		var refresh = json.path("refresh_token");
-		String nextRefresh = refresh.isMissingNode() ? oldRefresh : text(json, "refresh_token");
+		String nextRefresh = refresh.isMissingNode() ? oldRefresh : text(json, "refresh_token", diagnostics);
+		diagnostics.require(nextRefresh != null && !nextRefresh.isBlank(), "MISSING_REFRESH_TOKEN");
 		var expiry = json.path("expires_in");
-		require(expiry.isIntegralNumber() || expiry.isString() && expiry.asString().matches("[0-9]{1,5}"));
+		diagnostics.require(expiry.isIntegralNumber() || expiry.isString() && expiry.asString().matches("[0-9]{1,5}"),
+				"INVALID_EXPIRY_TYPE");
+		diagnostics.expect("INVALID_EXPIRY_VALUE");
 		long seconds = Long.parseLong(expiry.asString());
-		require(seconds > 60 && seconds <= 86400);
+		diagnostics.require(seconds > 60 && seconds <= 86400, "EXPIRY_OUT_OF_RANGE");
+		diagnostics.expect("INVALID_TOKEN_VALUES");
 		return new RemehaTokens(access, nextRefresh, requestedAt.plusSeconds(seconds));
 	}
 
@@ -170,21 +214,29 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 				.followRedirects(HttpClient.Redirect.NEVER).cookieHandler(cookies).build();
 	}
 
-	private HttpResponse<byte[]> get(HttpClient http, URI uri, long deadline, boolean body) {
-		return exchange(http, HttpRequest.newBuilder(uri).GET(), deadline, body);
+	private HttpResponse<byte[]> get(HttpClient http, URI uri, long deadline, boolean body,
+			RemehaAuthDiagnostics diagnostics, Step step) {
+		return exchange(http, HttpRequest.newBuilder(uri).GET(), deadline, body, diagnostics, step);
 	}
 
-	private HttpResponse<byte[]> exchange(HttpClient http, HttpRequest.Builder request, long deadline, boolean body) {
+	private HttpResponse<byte[]> exchange(HttpClient http, HttpRequest.Builder request, long deadline, boolean body,
+			RemehaAuthDiagnostics diagnostics, Step step) {
+		diagnostics.request(step);
 		CompletableFuture<HttpResponse<byte[]>> pending = null;
 		try {
 			long remaining = deadline - System.nanoTime();
 			if (remaining <= 0) {
-				throw new RemehaAuthFailure(Reason.TRANSPORT);
+				throw diagnostics.failure(Reason.TRANSPORT, "BUDGET_EXHAUSTED");
 			}
-			pending = http.sendAsync(request.timeout(Duration.ofNanos(remaining)).build(),
-					info -> body && info.statusCode() == 200 ? new LimitedBody()
-							: new HeaderOnlyBody());
-			return pending.get(remaining, TimeUnit.NANOSECONDS);
+			pending = http.sendAsync(request.timeout(Duration.ofNanos(remaining)).build(), info -> {
+				diagnostics.headers(info);
+				return body && info.statusCode() == 200 ? new LimitedBody() : new HeaderOnlyBody();
+			});
+			var response = pending.get(remaining, TimeUnit.NANOSECONDS);
+			diagnostics.response(response);
+			return response;
+		} catch (RemehaAuthFailure failure) {
+			throw failure;
 		} catch (Exception failure) {
 			if (pending != null) {
 				pending.cancel(true);
@@ -192,19 +244,21 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 			if (failure instanceof InterruptedException) {
 				Thread.currentThread().interrupt();
 			}
-			throw new RemehaAuthFailure(Reason.TRANSPORT);
+			throw diagnostics.transport(failure);
 		}
 	}
 
-	private JsonNode json(HttpResponse<byte[]> response) {
+	private JsonNode json(HttpResponse<byte[]> response, RemehaAuthDiagnostics diagnostics) {
+		diagnostics.expect("INVALID_JSON");
 		var root = mapper.readTree(response.body());
-		require(root != null && root.isObject());
+		diagnostics.require(root != null && root.isObject(), "EXPECTED_JSON_OBJECT");
 		return root;
 	}
 
-	private String text(JsonNode root, String field) {
+	private String text(JsonNode root, String field, RemehaAuthDiagnostics diagnostics) {
 		var value = root.path(field);
-		require(value.isString() && !value.asString().isBlank());
+		// field is a source-code constant, never a provider-supplied property name/value.
+		diagnostics.require(value.isString() && !value.asString().isBlank(), "MISSING_OR_INVALID_" + field);
 		return value.asString();
 	}
 
@@ -221,15 +275,16 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 		return URLEncoder.encode(text, StandardCharsets.UTF_8);
 	}
 
-	private Map<String, String> query(String query) {
-		require(query != null && query.length() <= 32768);
+	private Map<String, String> query(String query, RemehaAuthDiagnostics diagnostics) {
+		diagnostics.require(query != null && query.length() <= 32768, "MISSING_OR_OVERSIZED_CALLBACK_QUERY");
+		diagnostics.expect("INVALID_CALLBACK_QUERY");
 		var result = new HashMap<String, String>();
 		for (String part : query.split("&")) {
 			var pair = part.split("=", 2);
-			require(pair.length == 2);
+			diagnostics.require(pair.length == 2, "INVALID_CALLBACK_PARAMETER");
 			String key = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
 			String value = URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
-			require(result.putIfAbsent(key, value) == null);
+			diagnostics.require(result.putIfAbsent(key, value) == null, "DUPLICATE_CALLBACK_PARAMETER");
 		}
 		return result;
 	}
@@ -244,20 +299,14 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 		return provider.getScheme().equals(uri.getScheme()) && provider.getRawAuthority().equals(uri.getRawAuthority());
 	}
 
-	private void check(int status) {
+	private void check(int status, RemehaAuthDiagnostics diagnostics) {
 		if (status == 400 || status == 401 || status == 403) {
-			throw new RemehaAuthFailure(Reason.AUTHENTICATION);
+			throw diagnostics.failure(Reason.AUTHENTICATION, "HTTP_REJECTED");
 		}
 		if (status == 429 || status >= 500) {
-			throw new RemehaAuthFailure(Reason.REMOTE);
+			throw diagnostics.failure(Reason.REMOTE, "HTTP_UNAVAILABLE");
 		}
-		require(status == 200);
-	}
-
-	private void require(boolean valid) {
-		if (!valid) {
-			throw new RemehaAuthFailure(Reason.RESPONSE);
-		}
+		diagnostics.require(status == 200, "UNEXPECTED_HTTP_STATUS");
 	}
 
 	private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
@@ -288,7 +337,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 			if (size > MAX_BYTES) {
 				exceeded = true;
 				subscription.cancel();
-				delegate.onError(new IOException("Remeha response limit exceeded"));
+				delegate.onError(new RemehaAuthDiagnostics.ResponseLimitException());
 			} else {
 				delegate.onNext(buffers);
 			}

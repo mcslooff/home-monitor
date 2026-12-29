@@ -147,7 +147,6 @@ class AdminBrowserIT {
 		BrowserSmokeChecks.run(Step.LOGIN, () -> {
 			String account = "browser-fixture@example.invalid";
 			String secret = "browser-remote-fixture-password";
-			credentials.add(account);
 			credentials.add(secret);
 			for (boolean javascript : new boolean[]{true, false}) {
 				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
@@ -164,7 +163,7 @@ class AdminBrowserIT {
 						page.locator("#remeha-password").fill(secret);
 						assertEquals(secret, page.evaluate(
 								"new FormData(document.querySelector('form[data-sensitive-form]')).get('password')"));
-						assertEquals("", page.locator("#remeha-account").inputValue());
+						assertEquals(account, page.locator("#remeha-account").inputValue());
 						assertEquals("", page.locator("#remeha-password").inputValue());
 						page.locator("#remeha-account").fill(account);
 						page.locator("#remeha-password").fill(secret);
@@ -179,15 +178,22 @@ class AdminBrowserIT {
 					button(page, "Valideren en opslaan").click();
 					page.waitForURL("**/admin/ui/remeha?result=KEY");
 					assertTrue(page.locator("#remeha-feedback").textContent().contains("encryptiesleutel"));
-					assertEquals("", page.locator("#remeha-account").inputValue());
+					assertEquals(account, page.locator("#remeha-account").inputValue());
 					assertEquals("", page.locator("#remeha-password").inputValue());
 					assertNoCredentials(page.content());
+					page.reload();
+					assertEquals(account, page.locator("#remeha-account").inputValue());
+					assertEquals("", page.locator("#remeha-password").inputValue());
 					if (javascript) {
 						assertFalse(page.evaluate("JSON.stringify(Object.entries(localStorage))").toString().contains(secret));
 						assertFalse(page.evaluate("JSON.stringify(Object.entries(localStorage))").toString().contains(account));
 					}
 					assertNull(application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthStore.class)
 							.read().sealedSecret());
+					logout(page);
+					login(page);
+					page.navigate(base + "/admin/ui/remeha");
+					assertEquals("", page.locator("#remeha-account").inputValue());
 				}
 			}
 		});
