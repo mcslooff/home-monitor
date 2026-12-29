@@ -52,7 +52,7 @@ class RemehaAdminControllerTest {
 	}
 
 	@Test
-	void testValidationConsumesNonceBeforeCallAndNeverEnablesOrRetainsSubmittedValues() {
+	void testValidationConsumesNonceBeforeCallAndRemembersOnlyAccountWithoutEnabling() {
 		var model = page();
 		var response = new MockHttpServletResponse();
 		String nonce = (String) model.get("validationNonce");
@@ -63,18 +63,22 @@ class RemehaAdminControllerTest {
 		assertEquals("no-store", response.getHeader("Cache-Control"));
 		verify(authentication).validateAndSave(7, "external-fixture@example.invalid", "remote-fixture-password");
 		verify(authentication, never()).setEnabled(anyLong(), anyBoolean());
-		controller.validate(nonce, "7", "external-fixture@example.invalid", "remote-fixture-password",
+		controller.validate(nonce, "7", "not-accepted@example.invalid", "remote-fixture-password",
 				request("POST"), response);
 		assertEquals("/admin/ui/remeha?result=STALE", response.getHeader("Location"));
 		verify(authentication, times(1)).validateAndSave(anyLong(), anyString(), anyString());
 		assertFalse(model.toString().contains("remote-fixture-password"));
 		assertFalse(model.toString().contains("external-fixture@example.invalid"));
+		assertEquals("external-fixture@example.invalid", page().get("account"));
+		for (String name : java.util.Collections.list(session.getAttributeNames())) {
+			assertFalse(String.valueOf(session.getAttribute(name)).contains("remote-fixture-password"));
+		}
 		assertFalse(java.util.Collections.list(session.getAttributeNames()).stream()
 				.anyMatch(name -> name.contains("Flash") || name.contains("SavedRequest")));
 	}
 
 	@Test
-	void testFailedValidationRedirectsOnlyAnEnumAndNewPageHasNoCredentials() {
+	void testFailedValidationRedirectsOnlyAnEnumAndRetainsAccountButNeverPassword() {
 		when(authentication.validateAndSave(7, "fixture-account", "fixture-password"))
 				.thenThrow(new RemehaAuthFailure(Reason.AUTHENTICATION));
 		var response = new MockHttpServletResponse();
@@ -85,7 +89,13 @@ class RemehaAdminControllerTest {
 		controller.page("AUTHENTICATION", model, request("GET"), response);
 		assertTrue(model.get("feedback").toString().contains("afgewezen"));
 		assertFalse(model.toString().contains("fixture-password"));
-		assertFalse(model.toString().contains("fixture-account"));
+		assertEquals("fixture-account", model.get("account"));
+		assertEquals("fixture-account", page().get("account"));
+		var other = request("GET");
+		other.setSession(new MockHttpSession());
+		var otherModel = new ExtendedModelMap();
+		controller.page("", otherModel, other, new MockHttpServletResponse());
+		assertEquals("", otherModel.get("account"));
 	}
 
 	@Test
@@ -99,6 +109,7 @@ class RemehaAdminControllerTest {
 		assertEquals("/admin/ui/remeha?result=disable", response.getHeader("Location"));
 		verify(authentication).setEnabled(7, false);
 		verify(authentication, never()).validateAndSave(anyLong(), anyString(), anyString());
+		assertEquals("", page().get("account"));
 	}
 
 	@Test
@@ -115,6 +126,7 @@ class RemehaAdminControllerTest {
 		controller.validate((String) model.get("validationNonce"), "7", "fixture", "fixture", query, response);
 		assertEquals("/admin/ui/remeha?result=INPUT", response.getHeader("Location"));
 		verify(authentication, never()).validateAndSave(anyLong(), anyString(), anyString());
+		assertEquals("", page().get("account"));
 	}
 
 	@Test

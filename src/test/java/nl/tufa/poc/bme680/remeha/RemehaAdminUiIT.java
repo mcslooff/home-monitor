@@ -160,7 +160,7 @@ class RemehaAdminUiIT {
 	}
 
 	@Test
-	void testFailureSuccessAndSeparateEnableNeverEchoOrRetainCredentials(CapturedOutput output) throws Exception {
+	void testFailureSuccessAndSeparateEnableRememberOnlySessionAccount(CapturedOutput output) throws Exception {
 		var admin = login("remeha-ui-admin");
 		provider.reject = true;
 		submit(admin, form(admin), "validate", "validationNonce")
@@ -170,6 +170,10 @@ class RemehaAdminUiIT {
 				.andExpect(status().isOk()).andReturn();
 		assertSafe(failedPage, admin, output);
 		assertTrue(failedPage.getResponse().getContentAsString().contains("afgewezen"));
+		assertEquals(ACCOUNT, failedPage.getModelAndView().getModel().get("account"));
+		assertTrue(failedPage.getResponse().getContentAsString().contains("value=\"" + ACCOUNT + "\""));
+		var other = form(login("remeha-ui-admin"));
+		assertEquals("", other.getModelAndView().getModel().get("account"));
 		// Expire only this disposable fixture's cooldown, without waiting minutes in the test.
 		jdbc.update("UPDATE remeha_authentication SET next_attempt_ms=0 WHERE id=1");
 		provider.reject = false;
@@ -186,6 +190,9 @@ class RemehaAdminUiIT {
 		assertEquals(2, provider.calls.get());
 		submit(admin, form(admin), "disable", "disableNonce");
 		assertFalse(authentication.status().enabled());
+		mvc.perform(post("/logout").session(admin).with(csrf())).andExpect(status().isFound());
+		assertTrue(admin.isInvalid());
+		assertEquals("", form(login("remeha-ui-admin")).getModelAndView().getModel().get("account"));
 	}
 
 	@Test
@@ -254,7 +261,9 @@ class RemehaAdminUiIT {
 	private void assertSafe(MvcResult result, MockHttpSession session, CapturedOutput output) throws Exception {
 		assertTrue(result.getFlashMap().isEmpty());
 		assertTrue(result.getResponse().getHeader("Cache-Control").contains("no-store"));
-		for (String secret : java.util.List.of(ACCOUNT, REMOTE_PASSWORD, "fixture-access", "fixture-refresh")) {
+		assertFalse(output.getAll().contains(ACCOUNT));
+		assertFalse(String.valueOf(result.getResponse().getHeader("Location")).contains(ACCOUNT));
+		for (String secret : java.util.List.of(REMOTE_PASSWORD, "fixture-access", "fixture-refresh")) {
 			assertFalse(result.getResponse().getContentAsString().contains(secret));
 			assertFalse(result.getModelAndView().getModel().toString().contains(secret));
 			assertFalse(output.getAll().contains(secret));

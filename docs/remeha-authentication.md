@@ -30,11 +30,14 @@ na een expliciete, geautoriseerde formulieractie aan:
 Bij mislukking blijven eventueel eerder gevalideerde credentials, tokens,
 validatietijd en enablement behouden. Alleen veilige fout-/admissionmetadata
 wijzigt. Bij een eerste mislukking blijven account en wachtwoord dus geheel
-afwezig. De service logt geen credentials en geeft alleen een veilige status
+afwezig in de database. De UI onthoudt alleen het e-mailadres als geheugensteuntje
+binnen de aangemelde beheersessie, tot uitloggen/sessieverval; zie het
+[UI-runbook](remeha-admin-ui.md#credentialhygiëne-en-browserhistorie).
+De service logt geen credentials en geeft alleen een veilige status
 of enumreden terug.
 
-De toekomstige UI moet ADMIN/CSRF, eenmalige formuliersubmissie, lege
-credentialvelden en het niet-retineren van formulieren in sessies/history
+De UI moet ADMIN/CSRF, eenmalige formuliersubmissie, lege
+wachtwoordvelden en het niet-retineren van geheime formulierwaarden in sessies/history
 blijven afdwingen. De interne service zelf is **geen** HTTP-autorisatieboundary.
 Een onbekende/stale revisie vraagt eerst een nieuwe status; geen verborgen
 resubmit van het wachtwoord.
