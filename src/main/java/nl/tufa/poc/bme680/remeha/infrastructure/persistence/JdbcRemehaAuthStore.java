@@ -49,7 +49,7 @@ public class JdbcRemehaAuthStore implements RemehaAuthStore {
 					next_attempt_ms=?,authentication_blocked=? WHERE id=1
 					""", owner, until.toEpochMilli(), until.toEpochMilli(), !validation || state.authenticationBlocked());
 			return new Claim(new State(state.revision() + 1, state.sealedSecret(), state.enabled(),
-					state.authenticationBlocked(), until, state.validatedAt(), state.lastFailure()), owner, until, validation);
+					state.authenticationBlocked(), until, state.validatedAt(), state.lastFailure(), until), owner, until, validation);
 		});
 	}
 
@@ -116,7 +116,8 @@ public class JdbcRemehaAuthStore implements RemehaAuthStore {
 				(r, i) -> new State(r.getLong("revision"), r.getString("sealed_secret"), r.getBoolean("enabled"),
 						r.getBoolean("authentication_blocked"), Instant.ofEpochMilli(r.getLong("next_attempt_ms")),
 						r.getObject("validated_at_ms") == null ? null : Instant.ofEpochMilli(r.getLong("validated_at_ms")),
-						r.getString("last_failure") == null ? null : Reason.valueOf(r.getString("last_failure")))).getFirst();
+						r.getString("last_failure") == null ? null : Reason.valueOf(r.getString("last_failure")),
+						r.getLong("lease_until_ms") == 0 ? null : Instant.ofEpochMilli(r.getLong("lease_until_ms")))).getFirst();
 	}
 
 	private <T> T transaction(Supplier<T> operation) {

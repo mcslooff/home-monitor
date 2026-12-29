@@ -4,7 +4,7 @@ import java.time.Instant;
 
 public interface RemehaAuthStore {
 	record State(long revision, String sealedSecret, boolean enabled, boolean authenticationBlocked,
-			Instant nextAttemptAt, Instant validatedAt, RemehaAuthFailure.Reason lastFailure) {
+			Instant nextAttemptAt, Instant validatedAt, RemehaAuthFailure.Reason lastFailure, Instant leaseUntil) {
 		@Override
 		public String toString() {
 			return "RemehaAuthState[revision=" + revision + ", secrets=REDACTED]";

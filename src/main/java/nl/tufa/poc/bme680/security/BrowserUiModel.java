@@ -9,7 +9,8 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import jakarta.servlet.http.HttpServletRequest;
 
 @ControllerAdvice(basePackages = {"nl.tufa.poc.bme680.security",
-		"nl.tufa.poc.bme680.identity.infrastructure.web", "nl.tufa.poc.bme680.dashboard.infrastructure.web"})
+		"nl.tufa.poc.bme680.identity.infrastructure.web", "nl.tufa.poc.bme680.dashboard.infrastructure.web",
+		"nl.tufa.poc.bme680.remeha.infrastructure.web"})
 public class BrowserUiModel {
 	@ModelAttribute("browserUsername")
 	public String username(Principal principal) {

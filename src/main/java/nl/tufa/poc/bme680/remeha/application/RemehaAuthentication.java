@@ -20,7 +20,7 @@ public final class RemehaAuthentication {
 	private final Clock clock;
 
 	public record Status(long revision, boolean configured, boolean enabled, boolean authenticationBlocked,
-			Instant nextAttemptAt, Instant validatedAt, Reason lastFailure) { }
+			Instant nextAttemptAt, Instant validatedAt, Reason lastFailure, boolean operationInProgress) { }
 
 	public record Access(String token, long revision) {
 		@Override
@@ -32,7 +32,8 @@ public final class RemehaAuthentication {
 	public Status status() {
 		var state = store.read();
 		return new Status(state.revision(), state.sealedSecret() != null, state.enabled(),
-				state.authenticationBlocked(), state.nextAttemptAt(), state.validatedAt(), state.lastFailure());
+				state.authenticationBlocked(), state.nextAttemptAt(), state.validatedAt(), state.lastFailure(),
+				state.leaseUntil() != null && clock.instant().isBefore(state.leaseUntil()));
 	}
 
 	public Status validateAndSave(long expectedRevision, String account, String password) {
