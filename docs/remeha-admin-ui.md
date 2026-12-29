@@ -48,10 +48,13 @@ niet de drie mutatieroutes of credentialparameters.
    Een authenticatieblokkade kan niet via uit-/inschakelen worden gewist;
    daar is expliciete succesvolle hervalidatie voor nodig.
 
-**Periodieke uitlezing is nog niet gerealiseerd (#149).** Inschakelen bewaart
-in deze versie alleen toestemming; het doet geen dashboard-/energieverzoek
-en betekent niet dat meetgegevens binnenkomen. De pagina vermeldt dit
-uitdrukkelijk.
+De oorspronkelijke #141-versie bewaarde alleen toestemming. De
+[collector uit #149](remeha-collection.md) gebruikt die toestemming pas samen
+met `REMEHA_COLLECTION_ENABLED=true` (standaard true). Expliciet false blokkeert
+alle collectie, ook met opgeslagen beheerderstoestemming. De pagina toont nu ook
+de procesbeschikbaarheid en veilige collectiestatus/ophaaltijden, los van
+authenticatie- en apparaatstatus. Inschakelen zelf doet nog steeds geen login,
+dashboard- of energieverzoek.
 
 ## Status is niet hetzelfde als een meting
 

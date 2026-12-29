@@ -4,14 +4,14 @@ Home Monitor is een Java-project voor het verzamelen, bewaren en bekijken van me
 
 ## Projectstatus
 
-Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. KNMI-waarnemingen van Rotterdam Airport worden afzonderlijk opgeslagen en getoond; import is na aparte toestemming op dev geactiveerd. Een publieke historie-API, Remeha, slimme meter en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) en [KNMI-overdracht](docs/weather-handoff.md) voor bewijs- en uitrolgrenzen.
+Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. KNMI-waarnemingen van Rotterdam Airport worden afzonderlijk opgeslagen en getoond; import is na aparte toestemming op dev geactiveerd. Een publieke historie-API, Remeha-energiecollectie/-meetpresentatie, slimme meter en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) en [KNMI-overdracht](docs/weather-handoff.md) voor bewijs- en uitrolgrenzen.
 
 ## Gegevensbronnen
 
 | Bron | Koppeling | Voorbeelden van gegevens |
 | --- | --- | --- |
 | [ESP8266/BME680-sensornodes](https://github.com/mcslooff/esp8266_bme680_display) | MQTT (operationeel) | Temperatuur, relatieve luchtvochtigheid, luchtdruk en gasweerstand |
-| Remeha-cv-installatie | Remeha Home-cloud-API (gepland; responscontract voorbereid) | Bedrijfsstatus, ruimtetemperatuur, setpoints en waterdruk waar beschikbaar |
+| Remeha-cv-installatie | Remeha Home-cloud-API (collector op dev beschikbaar; collectie na ADMIN-toestemming) | Bedrijfsstatus, ruimtetemperatuur, setpoints en waterdruk waar beschikbaar |
 | Weer | KNMI EDR, Rotterdam Airport (gerealiseerd; afzonderlijk geactiveerd op dev) | 16 waarnemingsvelden, waaronder temperatuur, neerslag en wind; geen verwachtingen |
 | Slimme meter | Uitleesinterface nog te bepalen | Actueel elektriciteitsvermogen, meterstanden, teruglevering en gasverbruik waar beschikbaar |
 
@@ -22,8 +22,13 @@ gerealiseerd. De backend valideert uitsluitend op expliciet verzoek,
 bewaart credentials versleuteld na succes en voorkomt automatische loginlussen.
 De volgende opslagstap biedt [dashboard-snapshots en begrensde reads](docs/remeha-snapshots.md)
 (#148, additieve V15), afzonderlijk goedgekeurd naar dev uitgerold; zonder automatische collectie.
-Periodieke uitlezing en meetpresentatie zijn nog niet geïmplementeerd:
-inschakelen bewaart nu alleen toestemming; er is geen live koppeling geactiveerd.
+De [begrensde dashboardcollector](docs/remeha-collection.md) (#149, additieve V16)
+verbindt authenticatie en snapshotopslag, met duurzame pauze en backoff.
+De collector is standaard beschikbaar; ophalen vereist gevalideerde credentials en
+afzonderlijke ADMIN-toestemming. `REMEHA_COLLECTION_ENABLED=false` blijft een
+processchakelaar om alle collectie te blokkeren. Afzonderlijk goedgekeurd naar
+dev uitgerold; de eigenaar heeft werkende Remeha-datacollectie bevestigd.
+Meetpresentatie en energiecollectie volgen afzonderlijk.
 
 ## Van meting naar inzicht
 

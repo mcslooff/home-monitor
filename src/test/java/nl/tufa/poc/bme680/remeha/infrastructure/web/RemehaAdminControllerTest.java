@@ -24,18 +24,24 @@ import org.springframework.ui.ExtendedModelMap;
 
 import nl.tufa.poc.bme680.identity.infrastructure.web.AdminFormNonces;
 import nl.tufa.poc.bme680.remeha.application.RemehaAuthentication;
+import nl.tufa.poc.bme680.remeha.application.RemehaCollector;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.Outcome;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
 
 class RemehaAdminControllerTest {
 	private final RemehaAuthentication authentication = mock(RemehaAuthentication.class);
-	private final RemehaAdminController controller = new RemehaAdminController(authentication, new AdminFormNonces());
+	private final RemehaCollector collector = mock(RemehaCollector.class);
+	private final RemehaAdminController controller = new RemehaAdminController(authentication, collector, new AdminFormNonces());
 	private final MockHttpSession session = new MockHttpSession();
 
 	@BeforeEach
 	void setup() {
 		when(authentication.status()).thenReturn(new RemehaAuthentication.Status(7, true, false, false,
 				Instant.EPOCH, Instant.parse("2026-12-28T12:00:00Z"), null, false));
+		when(collector.status()).thenReturn(new RemehaCollectionStore.Status("fixture-source", Outcome.DISABLED,
+				null, null, Instant.EPOCH, null, 0));
 	}
 
 	@Test
@@ -49,6 +55,18 @@ class RemehaAdminControllerTest {
 		controller.enable((String) model.get("validationNonce"), "7", request("POST"), response);
 		assertEquals("/admin/ui/remeha?result=STALE", response.getHeader("Location"));
 		verify(authentication, never()).setEnabled(anyLong(), anyBoolean());
+	}
+
+	@Test
+	void testCollectionFailureIsSeparateFromCredentialValidationAndOldSuccessTime() {
+		when(collector.status()).thenReturn(new RemehaCollectionStore.Status("fixture-source", Outcome.STORAGE,
+				Instant.parse("2026-12-28T13:00:00Z"), Instant.parse("2026-12-28T12:59:00Z"),
+				Instant.parse("2026-12-28T13:01:00Z"), null, 1));
+		var model = page();
+		assertEquals("28-12-2026 13:59:00 +01:00", model.get("collectionSucceededAt"));
+		assertTrue(model.get("collectionOutcome").toString().contains("geen nieuwe versheidsclaim"));
+		assertEquals(false, model.get("collectorAvailable"));
+		assertFalse(model.toString().contains("fixture-source"));
 	}
 
 	@Test

@@ -51,7 +51,7 @@ class PasskeyMigrationIT {
 						""");
 			}
 			var before = snapshots(connection);
-			assertEquals(4, database.flyway().migrate().migrationsExecuted);
+			assertEquals(5, database.flyway().migrate().migrationsExecuted);
 			assertEquals(before, snapshots(connection));
 			assertEquals(0, database.flyway().migrate().migrationsExecuted);
 			database.flyway().validate();

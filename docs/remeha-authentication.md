@@ -44,7 +44,7 @@ resubmit van het wachtwoord.
 
 ## Tokenlifecycle en geen eindeloze loginpogingen
 
-- `access()` is voor de toekomstige collector, niet voor browserrequests.
+- `access()` is voor de [collector](remeha-collection.md), niet voor browserrequests.
   Een nog minimaal 60 seconden geldig access token wordt hergebruikt.
 - Alleen een verlopen/bijna verlopen token kan één expliciete refreshrequest
   veroorzaken. Refresh gebruikt nooit het opgeslagen wachtwoord.
@@ -52,8 +52,9 @@ resubmit van het wachtwoord.
   een aangeleverd nieuw token wordt met het access token samen gecommit.
 - HTTP 400/401/403 in authenticatie zijn terminal. Ook een onbruikbare
   tokenrespons vereist aandacht. De integratie blijft duurzaam geblokkeerd.
-  Een toekomstige API-read met afgewezen bearer token moet
-  `authenticationRejected(access.revision())` aanroepen.
+  De collector verwerkt afgewezen bearer tokens onder dezelfde revisiefence,
+  atomair met de collectiefout. `authenticationRejected(access.revision())`
+  blijft de afzonderlijke interne authenticatiepoort.
 - Een herstart, verlopen lease, enable/disable of herhaalde `access()` wist
   een authenticatieblokkade **niet**. Alleen expliciete succesvolle
   credentialvalidatie heft die op; die laat collection opnieuw uitgeschakeld.
@@ -66,8 +67,9 @@ resubmit van het wachtwoord.
   fout, en de database bewaart een cooldown van achtereenvolgens
   2, 4, 8 en maximaal 16 minuten bij opeenvolgende fouten.
   Ook een volgende expliciete credentialvalidatie respecteert deze cooldown.
-  OAuth-`Retry-After` wordt in deze stap nog niet verwerkt; providerquota en
-  gedeelde requestadmission blijven een verificatiepunt voor #149.
+  Sinds #149 verlengt OAuth-`Retry-After` deze duurzame cooldown waar nodig.
+  De collector heeft bovendien eigen gedeelde requestadmission en backoff;
+  dit zijn lokale capaciteitsgrenzen, geen bewezen providerquota.
 
 ## Fencing, tijd- en responsebudgetten
 
@@ -98,8 +100,8 @@ Disable verhoogt de revisie en maakt de lease ongeldig. Een late login of
 refresh kan daardoor geen credentials vervangen of uitlezing opnieuw
 inschakelen. Een afgewezen oude access-tokenrevisie kan geen nieuwere
 configuratie blokkeren. Reeds begonnen netwerkrequests kunnen nog afronden;
-de toekomstige collector moet enablement/revisie vóór nieuw werk controleren
-en resultaten volgens zijn eigen opslagfence verwerken.
+de collector controleert enablement/revisie vóór nieuw werk en verwerkt
+resultaten volgens zijn eigen opslagfence.
 
 Persistente cooldown/leases gebruiken UTC-epochmilliseconden en vertrouwen op
 de gesynchroniseerde hostklok; de netwerkdeadline gebruikt monotone tijd.

@@ -7,4 +7,9 @@
 /.scannerwork/
 /.sonar/
 hailort.log
+.settings/
+.classpath
+.github/scripts/__pycache__/
+.project
+.settings/
 /config/runtime.env

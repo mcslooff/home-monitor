@@ -48,7 +48,7 @@ public final class RemehaAuthentication {
 			complete(claim, new RemehaSecret(account, password, tokens));
 			return status();
 		} catch (RemehaAuthFailure failure) {
-			store.failed(claim, failure.reason(), clock.instant());
+			store.failed(claim, failure.reason(), clock.instant(), failure.retryAt());
 			throw failure;
 		}
 	}
@@ -74,7 +74,7 @@ public final class RemehaAuthentication {
 		return status();
 	}
 
-	/** Called by a future collector, not by a browser. Returns a revision for fencing rejected API responses. */
+	/** Called by the collector, not by a browser. Returns a revision for fencing rejected API responses. */
 	public Access access() {
 		var state = store.read();
 		if (!state.enabled() || state.sealedSecret() == null) {
@@ -102,7 +102,7 @@ public final class RemehaAuthentication {
 			complete(claim, new RemehaSecret(secret.account(), secret.password(), tokens));
 			return new Access(tokens.accessToken(), claim.state().revision() + 1);
 		} catch (RemehaAuthFailure failure) {
-			store.failed(claim, failure.reason(), clock.instant());
+			store.failed(claim, failure.reason(), clock.instant(), failure.retryAt());
 			throw failure;
 		}
 	}

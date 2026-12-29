@@ -18,6 +18,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nl.tufa.poc.bme680.identity.infrastructure.web.AdminFormNonces;
 import nl.tufa.poc.bme680.remeha.application.RemehaAuthentication;
+import nl.tufa.poc.bme680.remeha.application.RemehaCollector;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.Outcome;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
 import nl.tufa.poc.bme680.security.BrowserResponses;
@@ -32,6 +34,7 @@ public class RemehaAdminController {
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss XXX")
 			.withZone(ZoneId.of("Europe/Amsterdam"));
 	private final RemehaAuthentication authentication;
+	private final RemehaCollector collector;
 	private final AdminFormNonces nonces;
 
 	@GetMapping
@@ -40,6 +43,13 @@ public class RemehaAdminController {
 		response.setHeader("Cache-Control", "no-store");
 		var status = authentication.status();
 		model.addAttribute("remeha", status);
+		var collection = collector.status();
+		model.addAttribute("collectorAvailable", collector.available());
+		model.addAttribute("collectionOutcome", collectionMessage(collection.outcome()));
+		model.addAttribute("collectionAttemptedAt", time(collection.attemptedAt()));
+		model.addAttribute("collectionSucceededAt", time(collection.succeededAt()));
+		model.addAttribute("collectionNextAttemptAt", time(collection.nextAttemptAt().isAfter(status.nextAttemptAt())
+				? collection.nextAttemptAt() : status.nextAttemptAt()));
 		var account = request.getSession().getAttribute(ACCOUNT_HINT);
 		model.addAttribute("account", account instanceof String ? account : "");
 		model.addAttribute("validatedAt", time(status.validatedAt()));
@@ -137,6 +147,20 @@ public class RemehaAdminController {
 					+ "De containerlog vermeldt de stap en technische foutreden. Laat die controleren voordat je opnieuw valideert.";
 			case "STORAGE" -> "De opslag is tijdelijk niet beschikbaar; de uitkomst kan onzeker zijn. Controleer de actuele status voordat je een actie herhaalt.";
 			default -> "";
+		};
+	}
+
+	private String collectionMessage(Outcome outcome) {
+		return switch (outcome) {
+			case WAITING -> "Wacht op toestemming of de volgende geplande collectie.";
+			case DISABLED -> "Uitgeschakeld; geen nieuwe providerverzoeken.";
+			case RUNNING -> "Collectie gestart; bij procesuitval geldt de vastgelegde leasewachttijd.";
+			case SUCCESS -> "Laatste collectie succesvol opgeslagen; geen bewijs van actuele apparaatgezondheid.";
+			case AUTHENTICATION -> "Gepauzeerd — expliciete hervalidatie nodig; geen automatische login.";
+			case RATE_LIMIT -> "Remeha begrenst verzoeken; wacht op Retry-After of de lokale wachttijd.";
+			case REMOTE, TRANSPORT -> "Provider tijdelijk niet beschikbaar; oudere snapshots zijn niet opnieuw vers.";
+			case RESPONSE -> "Providerantwoord onbruikbaar; geen gedeeltelijke collectie opgeslagen.";
+			case STORAGE -> "Opslaguitkomst onzeker of mislukt; geen nieuwe versheidsclaim.";
 		};
 	}
 }
