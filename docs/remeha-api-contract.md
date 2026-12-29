@@ -91,12 +91,14 @@ lijsten en maps worden defensief gekopieerd.
   moet naar de omvattende appliance verwijzen. Zone-IDs zijn uniek per
   appliance/zonetype. De decoder vereist geen UUID-syntax die upstream niet
   als harde garantie documenteert.
-- Voor #148 is de voorgestelde snapshotsleutel
-  `(integration/source, applianceId, collectedAt)`. Een collectie krijgt één
-  vaste ophaaltijd; opslagretry hergebruikt die tijd en inhoud. Zone-identiteit:
-  `(applianceId, zonetype, zoneId)`. Een nieuwe poll met dezelfde waarden blijft
-  een nieuwe collectie, geen bewezen nieuwe bronmeting. Databaseprecisie en
-  onzeker-commitbeleid worden in #148 vastgelegd, niet hier geïmplementeerd.
+- #148 concretiseert de snapshotsleutel als `(sourceId, collectedAt)` voor het
+  **hele dashboard**, inclusief alle appliance-/zone-identiteiten. Zo worden
+  verdwenen entiteiten niet met oudere waarden aangevuld. Een collectie krijgt
+  één vaste ophaaltijd; opslagretry hergebruikt die tijd en inhoud.
+  Zone-identiteit blijft `(applianceId, zonetype, zoneId)`. Een nieuwe poll met
+  dezelfde waarden blijft een nieuwe collectie, geen bewezen nieuwe bronmeting.
+  Zie [snapshotopslag](remeha-snapshots.md) voor precisie, bronafbakening,
+  idempotentie/commitonzekerheid en begrensde leespoorten.
 - Een energieperiode vereist een echte, offsetdragende `timeStamp`, geen
   missing/null/sentinel. Gelijke UTC-periode-instants binnen één respons zijn
   ongeldig, ook bij verschillende offsetspelling. De decoder sorteert niet en

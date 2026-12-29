@@ -20,6 +20,8 @@ Voor Remeha zijn het [cloud-API-responscontract](docs/remeha-api-contract.md)
 en het [ADMIN-scherm voor validate/save/enable](docs/remeha-admin-ui.md) (#141)
 gerealiseerd. De backend valideert uitsluitend op expliciet verzoek,
 bewaart credentials versleuteld na succes en voorkomt automatische loginlussen.
+De volgende opslagstap biedt [dashboard-snapshots en begrensde reads](docs/remeha-snapshots.md)
+(#148, additieve V15), afzonderlijk goedgekeurd naar dev uitgerold; zonder automatische collectie.
 Periodieke uitlezing en meetpresentatie zijn nog niet geïmplementeerd:
 inschakelen bewaart nu alleen toestemming; er is geen live koppeling geactiveerd.
 
