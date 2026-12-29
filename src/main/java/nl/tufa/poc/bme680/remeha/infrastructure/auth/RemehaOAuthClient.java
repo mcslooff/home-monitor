@@ -34,6 +34,7 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaTokens;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthenticator;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
+import nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaRetryAfter;
 import nl.tufa.poc.bme680.remeha.infrastructure.auth.RemehaAuthDiagnostics.CallbackPath;
 import nl.tufa.poc.bme680.remeha.infrastructure.auth.RemehaAuthDiagnostics.Step;
 
@@ -95,7 +96,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 				diagnostics.require(sameOrigin(authorize), "AUTHORIZE_REDIRECT_ORIGIN");
 				page = get(http, authorize, deadline, false, diagnostics, Step.AUTHORIZE);
 			}
-			check(page.statusCode(), diagnostics);
+			check(page, diagnostics);
 			String requestId = page.headers().firstValue("x-request-id")
 					.orElseThrow(() -> diagnostics.failure(Reason.RESPONSE, "MISSING_REQUEST_ID"));
 			diagnostics.require(requestId.length() <= 128 && !requestId.isBlank(), "INVALID_REQUEST_ID");
@@ -112,7 +113,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 					.POST(HttpRequest.BodyPublishers.ofString(form(Map.of(
 							"request_type", "RESPONSE", "signInName", account, "password", password)))),
 					deadline, true, diagnostics, Step.CREDENTIALS);
-			check(login.statusCode(), diagnostics);
+			check(login, diagnostics);
 			var loginStatus = json(login, diagnostics).path("status");
 			diagnostics.require(loginStatus.isString(), "MISSING_OR_INVALID_LOGIN_STATUS");
 			if (!"200".equals(loginStatus.asString())) {
@@ -122,7 +123,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 					Map.of("rememberMe", "false", "csrf_token", csrf, "tx", transaction, "p", POLICY_PATH)),
 					deadline, false, diagnostics, Step.CONFIRMATION);
 			if (confirmed.statusCode() != 302 && confirmed.statusCode() != 303) {
-				check(confirmed.statusCode(), diagnostics);
+				check(confirmed, diagnostics);
 				throw diagnostics.failure(Reason.RESPONSE, "EXPECTED_CALLBACK_REDIRECT");
 			}
 			diagnostics.expect("INVALID_CALLBACK_URI");
@@ -192,7 +193,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 		var response = exchange(http, HttpRequest.newBuilder(endpoint("oauth2/v2.0/token", Map.of("p", POLICY)))
 				.header("Content-Type", "application/x-www-form-urlencoded")
 				.POST(HttpRequest.BodyPublishers.ofString(form(fields))), deadline, true, diagnostics, Step.TOKEN);
-		check(response.statusCode(), diagnostics);
+		check(response, diagnostics);
 		var json = json(response, diagnostics);
 		diagnostics.require("Bearer".equalsIgnoreCase(text(json, "token_type", diagnostics)), "INVALID_TOKEN_TYPE");
 		String access = text(json, "access_token", diagnostics);
@@ -299,12 +300,15 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 		return provider.getScheme().equals(uri.getScheme()) && provider.getRawAuthority().equals(uri.getRawAuthority());
 	}
 
-	private void check(int status, RemehaAuthDiagnostics diagnostics) {
+	private void check(HttpResponse<?> response, RemehaAuthDiagnostics diagnostics) {
+		int status = response.statusCode();
 		if (status == 400 || status == 401 || status == 403) {
 			throw diagnostics.failure(Reason.AUTHENTICATION, "HTTP_REJECTED");
 		}
 		if (status == 429 || status >= 500) {
-			throw diagnostics.failure(Reason.REMOTE, "HTTP_UNAVAILABLE");
+			diagnostics.expect("HTTP_UNAVAILABLE");
+			throw new RemehaAuthFailure(Reason.REMOTE, RemehaRetryAfter.parse(
+					response.headers().firstValue("Retry-After").orElse(null), clock.instant()));
 		}
 		diagnostics.require(status == 200, "UNEXPECTED_HTTP_STATUS");
 	}

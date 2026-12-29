@@ -74,12 +74,12 @@ class RemehaSnapshotStoreIT {
 				VALUES ('fixture','fixture','fixture','Fixture',51,4,1,'2026-12-28 10:00:00','2026-12-28 10:00:01','{}')
 				""");
 		var before = legacyTables();
-		assertEquals(1, database.flyway().migrate().migrationsExecuted);
+		assertEquals(2, database.flyway().migrate().migrationsExecuted);
 		assertEquals(before, legacyTables());
-		assertEquals("15", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("16", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		try (var paths = Files.list(Path.of("src/main/resources/db/migration"))) {
-			for (var migration : paths.filter(p -> !p.getFileName().toString().startsWith("V15__")).toList()) {
+			for (var migration : paths.filter(p -> !p.getFileName().toString().matches("V(15|16)__.*")).toList()) {
 				Files.copy(migration, legacy.resolve(migration.getFileName()));
 			}
 		}
@@ -272,7 +272,8 @@ class RemehaSnapshotStoreIT {
 	private Map<String, List<Map<String, Object>>> legacyTables() {
 		var values = new LinkedHashMap<String, List<Map<String, Object>>>();
 		for (String table : jdbc.queryForList("SHOW TABLES", String.class)) {
-			if (!table.equals("flyway_schema_history") && !table.equals("remeha_dashboard_snapshot")) {
+			if (!table.equals("flyway_schema_history") && !table.equals("remeha_dashboard_snapshot")
+					&& !table.equals("remeha_collection")) {
 				values.put(table, jdbc.queryForList("SELECT * FROM " + table + " ORDER BY 1"));
 			}
 		}

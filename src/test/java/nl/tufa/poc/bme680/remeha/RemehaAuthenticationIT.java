@@ -69,9 +69,9 @@ class RemehaAuthenticationIT {
 		dataSource = database.dataSource();
 		jdbc = new JdbcTemplate(dataSource);
 		var before = jdbc.queryForList("SELECT * FROM passkey_feature_control");
-		assertEquals(2, database.flyway().migrate().migrationsExecuted);
+		assertEquals(3, database.flyway().migrate().migrationsExecuted);
 		assertEquals(before, jdbc.queryForList("SELECT * FROM passkey_feature_control"));
-		assertEquals("15", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("16", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 	}
 

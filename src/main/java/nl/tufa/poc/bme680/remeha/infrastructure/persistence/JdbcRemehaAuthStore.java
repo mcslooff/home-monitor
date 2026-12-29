@@ -48,6 +48,9 @@ public class JdbcRemehaAuthStore implements RemehaAuthStore {
 					UPDATE remeha_authentication SET revision=revision+1,lease_owner=?,lease_until_ms=?,
 					next_attempt_ms=?,authentication_blocked=? WHERE id=1
 					""", owner, until.toEpochMilli(), until.toEpochMilli(), !validation || state.authenticationBlocked());
+			if (validation) {
+				cancelCollection("WAITING");
+			}
 			return new Claim(new State(state.revision() + 1, state.sealedSecret(), state.enabled(),
 					state.authenticationBlocked(), until, state.validatedAt(), state.lastFailure(), until), owner, until, validation);
 		});
@@ -58,18 +61,27 @@ public class JdbcRemehaAuthStore implements RemehaAuthStore {
 		if (sealedSecret == null || sealedSecret.length() > 90000) {
 			throw new RemehaAuthFailure(Reason.STORAGE);
 		}
-		return transaction(() -> jdbc.update("""
+		return transaction(() -> {
+			boolean completed = jdbc.update("""
 				UPDATE remeha_authentication SET revision=revision+1,sealed_secret=?,
 				enabled=?,authentication_blocked=FALSE,next_attempt_ms=?,lease_owner=NULL,lease_until_ms=0,
 				failures=0,last_failure=NULL,validated_at_ms=CASE WHEN ? THEN ? ELSE validated_at_ms END
 				WHERE id=1 AND revision=? AND lease_owner=? AND lease_until_ms>?
 				""", sealedSecret, !claim.validation() && claim.state().enabled(),
 				now.plusSeconds(claim.validation() ? 60 : 5).toEpochMilli(), claim.validation(), now.toEpochMilli(),
-				claim.state().revision(), claim.owner(), now.toEpochMilli()) == 1);
+				claim.state().revision(), claim.owner(), now.toEpochMilli()) == 1;
+			if (completed && claim.validation()) {
+				jdbc.update("""
+						UPDATE remeha_collection SET source_id=?,outcome='DISABLED',attempted_at_ms=NULL,
+						succeeded_at_ms=NULL,failures=0,lease_owner=NULL,lease_until_ms=0,completed_owner=NULL WHERE id=1
+						""", "remeha-" + UUID.randomUUID());
+			}
+			return completed;
+		});
 	}
 
 	@Override
-	public void failed(Claim claim, Reason reason, Instant now) {
+	public void failed(Claim claim, Reason reason, Instant now, Instant retryAt) {
 		transaction(() -> {
 			var state = load(true);
 			if (state.revision() != claim.state().revision()) {
@@ -80,11 +92,15 @@ public class JdbcRemehaAuthStore implements RemehaAuthStore {
 			int nextFailures = Math.min(4, failures + 1);
 			boolean terminal = reason != Reason.TRANSPORT && reason != Reason.REMOTE;
 			boolean blocked = claim.validation() ? claim.state().authenticationBlocked() : terminal;
+			Instant next = now.plusSeconds(60L << nextFailures);
+			if (retryAt != null && next.isBefore(retryAt)) {
+				next = retryAt;
+			}
 			jdbc.update("""
 					UPDATE remeha_authentication SET revision=revision+1,authentication_blocked=?,
 					next_attempt_ms=?,lease_owner=NULL,lease_until_ms=0,failures=?,last_failure=?
 					WHERE id=1 AND revision=? AND lease_owner=?
-					""", blocked, now.plusSeconds(60L << nextFailures).toEpochMilli(), nextFailures, reason.name(),
+					""", blocked, next.toEpochMilli(), nextFailures, reason.name(),
 					claim.state().revision(), claim.owner());
 			return null;
 		});
@@ -92,11 +108,24 @@ public class JdbcRemehaAuthStore implements RemehaAuthStore {
 
 	@Override
 	public boolean setEnabled(long expectedRevision, boolean enabled) {
-		return transaction(() -> jdbc.update("""
+		return transaction(() -> {
+			boolean changed = jdbc.update("""
 				UPDATE remeha_authentication SET enabled=?,revision=revision+1,lease_owner=NULL,lease_until_ms=0
 				WHERE id=1 AND revision=?
 				AND (?=FALSE OR (sealed_secret IS NOT NULL AND authentication_blocked=FALSE AND lease_owner IS NULL))
-				""", enabled, expectedRevision, enabled) == 1);
+				""", enabled, expectedRevision, enabled) == 1;
+			if (changed) {
+				cancelCollection(enabled ? "WAITING" : "DISABLED");
+			}
+			return changed;
+		});
+	}
+
+	private void cancelCollection(String outcome) {
+		// Consent/configuration changes fence late work but never erase a provider cooldown.
+		jdbc.update("""
+				UPDATE remeha_collection SET outcome=?,lease_owner=NULL,lease_until_ms=0,completed_owner=NULL WHERE id=1
+				""", outcome);
 	}
 
 	@Override

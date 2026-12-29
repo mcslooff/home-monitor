@@ -39,8 +39,12 @@ measurement:
   future-tolerance: 1m
 
 remeha:
-  # Provision outside the database/repository. No login or collection at startup.
+  # Provision outside the database/repository. Never password-login at startup.
   key-file: ${REMEHA_KEY_FILE:}
+  collection:
+    # Process kill switch, ADDITIONAL to successful validation + separate ADMIN consent.
+    enabled: ${REMEHA_COLLECTION_ENABLED:true}
+    interval-seconds: ${REMEHA_COLLECTION_INTERVAL_SECONDS:60}
 
 weather:
   knmi:

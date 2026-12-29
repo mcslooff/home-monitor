@@ -11,8 +11,10 @@
     <h1 id="page-title">Remeha instellen</h1>
     <p>Valideer je bestaande Remeha Home-account, sla de credentials na succes versleuteld op en geef daarna
       afzonderlijk toestemming voor periodiek uitlezen. Verwarming bedienen is geen onderdeel van deze koppeling.</p>
-    <p class="notice">Periodieke API-uitlezing is nog niet geïmplementeerd (#149).
-      Inschakelen bewaart nu alleen je toestemming; er worden nog geen metingen opgehaald.</p>
+    <p class="notice" th:if="${!collectorAvailable}">De collector staat in dit proces uit.
+      Inschakelen bewaart alleen je toestemming; activering vraagt ook REMEHA_COLLECTION_ENABLED=true.</p>
+    <p th:if="${collectorAvailable}">De collector is beschikbaar. Alleen na afzonderlijk inschakelen worden
+      dashboards begrensd opgehaald; geen automatische wachtwoordlogin.</p>
     <p id="remeha-feedback" role="status" th:if="${!feedback.isEmpty()}" th:text="${feedback}"></p>
     <section class="panel" aria-labelledby="remeha-status-title">
       <h2 id="remeha-status-title">Actuele status</h2>
@@ -28,9 +30,14 @@
         <dt>Laatste geslaagde credentialvalidatie</dt><dd th:text="${validatedAt}"></dd>
         <dt>Volgende authenticatiepoging vanaf</dt><dd th:text="${nextAttemptAt}"></dd>
         <dt>Laatste authenticatiefout</dt><dd th:text="${lastFailure}"></dd>
-        <dt>Laatste geslaagde gegevenscollectie</dt><dd>Niet beschikbaar — periodieke uitlezing volgt in #149.</dd>
+        <dt>Collectiestatus (niet de apparaatstatus)</dt><dd th:text="${collectionOutcome}"></dd>
+        <dt>Laatste collectiepoging</dt><dd th:text="${collectionAttemptedAt}"></dd>
+        <dt>Laatste geslaagde gegevenscollectie</dt><dd th:text="${collectionSucceededAt}"></dd>
+        <dt>Volgende collectie niet vóór</dt><dd th:text="${collectionNextAttemptAt}"></dd>
       </dl>
-      <p>Tijden zijn Europe/Amsterdam, inclusief UTC-offset. De validatietijd is geen meet- of collectietijd.</p>
+      <p>Tijden zijn Europe/Amsterdam, inclusief UTC-offset. De validatietijd is geen meet- of collectietijd.
+        Een geslaagde collectie is geen gegarandeerde nieuwe bronmeting. Bij blokkade, uitgeschakelde collector of
+        ontbrekende toestemming is de volgende tijd geen toezegging dat er een verzoek komt.</p>
       <a class="button" th:href="@{/admin/ui/remeha}">Status vernieuwen</a>
     </section>
     <section class="panel" aria-labelledby="remeha-credentials-title">

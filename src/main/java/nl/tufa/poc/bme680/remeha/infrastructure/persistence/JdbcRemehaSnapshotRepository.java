@@ -34,20 +34,31 @@ public class JdbcRemehaSnapshotRepository implements RemehaSnapshotRepository {
 
 	@Override
 	public StoreResult store(RemehaSnapshot snapshot) {
+		return storeGuarded(snapshot, () -> true).orElseThrow();
+	}
+
+	/** Package-private collection boundary: guard and payload share the same transaction, including replay. */
+	Optional<StoreResult> storeGuarded(RemehaSnapshot snapshot, Supplier<Boolean> guard) {
 		byte[] payload = codec.encode(snapshot);
 		var collected = snapshot.dashboard().collectedAt();
 		try {
 			return transaction(false, () -> {
+				if (!guard.get()) {
+					return Optional.empty();
+				}
 				jdbc.update("""
 						INSERT INTO remeha_dashboard_snapshot
 						(source_id,collected_second,collected_nano,encoding_version,payload_bytes,payload)
 						VALUES (?,?,?,1,?,?)
 						""", source(snapshot.sourceId()), collected.getEpochSecond(), collected.getNano(), payload.length, payload);
-				return StoreResult.STORED;
+				return Optional.of(StoreResult.STORED);
 			});
 		} catch (DuplicateKeyException duplicate) {
 			try {
-				return transaction(true, () -> {
+				return transaction(false, () -> {
+					if (!guard.get()) {
+						return Optional.empty();
+					}
 					var existing = jdbc.query("""
 							SELECT payload FROM remeha_dashboard_snapshot
 							WHERE source_id=? AND collected_second=? AND collected_nano=?
@@ -58,7 +69,7 @@ public class JdbcRemehaSnapshotRepository implements RemehaSnapshotRepository {
 					if (!Arrays.equals(payload, existing.getFirst())) {
 						throw new RemehaSnapshotFailure(Reason.CONFLICT);
 					}
-					return StoreResult.REPLAY;
+					return Optional.of(StoreResult.REPLAY);
 				});
 			} catch (RemehaSnapshotFailure failure) {
 				throw failure;

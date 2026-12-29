@@ -6,6 +6,11 @@ Geen collector, providerrequest, authenticatieactie, nieuwe webroute of enableme
 De implementatie autoriseert op zichzelf geen live databasewijziging; de latere
 afzonderlijk goedgekeurde devuitrol staat hieronder. #149 moet deze poorten expliciet gebruiken.
 
+Vervolg: [#149](remeha-collection.md) gebruikt de opslag nu met een aparte,
+transactionele consent-/revisiefence en duurzame collectiestatus. De hieronder
+beschreven V15-uitrol activeerde die collector niet; V16 vraagt een nieuwe
+afzonderlijk goedgekeurde uitrol.
+
 ## Snapshotidentiteit en collectorafspraak
 
 Een snapshot is één **hele geslaagde dashboardcollectie**, niet één meting

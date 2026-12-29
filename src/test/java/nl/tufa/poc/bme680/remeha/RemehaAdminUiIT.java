@@ -102,6 +102,7 @@ class RemehaAdminUiIT {
 						"mqtt.consumer.enabled=false", "mqtt.producer.enabled=false",
 						"camel.component.paho.broker-url=tcp://127.0.0.1:" + mqttPort,
 						"remeha.key-file=" + keys,
+						"remeha.collection.enabled=false",
 						"BOOTSTRAP_ADMIN_USERNAME=remeha-ui-admin", "BOOTSTRAP_ADMIN_PASSWORD=" + PASSWORD)
 						.applyTo(app))
 				.run("--spring.config.location=classpath:/application.yml", "--spring.config.import=",
