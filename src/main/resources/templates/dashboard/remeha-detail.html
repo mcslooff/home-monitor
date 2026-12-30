@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Remeha — apparaat en zones')}"></head>
+<body>
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <nav class="breadcrumbs" aria-label="Kruimelpad"><ol>
+    <li><a th:href="@{/dashboard/remeha}">Remeha</a></li><li aria-current="page" th:text="${device.name}"></li>
+  </ol></nav>
+  <h1 th:text="${device.name}"></h1>
+  <p class="badge" th:text="${device.online}"></p>
+  <dl><dt>Brontijd volgens provider</dt><dd th:text="${device.sourceTime}"></dd>
+    <dt>Ouderdom van die brontijd</dt><dd th:text="${device.sourceAge}"></dd></dl>
+  <nav class="section-nav" aria-label="Remeha-weergave">
+    <a th:href="@{/dashboard/remeha/{key}(key=${device.key})}">Vernieuwen uit eigen opslag</a>
+    <a th:href="@{/dashboard/remeha/{key}/history(key=${device.key})}">Numerieke historie</a>
+    <a th:href="@{/dashboard/remeha/{key}/energy(key=${device.key})}">Energieperioden</a>
+  </nav>
+  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
+  <section class="panel">
+    <h2>Apparaatwaarden</h2>
+    <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${device.cells})}"></div>
+  </section>
+  <h2>Klimaatzones</h2>
+  <p th:if="${!device.climateState.isEmpty()}" th:text="${device.climateState}"></p>
+  <section th:each="zone : ${device.climate}" class="panel">
+    <h3 th:text="${zone.name}"></h3>
+    <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${zone.cells})}"></div>
+  </section>
+  <h2>Warmwaterzones</h2>
+  <p th:if="${!device.hotWaterState.isEmpty()}" th:text="${device.hotWaterState}"></p>
+  <section th:each="zone : ${device.hotWater}" class="panel">
+    <h3 th:text="${zone.name}"></h3>
+    <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${zone.cells})}"></div>
+  </section>
+  <section th:replace="~{dashboard/fragments/remeha :: contract}"></section>
+</main>
+</body>
+</html>

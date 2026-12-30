@@ -42,11 +42,17 @@ class BrowserNavigationTest {
 		assertEquals("/admin/ui/users/7/roles", BrowserNavigation.safeTarget("/admin/ui/users/7/roles"));
 		assertEquals("/admin/ui/remeha", BrowserNavigation.safeTarget("/admin/ui/remeha"));
 		assertEquals("/admin/ui/remeha?result=validate", BrowserNavigation.safeTarget("/admin/ui/remeha?result=validate"));
+		assertEquals("/dashboard/remeha", BrowserNavigation.safeTarget("/dashboard/remeha"));
+		assertEquals("/dashboard/remeha/YQ/history?metric=WATER_PRESSURE&range=24h",
+				BrowserNavigation.safeTarget("/dashboard/remeha/YQ/history?metric=WATER_PRESSURE&range=24h"));
+		assertEquals("/dashboard/remeha/YQ/energy?granularity=MONTHLY",
+				BrowserNavigation.safeTarget("/dashboard/remeha/YQ/energy?granularity=MONTHLY"));
 		for (String rejected : List.of("https://example.test/dashboard", "//example.test/dashboard",
 				"/dashboard#fragment", "/dashboard/../admin/ui", "/admin/ui/assets/admin.js",
 				"/admin/ui/mqtt-identities/7/credentials", "/admin/ui/users?password=not-retained",
 				"/admin/ui/users/7/roles?nonce=not-retained", "/dashboard?after=a&after=b",
 				"/admin/ui/remeha?password=not-retained", "/admin/ui/remeha/validate",
+				"/dashboard/remeha/YQ/history?token=not-retained", "/dashboard/remeha/YQ/energy?nonce=not-retained",
 				"/dashboard?after=%0A", "/dashboard?after=" + "a".repeat(1025), "/unknown")) {
 			assertEquals("", BrowserNavigation.safeTarget(rejected));
 		}

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Remeha — numerieke historie')}"></head>
+<body>
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <nav class="breadcrumbs" aria-label="Kruimelpad"><ol><li><a th:href="@{/dashboard/remeha}">Remeha</a></li>
+    <li><a th:href="@{/dashboard/remeha/{key}(key=${history.key})}" th:text="${history.name}"></a></li>
+    <li aria-current="page">Historie</li></ol></nav>
+  <h1>Remeha — numerieke historie</h1>
+  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
+  <form method="get" th:action="@{/dashboard/remeha/{key}/history(key=${history.key})}" class="panel">
+    <div class="field"><label for="remeha-metric">Numeriek veld</label><select id="remeha-metric" name="metric">
+      <option th:each="metric : ${metrics}" th:value="${metric.name()}" th:text="${metric.label()}"
+        th:selected="${metric.name() == history.metric}"></option>
+    </select></div>
+    <input th:if="${history.zone != null}" type="hidden" name="zone" th:value="${history.zone}">
+    <div class="field"><label for="remeha-history-from">Vanaf (ISO-8601 met UTC-offset, inclusief)</label>
+      <input id="remeha-history-from" name="from" type="text" maxlength="64" th:value="${history.from}" required></div>
+    <div class="field"><label for="remeha-history-to">Tot (ISO-8601 met UTC-offset, exclusief)</label>
+      <input id="remeha-history-to" name="to" type="text" maxlength="64" th:value="${history.to}" required></div>
+    <button type="submit">Opgeslagen historie tonen</button>
+  </form>
+  <p>Maximaal 31 dagen, 20 collecties en het opslagbytebudget per pagina. X-as: ophaaltijd, niet brontijd.
+    Geen gemiddelden van statuscodes, geen nulvulling en geen optelling van herhaalde snapshots.
+    De grafiek toont alleen de tabelpunten op deze pagina; gaten worden niet overbrugd.</p>
+  <h2 th:text="${history.label + ' (' + history.unit + ')'}"></h2>
+  <p th:if="${history.rows.isEmpty()}" role="status">Geen collecties in dit venster. Dit is geen nulmeting.</p>
+  <div th:if="${!history.chart.points.isEmpty()}" class="chart-scroll">
+    <svg class="history-chart" viewBox="0 0 800 260" role="img" aria-labelledby="remeha-chart-title">
+      <title id="remeha-chart-title" th:text="${history.label + ' per ophaaltijd; tabel hieronder'}"></title>
+      <line class="chart-axis" x1="20" y1="220" x2="780" y2="220"></line>
+      <polyline th:each="segment : ${history.chart.segments}" class="chart-line" th:attr="points=${segment}"></polyline>
+      <circle th:each="point : ${history.chart.points}" class="chart-point" th:attr="cx=${point.x},cy=${point.y}" r="3">
+        <title th:text="${point.title}"></title>
+      </circle>
+      <text x="20" y="20" th:text="${'Min ' + history.chart.minimum + ' / max ' + history.chart.maximum + ' ' + history.unit}"></text>
+      <text x="20" y="250">Ophaaltijd: oudste links, nieuwste rechts</text>
+    </svg>
+  </div>
+  <div class="table-wrap"><table id="remeha-history-table">
+    <caption>Collecties, nieuwste eerst; waarden afgerond voor weergave</caption>
+    <thead><tr><th scope="col">Ophaaltijd</th><th scope="col">Brontijd</th><th scope="col">Waarde</th><th scope="col">Context</th></tr></thead>
+    <tbody><tr th:each="row : ${history.rows}"><td th:text="${row.collectedAt}"></td><td th:text="${row.sourceTime}"></td>
+      <td th:text="${row.value}"></td><td th:text="${row.context}"></td></tr></tbody>
+  </table></div>
+  <a th:if="${history.nextBefore != null}" class="button"
+    th:href="@{/dashboard/remeha/{key}/history(key=${history.key},metric=${history.metric},zone=${history.zone},from=${history.from},to=${history.to},before=${history.nextBefore})}">
+    Oudere collecties in hetzelfde venster</a>
+  <section th:replace="~{dashboard/fragments/remeha :: contract}"></section>
+</main>
+</body>
+</html>
