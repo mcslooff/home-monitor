@@ -24,7 +24,11 @@ activeerde die nieuwe energie-endpoints niet.
    Expliciet `false` blokkeert alle collectie, ook bij opgeslagen toestemming.
    De beheerpagina toont of de collector in dit proces beschikbaar is.
 
-Het interval is `REMEHA_COLLECTION_INTERVAL_SECONDS`, standaard **60**,
+Vervolg met V18: [instelbare planning](remeha-scheduling.md) gebruikt duurzame
+beheerinstellingen, standaard **10 minuten**. De onderstaande vaste
+procesintervalbeschrijving hoort bij de eerdere implementatie.
+
+Het oorspronkelijke interval was `REMEHA_COLLECTION_INTERVAL_SECONDS`, standaard **60**,
 toegestaan **60–3600 seconden**. Buiten die grenzen weigert de configuratie te
 starten. Een interval loopt vanaf voltooiing van een geslaagde collectie, niet
 als vaste-rate inhaalwerk. Een herstart gebruikt de bestaande duurzame keuzes,

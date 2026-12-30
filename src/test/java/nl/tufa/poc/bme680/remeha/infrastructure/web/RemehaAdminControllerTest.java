@@ -29,15 +29,19 @@ import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.Outcome;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaCollectionSettings;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 
 class RemehaAdminControllerTest {
 	private final RemehaAuthentication authentication = mock(RemehaAuthentication.class);
 	private final RemehaCollector collector = mock(RemehaCollector.class);
-	private final RemehaAdminController controller = new RemehaAdminController(authentication, collector, new AdminFormNonces());
+	private final RemehaCollectionSettingsStore settings = mock(RemehaCollectionSettingsStore.class);
+	private final RemehaAdminController controller = new RemehaAdminController(authentication, collector, new AdminFormNonces(), settings);
 	private final MockHttpSession session = new MockHttpSession();
 
 	@BeforeEach
 	void setup() {
+		when(settings.current()).thenReturn(RemehaCollectionSettings.defaults());
 		when(authentication.status()).thenReturn(new RemehaAuthentication.Status(7, true, false, false,
 				Instant.EPOCH, Instant.parse("2026-12-28T12:00:00Z"), null, false));
 		when(collector.status()).thenReturn(new RemehaCollectionStore.Status("fixture-source", Outcome.DISABLED,

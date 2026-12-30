@@ -26,10 +26,14 @@ public final class RemehaHttpDashboardClient implements RemehaDashboardClient {
 
 	@Override
 	public RemehaDashboard dashboard(String accessToken, Instant collectedAt) {
-		byte[] body = transport.get(accessToken, URI.create(endpoint + "?t=" + collectedAt.getEpochSecond()));
+		var diagnostics = RemehaRequestDiagnostics.dashboard();
+		byte[] body = transport.get(accessToken, URI.create(endpoint + "?t=" + collectedAt.getEpochSecond()), diagnostics);
 		try {
-			return reader.dashboard(body, collectedAt);
+			var dashboard = reader.dashboard(body, collectedAt);
+			diagnostics.completed();
+			return dashboard;
 		} catch (InvalidRemehaResponseException failure) {
+			diagnostics.decodeFailed(failure);
 			throw new RemehaCollectionFailure(RemehaCollectionFailure.Reason.RESPONSE);
 		}
 	}

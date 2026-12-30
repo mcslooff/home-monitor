@@ -72,12 +72,15 @@ public class JdbcRemehaSnapshotRepository implements RemehaSnapshotRepository {
 					return Optional.of(StoreResult.REPLAY);
 				});
 			} catch (RemehaSnapshotFailure failure) {
+				RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_REPLAY, failure);
 				throw failure;
 			} catch (Exception failure) {
+				RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_REPLAY, failure);
 				throw new RemehaSnapshotFailure(Reason.STORAGE);
 			}
 		} catch (Exception failure) {
 			// Commit may already have succeeded: the caller must retry the exact snapshot, never re-poll under this identity.
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_WRITE, failure);
 			throw new RemehaSnapshotFailure(Reason.STORAGE);
 		}
 	}
@@ -151,8 +154,10 @@ public class JdbcRemehaSnapshotRepository implements RemehaSnapshotRepository {
 		try {
 			return transaction(true, operation);
 		} catch (RemehaSnapshotFailure failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_READ, failure);
 			throw failure;
 		} catch (Exception failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_READ, failure);
 			throw new RemehaSnapshotFailure(Reason.READ);
 		}
 	}

@@ -30,10 +30,14 @@ public final class RemehaHttpEnergyClient implements RemehaEnergyClient {
 
 	@Override
 	public RemehaEnergyResponse energy(String token, RemehaEnergyRequest request) {
-		byte[] body = transport.get(token, endpoint(base, request));
+		var diagnostics = RemehaRequestDiagnostics.energy(request);
+		byte[] body = transport.get(token, endpoint(base, request), diagnostics);
 		try {
-			return reader.energy(body);
+			var response = reader.energy(body);
+			diagnostics.completed();
+			return response;
 		} catch (InvalidRemehaResponseException failure) {
+			diagnostics.decodeFailed(failure);
 			throw new RemehaCollectionFailure(RemehaCollectionFailure.Reason.RESPONSE);
 		}
 	}

@@ -45,8 +45,10 @@ final class RemehaSnapshotCodec {
 			}
 			return bytes;
 		} catch (RemehaSnapshotFailure failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_ENCODE, failure);
 			throw failure;
 		} catch (Exception failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_ENCODE, failure);
 			throw new RemehaSnapshotFailure(Reason.INVALID);
 		}
 	}
@@ -63,6 +65,7 @@ final class RemehaSnapshotCodec {
 			}
 			return new RemehaSnapshot(source, dashboard);
 		} catch (Exception failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.SNAPSHOT_DECODE, failure);
 			throw new RemehaSnapshotFailure(Reason.CORRUPT);
 		}
 	}

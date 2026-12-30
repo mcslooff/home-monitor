@@ -12,6 +12,9 @@ import java.util.function.Function;
 import tools.jackson.core.StreamReadConstraints;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.core.json.JsonFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamConstraintsException;
+import tools.jackson.core.exc.StreamReadException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.cfg.JsonNodeFeature;
@@ -33,6 +36,8 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaField;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaTechnicalDetails;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaTechnicalDetails.Gateway;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaTimestamp;
+import nl.tufa.poc.bme680.remeha.infrastructure.api.InvalidRemehaResponseException.Code;
+import nl.tufa.poc.bme680.remeha.infrastructure.api.InvalidRemehaResponseException.Kind;
 
 /** Pure, bounded decoding. No network, authentication, retries, Spring activation or persistence. */
 public final class RemehaResponseReader {
@@ -55,7 +60,7 @@ public final class RemehaResponseReader {
 
 	public RemehaDashboard dashboard(byte[] bytes, Instant collectedAt) {
 		return safely(() -> {
-			var appliances = list(root(bytes).path("appliances"), MAX_APPLIANCES, this::appliance);
+			var appliances = list(root(bytes).path("appliances"), MAX_APPLIANCES, this::appliance, "appliances");
 			unique(appliances.stream().map(Appliance::applianceId).toList());
 			return new RemehaDashboard(collectedAt, appliances);
 		});
@@ -64,8 +69,11 @@ public final class RemehaResponseReader {
 	public RemehaEnergyResponse energy(byte[] bytes) {
 		return safely(() -> {
 			var root = root(bytes);
-			var periods = list(root.path("data"), MAX_ENERGY_PERIODS, this::period);
-			unique(periods.stream().map(p -> p.timeStamp().instant()).toList());
+			var periods = list(root.path("data"), MAX_ENERGY_PERIODS, this::period, "data");
+			var identities = periods.stream().map(p -> p.timeStamp().instant()).toList();
+			if (new HashSet<>(identities).size() != identities.size()) {
+				throw invalid(Code.DUPLICATE_ID, "data", root.path("data"), identities.size(), -1);
+			}
 			return new RemehaEnergyResponse(time(root, "startDateTimeUsed"), time(root, "endDateTimeUsed"), periods);
 		});
 	}
@@ -85,11 +93,19 @@ public final class RemehaResponseReader {
 		var hotWater = field(n, "hotWaterZones", z -> list(z, MAX_ZONES_PER_TYPE, this::hotWaterZone));
 		if (climate.value() != null) {
 			unique(climate.value().stream().map(ClimateZone::climateZoneId).toList());
-			climate.value().forEach(z -> require(id.equals(z.applianceId())));
+			climate.value().forEach(z -> {
+				if (!id.equals(z.applianceId())) {
+					throw invalid(Code.IDENTITY, "applianceId", null, -1, -1);
+				}
+			});
 		}
 		if (hotWater.value() != null) {
 			unique(hotWater.value().stream().map(HotWaterZone::hotWaterZoneId).toList());
-			hotWater.value().forEach(z -> require(id.equals(z.applianceId())));
+			hotWater.value().forEach(z -> {
+				if (!id.equals(z.applianceId())) {
+					throw invalid(Code.IDENTITY, "applianceId", null, -1, -1);
+				}
+			});
 		}
 		return Appliance.builder()
 				.applianceId(id)
@@ -182,7 +198,9 @@ public final class RemehaResponseReader {
 
 	private Period period(JsonNode n) {
 		var timestamp = time(n, "timeStamp");
-		require(timestamp.value() != null);
+		if (timestamp.value() == null || timestamp.value().sentinel()) {
+			throw invalid(Code.PERIOD_TIMESTAMP, "timeStamp", n.path("timeStamp"), -1, -1);
+		}
 		return new Period(timestamp.value(), number(n, "heatingEnergyConsumed"), number(n, "hotWaterEnergyConsumed"),
 				number(n, "coolingEnergyConsumed"), number(n, "heatingEnergyDelivered"),
 				number(n, "hotWaterEnergyDelivered"), number(n, "coolingEnergyDelivered"));
@@ -200,37 +218,54 @@ public final class RemehaResponseReader {
 	}
 
 	private JsonNode root(byte[] bytes) {
-		require(bytes != null && bytes.length > 0 && bytes.length <= MAX_RESPONSE_BYTES);
+		if (bytes == null || bytes.length == 0 || bytes.length > MAX_RESPONSE_BYTES) {
+			throw invalid(Code.BODY_SIZE, "_", null, bytes == null ? -1 : bytes.length, MAX_RESPONSE_BYTES);
+		}
 		var root = mapper.readTree(bytes);
-		require(root != null && root.isObject());
+		if (root == null || !root.isObject()) {
+			throw invalid(Code.ROOT_TYPE, "_", root, -1, -1);
+		}
 		return root;
 	}
 
 	private RemehaField<String> text(JsonNode n, String key) {
 		return field(n, key, v -> {
-			require(v.isString() && v.asString().length() <= MAX_STRING_LENGTH);
+			if (!v.isString() || v.asString().length() > MAX_STRING_LENGTH) {
+				throw invalid(Code.STRING_TYPE, key, v, -1, MAX_STRING_LENGTH);
+			}
 			return v.asString();
 		});
 	}
 
 	private String id(JsonNode n, String key) {
 		var value = text(n, key).value();
-		require(value != null && !value.isBlank() && value.length() <= 128);
+		if (value == null || value.isBlank() || value.length() > 128) {
+			throw invalid(Code.INVALID_ID, key, n.path(key), value == null ? -1 : value.length(), 128);
+		}
 		return value;
 	}
 
 	private RemehaField<BigDecimal> number(JsonNode n, String key) {
 		return field(n, key, v -> {
-			require(v.isNumber());
+			if (!v.isNumber()) {
+				throw invalid(Code.NUMBER_TYPE, key, v, -1, -1);
+			}
 			var value = new BigDecimal(v.asString());
-			require(value.precision() <= MAX_NUMBER_LENGTH && Math.abs((long) value.scale()) <= 1000);
+			if (value.precision() > MAX_NUMBER_LENGTH) {
+				throw invalid(Code.NUMBER_PRECISION, key, v, value.precision(), MAX_NUMBER_LENGTH);
+			}
+			if (Math.abs((long) value.scale()) > 1000) {
+				throw invalid(Code.NUMBER_SCALE, key, v, Math.abs((long) value.scale()), 1000);
+			}
 			return value;
 		});
 	}
 
 	private RemehaField<Boolean> bool(JsonNode n, String key) {
 		return field(n, key, v -> {
-			require(v.isBoolean());
+			if (!v.isBoolean()) {
+				throw invalid(Code.BOOLEAN_TYPE, key, v, -1, -1);
+			}
 			return v.booleanValue();
 		});
 	}
@@ -240,7 +275,13 @@ public final class RemehaResponseReader {
 		return switch (text.presence()) {
 			case MISSING -> RemehaField.missing();
 			case NULL -> RemehaField.nullValue();
-			case PRESENT -> RemehaField.present(RemehaTimestamp.parse(text.value()));
+			case PRESENT -> {
+				try {
+					yield RemehaField.present(RemehaTimestamp.parse(text.value()));
+				} catch (java.time.DateTimeException | IllegalArgumentException exception) {
+					throw invalid(Code.TIMESTAMP, key, n.path(key), -1, -1);
+				}
+			}
 		};
 	}
 
@@ -250,30 +291,87 @@ public final class RemehaResponseReader {
 		if (value.isMissingNode()) {
 			return RemehaField.missing();
 		}
-		return value.isNull() ? RemehaField.nullValue() : RemehaField.present(decode.apply(value));
+		if (value.isNull()) {
+			return RemehaField.nullValue();
+		}
+		try {
+			return RemehaField.present(decode.apply(value));
+		} catch (InvalidRemehaResponseException failure) {
+			throw failure.at(key, kind(value));
+		}
 	}
 
 	private <T> List<T> list(JsonNode n, int limit, Function<JsonNode, T> decode) {
-		require(n.isArray() && n.size() <= limit);
+		return list(n, limit, decode, "_");
+	}
+
+	private <T> List<T> list(JsonNode n, int limit, Function<JsonNode, T> decode, String field) {
+		if (!n.isArray()) {
+			throw invalid(Code.ARRAY_TYPE, field, n, -1, limit);
+		}
+		if (n.size() > limit) {
+			throw invalid(Code.ARRAY_LIMIT, field, n, n.size(), limit);
+		}
 		var result = new ArrayList<T>();
 		for (var item : n) {
-			require(item.isObject());
+			if (!item.isObject()) {
+				throw invalid(Code.ITEM_TYPE, field, item, -1, -1);
+			}
 			result.add(decode.apply(item));
 		}
 		return List.copyOf(result);
 	}
 
 	private <T> void unique(List<T> identities) {
-		require(new HashSet<>(identities).size() == identities.size());
+		if (new HashSet<>(identities).size() != identities.size()) {
+			throw invalid(Code.DUPLICATE_ID, "_", null, identities.size(), -1);
+		}
 	}
 
 	private <T> T safely(java.util.function.Supplier<T> action) {
 		try {
 			return action.get();
+		} catch (InvalidRemehaResponseException safe) {
+			throw safe;
+		} catch (StreamConstraintsException ex) {
+			throw invalid(Code.JSON_LIMIT, "_", null, -1, -1);
+		} catch (StreamReadException ex) {
+			throw invalid(Code.JSON_SYNTAX, "_", null, -1, -1);
+		} catch (JacksonException ex) {
+			throw invalid(Code.JSON_DOCUMENT, "_", null, -1, -1);
 		} catch (RuntimeException ex) {
 			// Do not retain potentially private source values in Jackson/date parsing exceptions.
 			throw new InvalidRemehaResponseException();
 		}
+	}
+
+	private InvalidRemehaResponseException invalid(Code code, String field, JsonNode node, long actual, long limit) {
+		return new InvalidRemehaResponseException(code, field, kind(node), actual, limit);
+	}
+
+	private Kind kind(JsonNode node) {
+		if (node == null) {
+			return Kind.UNKNOWN;
+		}
+		if (node.isMissingNode()) {
+			return Kind.MISSING;
+		}
+		if (node.isNull()) {
+			return Kind.NULL;
+		}
+		if (node.isObject()) {
+			return Kind.OBJECT;
+		}
+		if (node.isArray()) {
+			return Kind.ARRAY;
+		}
+		if (node.isString()) {
+			return Kind.STRING;
+		}
+		if (node.isNumber()) {
+			return Kind.NUMBER;
+		}
+		return node.isBoolean() ? Kind.BOOLEAN : Kind.UNKNOWN;
 	}
 
 	private void require(boolean valid) {

@@ -41,6 +41,44 @@
         ontbrekende toestemming is de volgende tijd geen toezegging dat er een verzoek komt.</p>
       <a class="button" th:href="@{/admin/ui/remeha}">Status vernieuwen</a>
     </section>
+    <section class="panel" aria-labelledby="remeha-settings-title">
+      <h2 id="remeha-settings-title">Ophaalperioden en verwerkingstijd</h2>
+      <p>Wijzigingen worden zonder herstart gebruikt en veranderen de toestemming niet.
+        Alle intervallen zijn minimumwachttijden; dashboardadmission, backoff en authenticatie kunnen ze verlengen.
+        Per dashboard wordt maximaal één energieverzoek gedaan.</p>
+      <form method="post" th:action="@{/admin/ui/remeha/settings}" data-once="true">
+        <input type="hidden" name="nonce" th:value="${settingsNonce}">
+        <input type="hidden" name="revision" th:value="${collectionSettings.revision()}">
+        <div class="field"><label for="remeha-dashboard-minutes">Dashboardinterval (minuten, standaard 10)</label>
+          <input id="remeha-dashboard-minutes" name="dashboardMinutes" type="number" min="1" max="1440"
+            th:value="${collectionSettings.dashboardMinutes()}" required></div>
+        <div class="field"><label for="remeha-daily-minutes">DAILY — uurgegevens: interval (minuten, standaard 60)</label>
+          <input id="remeha-daily-minutes" name="dailyMinutes" type="number" min="60" max="10080"
+            th:value="${collectionSettings.dailyMinutes()}" required></div>
+        <div class="field"><label for="remeha-monthly-minutes">MONTHLY — daggegevens: interval (minuten, standaard 1440)</label>
+          <input id="remeha-monthly-minutes" name="monthlyMinutes" type="number" min="60" max="43200"
+            th:value="${collectionSettings.monthlyMinutes()}" required></div>
+        <div class="field"><label for="remeha-yearly-minutes">YEARLY — maandgegevens: interval (minuten, standaard 1440)</label>
+          <input id="remeha-yearly-minutes" name="yearlyMinutes" type="number" min="60" max="43200"
+            th:value="${collectionSettings.yearlyMinutes()}" required></div>
+        <div class="field"><label for="remeha-delay-minutes">Verwerkingsmarge Remeha (minuten, standaard 60)</label>
+          <input id="remeha-delay-minutes" name="processingDelayMinutes" type="number" min="60" max="2880"
+            th:value="${collectionSettings.processingDelayMinutes()}" required></div>
+        <div class="field"><label for="remeha-daily-history">Eenmalige DAILY-historie (dagen, maximaal 15)</label>
+          <input id="remeha-daily-history" name="dailyHistoryDays" type="number" min="1" max="15"
+            th:value="${collectionSettings.dailyHistoryDays()}" required></div>
+        <div class="field"><label for="remeha-monthly-history">Eenmalige MONTHLY-historie (maanden, maximaal 18)</label>
+          <input id="remeha-monthly-history" name="monthlyHistoryMonths" type="number" min="1" max="18"
+            th:value="${collectionSettings.monthlyHistoryMonths()}" required></div>
+        <button type="submit">Ophaalperioden opslaan</button>
+      </form>
+      <p>Kalendergrenzen zijn UTC. Historie wordt begrensd opgehaald: één dag, maand of jaar per verzoek.
+        Geslaagde historische blokken worden daarna niet opnieuw opgevraagd. De lopende dag, maand en het lopende
+        jaar blijven veranderlijk. Na afloop volgt nog één afrondende ophaalbeurt ná de verwerkingsmarge.
+        Een geslaagde lege historische response sluit het blok administratief af zonder nulmetingen te maken;
+        mislukte requests schuiven de voortgang niet op. Verhoging van de historie wist geen bestaande voortgang
+        en start geen nieuwe backfill van reeds overgeslagen historie.</p>
+    </section>
     <section class="panel" aria-labelledby="remeha-credentials-title">
       <h2 id="remeha-credentials-title" th:text="${remeha.configured() ? 'Credentials vervangen of opnieuw valideren' : 'Credentials valideren'}"></h2>
       <p>Gebruik de vertrouwde HTTPS-pagina. De externe encryptiesleutel moet vooraf via REMEHA_KEY_FILE zijn ingericht.

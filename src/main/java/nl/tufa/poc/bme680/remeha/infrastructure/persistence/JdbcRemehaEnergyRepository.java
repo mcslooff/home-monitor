@@ -40,10 +40,14 @@ public class JdbcRemehaEnergyRepository implements RemehaEnergyRepository {
 		params.add(source(source));
 		appliances.forEach(a -> params.add(appliance(a)));
 		String placeholders = String.join(",", java.util.Collections.nCopies(appliances.size(), "?"));
-		return read(() -> jdbc.query("SELECT appliance_id,granularity,next_attempt_ms FROM remeha_energy_poll "
+		return read(() -> jdbc.query("SELECT appliance_id,granularity,next_attempt_ms,collected_second,collected_nano,"
+				+ "finalized_until_second,outcome FROM remeha_energy_poll "
 				+ "WHERE source_id=? AND appliance_id IN (" + placeholders + ") LIMIT 96",
 				(r, i) -> new Schedule(new String(r.getBytes(1), StandardCharsets.UTF_8),
-						Granularity.valueOf(r.getString(2)), Instant.ofEpochMilli(r.getLong(3))), params.toArray()));
+						Granularity.valueOf(r.getString(2)), Instant.ofEpochMilli(r.getLong(3)),
+						Instant.ofEpochSecond(r.getLong(4), r.getInt(5)),
+						r.getObject(6) == null ? null : Instant.ofEpochSecond(r.getLong(6)),
+						"SUCCESS".equals(r.getString(7)) || "EMPTY".equals(r.getString(7))), params.toArray()));
 	}
 
 	@Override
@@ -88,6 +92,15 @@ public class JdbcRemehaEnergyRepository implements RemehaEnergyRepository {
 
 	/** ONLY inside the shared snapshot transaction, after locking/fencing authentication -> collection. */
 	void apply(RemehaEnergyAttempt attempt, Instant completedAt) {
+		try {
+			applyInternal(attempt, completedAt);
+		} catch (RuntimeException failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.ENERGY_WRITE, failure);
+			throw failure;
+		}
+	}
+
+	private void applyInternal(RemehaEnergyAttempt attempt, Instant completedAt) {
 		var request = attempt.request();
 		Object[] key = {source(request.sourceId()), appliance(request.applianceId()), request.granularity().name()};
 		var old = jdbc.query("SELECT collected_second,collected_nano FROM remeha_energy_poll "
@@ -106,7 +119,17 @@ public class JdbcRemehaEnergyRepository implements RemehaEnergyRepository {
 				attempt.response() == null ? RemehaField.missing() : attempt.response().startDateTimeUsed(),
 				attempt.response() == null ? RemehaField.missing() : attempt.response().endDateTimeUsed());
 		byte[] payload = codec.encode(metadata);
-		Instant next = completedAt.plusSeconds(900);
+		var policy = new JdbcRemehaCollectionSettingsStore(jdbc, transactions).current();
+		Instant finalized = policy.finalizedUntil(attempt);
+		if (finalized != null) {
+			jdbc.update("""
+					UPDATE remeha_energy_poll SET finalized_until_second=?
+					WHERE source_id=? AND appliance_id=? AND granularity=?
+					AND (finalized_until_second IS NULL OR finalized_until_second<?)
+					""", finalized.getEpochSecond(), key[0], key[1], key[2], finalized.getEpochSecond());
+		}
+		boolean backlog = finalized != null && finalized.isBefore(policy.bucketStart(request.granularity(), policy.effectiveNow(completedAt)));
+		Instant next = completedAt.plus(backlog ? java.time.Duration.ofMinutes(policy.dashboardMinutes()) : policy.interval(request.granularity()));
 		if (attempt.retryAt() != null && next.isBefore(attempt.retryAt())) {
 			next = attempt.retryAt();
 		}
@@ -125,6 +148,10 @@ public class JdbcRemehaEnergyRepository implements RemehaEnergyRepository {
 					(collected_second,collected_nano,next_attempt_ms,outcome,period_count,payload_bytes,payload,
 					source_id,appliance_id,granularity) VALUES (?,?,?,?,?,?,?,?,?,?)
 					""", values.toArray());
+			if (finalized != null) {
+				jdbc.update("UPDATE remeha_energy_poll SET finalized_until_second=? WHERE source_id=? AND appliance_id=? AND granularity=?",
+						finalized.getEpochSecond(), key[0], key[1], key[2]);
+			}
 		} else {
 			jdbc.update("""
 					UPDATE remeha_energy_poll SET collected_second=?,collected_nano=?,next_attempt_ms=?,outcome=?,
@@ -197,6 +224,7 @@ public class JdbcRemehaEnergyRepository implements RemehaEnergyRepository {
 			tx.setTimeout(5);
 			return tx.execute(status -> operation.get());
 		} catch (Exception failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.ENERGY_READ, failure);
 			throw new RemehaCollectionFailure(Reason.STORAGE);
 		}
 	}

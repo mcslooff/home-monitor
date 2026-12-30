@@ -214,6 +214,7 @@ public class JdbcRemehaCollectionStore implements RemehaCollectionStore {
 			tx.setTimeout(5);
 			return tx.execute(status -> operation.get());
 		} catch (RuntimeException failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.COLLECTION_TRANSACTION, failure);
 			throw new RemehaCollectionFailure(Reason.STORAGE);
 		}
 	}

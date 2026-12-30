@@ -25,6 +25,8 @@ import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaDashboardClient;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyClient;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyRepository;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaCollectionSettings;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 
 /** Real configuration, no database or provider: external environment/secrets are excluded. */
 class RemehaCollectionConfigurationTest {
@@ -65,6 +67,13 @@ class RemehaCollectionConfigurationTest {
 
 	@TestConfiguration
 	static class Dependencies {
+		@Bean
+		RemehaCollectionSettingsStore settings() {
+			var settings = mock(RemehaCollectionSettingsStore.class);
+			when(settings.current()).thenReturn(RemehaCollectionSettings.defaults());
+			return settings;
+		}
+
 		@Bean
 		RemehaAuthentication authentication() {
 			return mock(RemehaAuthentication.class);
