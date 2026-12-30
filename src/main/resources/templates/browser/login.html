@@ -8,32 +8,40 @@
 <main class="login-shell" id="content" tabindex="-1">
   <span class="brand">Home Monitor</span>
   <section class="panel" th:unless="${noWebAccess}">
-    <h1>Aanmelden bij Home Monitor</h1>
-    <p th:if="${param.error}" role="alert">Aanmelden mislukt. Controleer je inloggegevens.</p>
+    <h1>Aanmelden</h1>
+    <p th:if="${param.error}" id="login-error" role="alert" tabindex="-1">Aanmelden mislukt. Controleer je inloggegevens.</p>
+    <p class="notice" th:if="${param.reauthenticate != null and param.accountChanged == null}" role="status">Je aanmelding is niet meer geldig. Meld je opnieuw aan om verder te gaan.</p>
     <p class="notice success" th:if="${param.accountChanged}" role="status">De wijziging aan je eigen account is verwerkt. Meld opnieuw aan met je actuele inloggegevens.</p>
-    <form class="form-stack" method="post" th:action="@{/login}">
+    <form id="login-form" class="form-stack" method="post" th:action="@{/login}" data-sensitive-form>
       <input th:if="${!#strings.isEmpty(next)}" type="hidden" name="next" th:value="${next}">
       <div><label for="username">Gebruikersnaam</label>
-        <input id="username" name="username" autocomplete="username" required maxlength="64"></div>
-      <div><label for="password">Wachtwoord</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required></div>
+        <input id="username" name="username" th:autocomplete="${passkeyLoginSecure ? 'username webauthn' : 'username'}"
+          th:value="${loginUsername}" autocapitalize="off" spellcheck="false" required maxlength="64"></div>
+      <div><div class="password-label"><label for="password">Wachtwoord</label>
+        <button id="login-password-toggle" type="button" aria-controls="password" aria-pressed="false" hidden>Toon wachtwoord</button></div>
+        <input id="password" name="password" type="password" autocomplete="current-password" data-sensitive-field required></div>
       <button class="primary" type="submit">Aanmelden</button>
     </form>
-    <div th:if="${passkeyLoginEnabled == true}">
-      <h2>Of gebruik je passkey</h2>
+    <div class="login-passkey" th:if="${passkeyLoginEnabled == true}">
+      <div class="login-divider"><span>of</span></div>
       <p th:unless="${passkeyLoginSecure}" class="notice">
         Passkeys werken alleen op de vertrouwde <a th:href="${passkeyOrigin + '/login'}">HTTPS-loginpagina</a>.
         Je kunt hier je wachtwoord blijven gebruiken.
       </p>
       <div th:if="${passkeyLoginSecure}" id="passkey-login-controls" th:attr="data-next=${next}">
-        <p id="passkey-login-support">Je wachtwoord blijft beschikbaar.</p>
+        <p id="passkey-login-support" class="help" hidden></p>
         <noscript><p>Passkeyaanmelding vereist JavaScript. Gebruik het wachtwoordformulier hierboven.</p></noscript>
-        <button id="passkey-login" type="button" disabled>Aanmelden met passkey</button>
-        <button id="passkey-login-cancel" type="button" disabled>Annuleren</button>
+        <button id="passkey-login" class="login-passkey-start" type="button" disabled>Aanmelden met passkey</button>
+        <button id="passkey-login-cancel" type="button" hidden disabled>Annuleren</button>
         <p id="passkey-login-status" role="status" aria-live="polite"></p>
-        <a href="#username">Gebruik je wachtwoord</a>
+        <a id="passkey-login-recovery" th:href="@{/login(next=${#strings.isEmpty(next) ? null : next})}" hidden>Loginpagina opnieuw openen</a>
       </div>
     </div>
+    <details class="login-help">
+      <summary>Hulp bij aanmelden</summary>
+      <p>Kun je niet meer aanmelden? Vraag een beheerder om je toegang te herstellen.
+        Werkt geen enkele beheerderslogin meer, laat dan de bevoegde installatiebeheerder het gecontroleerde herstelproces volgen.</p>
+    </details>
   </section>
   <section class="panel" th:if="${noWebAccess}">
     <h1>Geen webtoegang</h1>

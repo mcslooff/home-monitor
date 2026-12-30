@@ -316,8 +316,15 @@ class HttpUserSecurityIT {
 		String name = prefix + "sharedtarget";
 		String password = "test-shared-target-secret";
 		dashboardAccount(name, password, Set.of(Role.USER));
-		mvc.perform(post("/login").with(csrf()).param("username", name).param("password", "incorrect").param("next", target))
-				.andExpect(redirectedUrl(login + "&error"));
+		var failed = mvc.perform(post("/login").with(csrf()).param("username", name).param("password", "incorrect").param("next", target))
+				.andExpect(redirectedUrl(login + "&error")).andReturn();
+		var anonymous = (MockHttpSession) failed.getRequest().getSession(false);
+		var retry = mvc.perform(get(java.net.URI.create(login + "&error")).session(anonymous))
+				.andExpect(status().isOk()).andReturn();
+		assertEquals(name, retry.getModelAndView().getModel().get("loginUsername"));
+		assertFalse(retry.getResponse().getContentAsString().contains("incorrect"));
+		assertEquals("", mvc.perform(get(java.net.URI.create(login + "&error")).session(anonymous))
+				.andReturn().getModelAndView().getModel().get("loginUsername"));
 		var result = mvc.perform(post("/login").with(csrf()).param("username", name).param("password", password)
 				.param("next", target)).andExpect(redirectedUrl(target)).andReturn();
 		var session = (MockHttpSession) result.getRequest().getSession(false);
@@ -1641,12 +1648,12 @@ class HttpUserSecurityIT {
 		mvc.perform(get("/dashboard/login")).andExpect(redirectedUrl("/login?next=%2Fdashboard"));
 		mvc.perform(get("/admin/ui/login")).andExpect(redirectedUrl("/login?next=%2Fadmin%2Fui"));
 		mvc.perform(get("/login")).andExpect(status().isOk())
-				.andExpect(content().string(containsString("<h1>Aanmelden bij Home Monitor</h1>")))
+				.andExpect(content().string(containsString("<h1>Aanmelden</h1>")))
 				.andExpect(content().string(not(containsString("Gebruik je HTTP-account"))))
 				.andExpect(content().string(not(containsString("Alleen actieve accounts met USER"))))
 				.andExpect(content().string(not(containsString("Dashboard en beheer delen"))));
 		mvc.perform(get("/login")).andExpect(status().isOk())
-				.andExpect(content().string(containsString("<h1>Aanmelden bij Home Monitor</h1>")))
+				.andExpect(content().string(containsString("<h1>Aanmelden</h1>")))
 				.andExpect(content().string(not(containsString("Gebruik je beheerdersaccount"))))
 				.andExpect(content().string(not(containsString("Alleen actieve beheerders"))));
 	}

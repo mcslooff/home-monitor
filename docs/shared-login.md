@@ -1,7 +1,9 @@
 # Eén browserlogin en rolafhankelijke navigatie (#107)
 
-Home Monitor heeft één aanmeldpagina: **`/login`**, met “Aanmelden bij Home
-Monitor”. Je kiest geen rol bij het inloggen. Het bestaande HTTP-account en
+Vervolg: [compacte login en passkey-autofill (#164)](login-experience.md).
+
+Home Monitor heeft één aanmeldpagina: **`/login`**, met Home Monitor-branding en
+“Aanmelden”. Je kiest geen rol bij het inloggen. Het bestaande HTTP-account en
 de bestaande rollen bepalen welke onderdelen beschikbaar zijn.
 
 | Accountrollen | Standaard na aanmelden | Hoofdnavigatie |

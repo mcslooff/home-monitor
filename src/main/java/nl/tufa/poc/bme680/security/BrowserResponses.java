@@ -34,10 +34,17 @@ public class BrowserResponses {
 	}
 
 	public void login(HttpServletRequest request, HttpServletResponse response) throws IOException {
+		login(request, response, request.getRequestedSessionId() != null && !request.isRequestedSessionIdValid());
+	}
+
+	public void login(HttpServletRequest request, HttpServletResponse response, boolean reauthenticate) throws IOException {
 		String login = BrowserNavigation.loginUrl(request, BrowserNavigation.requestTarget(request));
+		if (reauthenticate) {
+			login += (login.contains("?") ? "&" : "?") + "reauthenticate";
+		}
 		if (isFragment(request)) {
 			response.setHeader("HX-Redirect", login);
-			error(request, response, 401, "Je sessie is verlopen. Meld je opnieuw aan.");
+			error(request, response, 401, "Meld je aan om verder te gaan.");
 		} else {
 			response.sendRedirect(login);
 		}

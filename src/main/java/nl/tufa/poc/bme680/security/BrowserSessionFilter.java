@@ -46,7 +46,7 @@ final class BrowserSessionFilter extends OncePerRequestFilter {
 					session.invalidate();
 				}
 				SecurityContextHolder.clearContext();
-				responses.login(request, response);
+				responses.login(request, response, true);
 				return;
 			}
 		}

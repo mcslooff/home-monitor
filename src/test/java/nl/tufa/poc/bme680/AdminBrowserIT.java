@@ -219,7 +219,7 @@ class AdminBrowserIT {
 							var coverage = BrowserJavascriptCoverage.capture(context)) {
 						var page = context.newPage();
 						page.navigate(base + entries.get(index));
-						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						heading(page, "Aanmelden").waitFor();
 						assertRenderedTitlesAndLabels(page);
 						assertNull(page.locator("#username").getAttribute("autofocus"));
 						page.locator("#username").fill(name);
@@ -245,7 +245,7 @@ class AdminBrowserIT {
 						page.setViewportSize(390, 844);
 						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"));
 						button(page, "Afmelden").click();
-						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						heading(page, "Aanmelden").waitFor();
 						assertTrue(page.url().endsWith("/login"));
 					}
 				}
@@ -316,7 +316,9 @@ class AdminBrowserIT {
 				var page = context.newPage();
 				for (int login = 0; login < 2; login++) {
 					page.navigate(target);
-					heading(page, "Aanmelden bij Home Monitor").waitFor();
+					heading(page, "Aanmelden").waitFor();
+					assertEquals(login == 0 ? 0 : 1,
+							page.locator(".notice").filter(new Locator.FilterOptions().setHasText("Je aanmelding is niet meer geldig")).count());
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
@@ -333,7 +335,54 @@ class AdminBrowserIT {
 					}
 				}
 				button(page, "Afmelden").click();
-				heading(page, "Aanmelden bij Home Monitor").waitFor();
+				heading(page, "Aanmelden").waitFor();
+				assertEquals(0, page.locator(".notice").filter(
+						new Locator.FilterOptions().setHasText("Je aanmelding is niet meer geldig")).count());
+			}
+		});
+	}
+
+	@Test
+	@Timeout(90)
+	void testCompactLoginRetainsOnlyUsernameAndOffersAccessiblePasswordHelp() {
+		BrowserSmokeChecks.run(Step.LOGIN, () -> {
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
+					var page = context.newPage();
+					page.navigate(base + "/login");
+					page.locator("#username").fill(username);
+					page.locator("#password").fill("disposable-wrong-password");
+					if (javascript) {
+						button(page, "Toon wachtwoord").click();
+						assertEquals("text", page.locator("#password").getAttribute("type"));
+						assertEquals("true", page.locator("#login-password-toggle").getAttribute("aria-pressed"));
+						button(page, "Verberg wachtwoord").click();
+						assertEquals("password", page.locator("#password").getAttribute("type"));
+					}
+					button(page, "Aanmelden").click();
+					page.locator("#login-error").waitFor();
+					assertEquals(username, page.locator("#username").inputValue());
+					assertEquals("", page.locator("#password").inputValue());
+					assertFalse(page.url().contains(username));
+					if (javascript) {
+						assertEquals("login-error", page.evaluate("document.activeElement.id"));
+					}
+					for (int width : new int[]{320, 390, 1440}) {
+						page.setViewportSize(width, 844);
+						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+					}
+					page.locator(".login-help summary").click();
+					assertTrue(page.locator(".login-help").textContent().contains("installatiebeheerder"));
+					page.reload();
+					assertEquals("", page.locator("#username").inputValue());
+					page.locator("#username").fill(username);
+					page.locator("#password").fill(password);
+					button(page, "Aanmelden").click();
+					heading(page, "Beheeroverzicht").waitFor();
+					logout(page);
+					assertEquals("", page.locator("#username").inputValue());
+				}
 			}
 		});
 	}
@@ -407,7 +456,7 @@ class AdminBrowserIT {
 						assertTrue(external.isEmpty());
 						assertNoCredentials(page.content());
 						button(page, "Afmelden").click();
-						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						heading(page, "Aanmelden").waitFor();
 					}
 				}
 			} finally {
@@ -493,12 +542,12 @@ class AdminBrowserIT {
 						service.setEnabled(actor, account.id(), false);
 						page.waitForResponse(response -> response.url().endsWith("/dashboard/sources/" + id)
 										&& response.status() == 401, () -> page.clock().runFor(10000));
-						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						heading(page, "Aanmelden").waitFor();
 						assertEquals(0, page.locator("[data-source]").count());
 						service.setEnabled(actor, account.id(), true);
 					} else {
 						button(page, "Afmelden").click();
-						heading(page, "Aanmelden bij Home Monitor").waitFor();
+						heading(page, "Aanmelden").waitFor();
 					}
 				}
 			}
@@ -836,7 +885,7 @@ class AdminBrowserIT {
 					link(page, "Terug naar dashboard").click();
 					heading(page, "Meetdashboard").waitFor();
 					button(page, "Afmelden").click();
-					heading(page, "Aanmelden bij Home Monitor").waitFor();
+					heading(page, "Aanmelden").waitFor();
 				}
 			}
 		});
@@ -1480,7 +1529,7 @@ class AdminBrowserIT {
 							.setDomain("127.0.0.1").setPath("/admin/ui").setHttpOnly(true).setSameSite(SameSiteAttribute.LAX)));
 					var page = context.newPage();
 					page.navigate(base + "/dashboard/login");
-					heading(page, "Aanmelden bij Home Monitor").waitFor();
+					heading(page, "Aanmelden").waitFor();
 					assertTrue(context.cookies().stream().noneMatch(cookie ->
 							cookie.name.equals("JSESSIONID") && cookie.path.equals("/admin/ui")),
 							"Dashboard login must retire the old path-scoped cookie");
@@ -1503,9 +1552,9 @@ class AdminBrowserIT {
 					link(page, "Meetdashboard").click();
 					heading(page, "Meetdashboard").waitFor();
 					button(page, "Afmelden").click();
-					heading(page, "Aanmelden bij Home Monitor").waitFor();
+					heading(page, "Aanmelden").waitFor();
 					page.navigate(base + "/admin/ui");
-					heading(page, "Aanmelden bij Home Monitor").waitFor();
+					heading(page, "Aanmelden").waitFor();
 					assertTrue(page.url().contains("/login"), "Logout must end login for both interfaces");
 					assertTrue(context.cookies().stream().noneMatch(cookie ->
 							cookie.name.equals("JSESSIONID") && cookie.value.equals(oldSession)),
@@ -1819,11 +1868,11 @@ class AdminBrowserIT {
 			// A refused POST refresh is an error page without navigation; navigate to an ordinary protected GET first.
 			page.navigate(base + "/admin/ui");
 			button(page, "Afmelden").click();
-			heading(page, "Aanmelden bij Home Monitor").waitFor();
+			heading(page, "Aanmelden").waitFor();
 			page.goBack();
-			heading(page, "Aanmelden bij Home Monitor").waitFor();
+			heading(page, "Aanmelden").waitFor();
 			page.reload();
-			heading(page, "Aanmelden bij Home Monitor").waitFor();
+			heading(page, "Aanmelden").waitFor();
 			assertNoCredentials(page.content());
 		});
 	}

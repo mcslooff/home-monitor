@@ -97,3 +97,17 @@ document.addEventListener("submit", function (event) {
         event.target.querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = true; });
     }
 });
+
+// Login-only enhancement; the native password form remains usable without JavaScript.
+const loginPassword = document.querySelector("#login-form #password");
+const loginToggle = document.getElementById("login-password-toggle");
+if (loginPassword && loginToggle) {
+    loginToggle.hidden = false;
+    loginToggle.addEventListener("click", function () {
+        const shown = loginPassword.type === "password";
+        loginPassword.type = shown ? "text" : "password";
+        loginToggle.textContent = shown ? "Verberg wachtwoord" : "Toon wachtwoord";
+        loginToggle.setAttribute("aria-pressed", String(shown));
+    });
+    document.getElementById("login-error")?.focus();
+}
