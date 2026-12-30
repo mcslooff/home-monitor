@@ -54,6 +54,7 @@ import nl.tufa.poc.bme680.DatabaseFixture;
 import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.identity.application.UserAdministrationService;
 import nl.tufa.poc.bme680.identity.domain.model.HttpUser.Role;
+import nl.tufa.poc.bme680.remeha.application.ReadRemeha;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyAttempt;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyRequest;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyResponse.Granularity;
@@ -61,8 +62,10 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthenticator;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaDashboardClient;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyClient;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyRepository;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository;
 import nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaResponseReader;
 import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaReadingView;
@@ -111,6 +114,7 @@ class RemehaReadUiIT {
 		adminId = users.list().stream().filter(u -> u.username().equals("read-admin")).findFirst().orElseThrow().id();
 		userId = users.create("read-user", PASSWORD, true, Set.of(Role.USER)).id();
 		users.create("read-sensor", PASSWORD, true, Set.of(Role.SENSOR));
+		users.create("read-combined", PASSWORD, true, Set.of(Role.USER, Role.ADMIN));
 	}
 
 	@BeforeEach
@@ -177,7 +181,7 @@ class RemehaReadUiIT {
 		snapshots.store(new RemehaSnapshot(SOURCE, empty));
 		var session = login("read-user");
 		String html = mvc.perform(get(ROOT).session(session)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-		assertTrue(html.contains("Geen apparaten in de laatste"));
+		assertTrue(html.contains("Nog geen apparaatwaarden beschikbaar"));
 		assertFalse(html.contains("21.25"));
 		mvc.perform(get(ROOT + "/" + KEY).session(session)).andExpect(status().isNotFound());
 		var history = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session)).andExpect(status().isOk()).andReturn();
@@ -219,7 +223,9 @@ class RemehaReadUiIT {
 		assertEquals(2, view.rows().getFirst().revision());
 		assertEquals("2.5", view.rows().getFirst().values().getFirst());
 		assertEquals("Geen waarde (null)", view.rows().getFirst().values().get(1));
-		assertTrue(view.current().collectionState().contains("dashboardcollectie geslaagd"));
+		assertEquals("Laatste keer ophalen geslaagd.", view.current().collectionState());
+		assertTrue(result.getResponse().getContentAsString().indexOf("id=\"remeha-energy-notice\"")
+				< result.getResponse().getContentAsString().indexOf("id=\"remeha-energy-table\""));
 	}
 
 	@Test
@@ -229,7 +235,7 @@ class RemehaReadUiIT {
 		var session = login("read-user");
 		for (int i = 0; i < 2; i++) {
 			String html = mvc.perform(get(ROOT).session(session)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-			assertTrue(html.contains("Authenticatie gepauzeerd"));
+			assertTrue(html.contains("De koppeling met Remeha moet opnieuw worden aangemeld"));
 			mvc.perform(get(ROOT + "/" + KEY + "/history").session(session)).andExpect(status().isOk());
 		}
 		var recreated = new nl.tufa.poc.bme680.remeha.application.ReadRemeha(context.getBean(RemehaCollectionStore.class),
@@ -246,6 +252,51 @@ class RemehaReadUiIT {
 				.andReturn().getResponse().getContentAsString();
 		assertTrue(html.contains("tijdelijk niet leesbaar"));
 		assertFalse(html.contains("synthetic-private-ciphertext"));
+	}
+
+	@Test
+	void testKeyValuesAndFiltersPrecedeCollapsedDiagnosticDetails() throws Exception {
+		var session = login("read-user");
+		var result = mvc.perform(get(ROOT).session(session)).andExpect(status().isOk()).andReturn();
+		String html = result.getResponse().getContentAsString();
+		var view = (RemehaReadingView.Current) result.getModelAndView().getModel().get("remehaView");
+		assertTrue(view.warnings().isEmpty());
+		assertEquals("10 minuten geleden", view.collectionAge());
+		assertTrue(html.contains("Woonkamer"));
+		assertTrue(html.contains("Boiler"));
+		assertEquals(1, html.split("Details over gegevens</summary>", -1).length - 1);
+		assertTrue(html.indexOf("class=\"reading-grid remeha-key-values\"") < html.indexOf("id=\"remeha-data-details\""));
+		assertFalse(java.util.regex.Pattern.compile("<details[^>]*\\bopen\\b").matcher(html).find());
+		for (String route : java.util.List.of("history", "energy")) {
+			String page = mvc.perform(get(ROOT + "/" + KEY + "/" + route).session(session)).andExpect(status().isOk())
+					.andReturn().getResponse().getContentAsString();
+			assertTrue(page.indexOf("id=\"remeha-" + (route.equals("history") ? "metric" : "granularity") + "\"")
+					< page.indexOf("id=\"remeha-data-details\""));
+			assertTrue(page.indexOf("id=\"remeha-" + (route.equals("history") ? "history-table" : "energy-table") + "\"")
+					< page.indexOf("id=\"remeha-data-details\""));
+		}
+	}
+
+	@Test
+	void testWarningsStayVisibleWithRoleAppropriateNextStepsAndNoOldValueFallback() throws Exception {
+		jdbc.update("UPDATE remeha_authentication SET authentication_blocked=TRUE WHERE id=1");
+		var user = login("read-user");
+		String html = mvc.perform(get(ROOT).session(user)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertTrue(html.indexOf("id=\"remeha-warnings\"") < html.indexOf("class=\"reading-grid remeha-key-values\""));
+		assertTrue(html.contains("Vraag een beheerder"));
+		assertFalse(html.contains("Controleer de koppeling bij Remeha instellen"));
+		String combined = mvc.perform(get(ROOT).session(login("read-combined"))).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		assertTrue(combined.contains("Controleer de koppeling bij Remeha instellen"));
+		jdbc.update("UPDATE remeha_authentication SET authentication_blocked=FALSE,enabled=FALSE WHERE id=1");
+		String disabled = mvc.perform(get(ROOT).session(user)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertTrue(disabled.contains("Uitlezen is uitgeschakeld"));
+		assertTrue(disabled.contains("21.25"));
+		jdbc.update("DELETE FROM remeha_dashboard_snapshot");
+		snapshots.store(snapshot(NOW.minusSeconds(7200), "0"));
+		String stale = mvc.perform(get(ROOT).session(user)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		assertTrue(stale.contains("gegevens zijn verouderd"));
+		assertFalse(stale.contains("1.8"));
 	}
 
 	private void storeEnergy(Instant at, String value) {
@@ -283,5 +334,12 @@ class RemehaReadUiIT {
 		@Bean @Primary RemehaAuthenticator authenticator() { return mock(RemehaAuthenticator.class); }
 		@Bean @Primary RemehaDashboardClient dashboard() { return mock(RemehaDashboardClient.class); }
 		@Bean @Primary RemehaEnergyClient energy() { return mock(RemehaEnergyClient.class); }
+		// Exercise an available read-only presentation while the actual worker
+		// stays disabled. No fixture request may call a provider.
+		@Bean @Primary
+		ReadRemeha fixtureReadings(RemehaCollectionStore collection, RemehaCollectionSettingsStore settings,
+				RemehaSnapshotRepository snapshots, RemehaEnergyRepository energy, Clock clock) {
+			return new ReadRemeha(collection, settings, snapshots, energy, clock, true);
+		}
 	}
 }

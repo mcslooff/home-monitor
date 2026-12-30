@@ -22,6 +22,138 @@ collector-source. Gegevens van eerdere sourcegeneraties blijven bewaard maar
 worden niet met de huidige bron vermengd; een archiefselector voor oude
 sourcegeneraties is geen onderdeel van deze schermen.
 
+## Gegevens eerst (#165)
+
+Overzicht en apparaatdetail tonen de reeds met de eigenaar besproken
+kernwaarden als compacte tegels met een lijnicoon, label, waarde en eenheid:
+waterdruk en bedrijfsmodus per apparaat; kamertemperatuur, ingestelde
+temperatuur en warmtevraag per klimaatzone; gemeten en ingestelde
+warmwatertemperatuur per warmwaterzone. **Alle zones blijven herkenbaar
+gegroepeerd**, zonder een willekeurige hoofdzone te kiezen. De verdere
+bronoverstijgende dashboardinrichting uit #170 wordt hiermee niet
+geïmplementeerd; het betreft de bestaande Remeha-routes.
+
+Een ontbrekende of expliciet lege waarde krijgt op de tegel een streepje met
+“Niet beschikbaar”, zonder eenheid. Numeriek nul en een daadwerkelijk
+aangeleverde status blijven echte waarden. De volledige apparaat-/zonetabel
+is op detail via een native uitklapbaar blok beschikbaar, inclusief de
+onderscheiden oorspronkelijke ontbrekend/null-weergave en exacte brontijd.
+Numerieke tegels linken naar de bestaande historie voor die meetwaarde/zone;
+statussen zonder numerieke historie krijgen geen onwerkzame link.
+
+“Opgehaald: 8 minuten geleden” beschrijft de ontvangen snapshot, **niet** de
+bronmeting. Ouderdom is berekend bij het openen van de pagina en loopt niet
+zonder verversen door. Exacte ophaal-, poging-, succes- en geplande tijden
+staan met Europe/Amsterdam en UTC-offset onder **Details over gegevens**.
+Die details en de uitleg over meetbetekenis zijn standaard ingeklapt en
+werken ook zonder JavaScript.
+
+Uitgeschakeld ophalen, een noodzakelijke nieuwe Remeha-aanmelding,
+ophaalfouten, toekomsttijden en verouderde snapshots blijven boven de
+gegevens zichtbaar in een korte waarschuwing. Voor een noodzakelijke
+beheeractie krijgt USER uitleg om een beheerder te vragen; USER+ADMIN krijgt
+een link naar het bestaande Remeha-beheer. Die link wijzigt niets en geeft
+geen extra rechten. De aparte online/offline-aanduiding blijft bij het
+apparaat en is geen gezondheidsdiagnose.
+
+Historie en energie tonen filters en gegevens vóór uitgebreide
+dashboarddiagnostiek. Een fout bij het ophalen van energie blijft afzonderlijk
+zichtbaar, ook na een geslaagde dashboardophaalbeurt. Categorieën, vensterlimieten,
+revisies, paginering en de grafiekdataset veranderen niet; verdere verbeteringen
+daaraan horen bij #166, #167 en #169.
+
+Deze wijziging raakt uitsluitend presentatie en tests. Geen schemawijziging,
+nieuwe polling, providerrequests, bediening of deployment. Browserregressies
+bewaren uitsluitend synthetische desktop-/mobielvoorbeelden onder
+`target/ui-review/remeha165`, buiten Git.
+
+### Verificatie van #165 — 30 december 2026
+
+De geïsoleerde `mvn clean verify`, vóór de laatste CSS-afwerking hieronder,
+is geslaagd:
+
+- **341 unit-/architectuur-/policytests en 233 integratie-/browsertests**:
+  nul failures/errors/skips; BUILD SUCCESS in **14:46**.
+- Nul Checkstyle-overtredingen; brongecontroleerde JavaScript-browsercoverage
+  voor alle vijf applicatiescripts geslaagd. Er is geen nieuw browserscript
+  of pollingmechanisme toegevoegd.
+- Gezamenlijke grens 150% CPU / 3 GiB / geen swap; piek **2416951296 bytes**.
+  MemoryHigh werd 34 keer geraakt, zonder hardlimiet- of OOM-events.
+- Bronmanifest ongewijzigd tijdens de volledige run. Bewijs:
+  `/tmp/opencode/remeha165-c47e85f61ed84be7adfea0731e75159b/`.
+
+Vooraf slaagden 11 gerichte unittests en negen opslag-/render-/browserchecks.
+Die herhalingen zijn niet bij de 574 unieke tests opgeteld. De HTTP-fixture
+behoudt de echte worker als uitgeschakeld, terwijl een primaire leesprojectie
+ook de beschikbare weergavetoestand test. Mock-providerpoorten bewaken nul
+interacties; normale, ontbrekende, verouderde, uitgeschakelde, gepauzeerde en
+afzonderlijke energie-fouttoestanden hebben gerichte dekking.
+
+De synthetische overview-/detailschermen zijn met en zonder JavaScript op
+1440, 390 en 320 pixels gecontroleerd op paginaoverflow en opgeslagen als
+screenshots. Desktop- en mobiele beelden zijn daarnaast bekeken. De eerste
+visuele controle vond een fragmentnaam die met het HTML-element `summary`
+botste en enkele onrustig afgebroken labels/statussen. De fragmentnaam is
+uniek gemaakt, een regressiecheck bewaakt één detailkop, en tegellabels en
+statusletters zijn compact gehouden. Dit verandert geen bronwaarden.
+
+Geen echte huisgegevens, live accounts of providerrequests gebruikt; geen
+deployment, commit of push in deze verificatiefase uitgevoerd. Een nieuwe live validatie en
+schermlezer-/echt mobiel toetsenbordgedrag zijn hiermee niet aangetoond.
+
+Na deze volledige suite is uitsluitend de smalle-scherm-CSS aangepast en de
+bestaande browserregressie aangescherpt. Op 320 pixels bleken woorden en
+eenheden nog onrustig af te breken. Kleinere tegelpadding en passende
+waarde-/statuslettergroottes houden de voorbeeldwaarden met hun eenheden op
+één regel; de labels en de twee kolommen blijven behouden.
+
+De extra gerichte run van die browserflow is geslaagd: **één test**, met én
+zonder JavaScript en op 1440/390/320 pixels, nul failures/errors/skips en nul
+Checkstyle-overtredingen. Een nieuwe layoutassertie bewaakt éénregelige
+voorbeeldwaarden/statussen/eenheden; de 320px-screenshot is opnieuw bekeken.
+Bewijs: `/tmp/opencode/remeha165-da9e9192eac64c47a2eaa4a57ef91f8b/`.
+Het bronmanifest komt overeen met deze laatste run. Backend en templates
+zijn sinds de volledige suite ongewijzigd; die suite is niet opnieuw
+herhaald voor uitsluitend deze CSS-/testafwerking en de herhaalde test is
+niet als 575e unieke test geteld.
+
+### Geautoriseerde devuitrol van #165 — 30 december 2026
+
+De eigenaar heeft daarna expliciet opdracht gegeven voor uitrol naar
+`home-monitor-dev` om het resultaat te kunnen testen. Het bestaande script
+heeft eerst opnieuw een volledige geïsoleerde `clean verify` uitgevoerd:
+**341 unit-/architectuur-/policytests en 233 integratie-/browsertests**, nul
+failures/errors/skips. Deze volledige run bevat ook de laatste smalle-scherm-CSS
+en de aangescherpte layoutassertie.
+
+De uitrol is geverifieerd op **20:23:28 UTC**:
+
+- Geïnstalleerde JAR SHA-256:
+  `1c5e336104ab9e0dbb9b3e8ff95dbcb3fec458d046d8d544264b0fb65210d2e5`.
+- Runtimeconfiguratie, accounts/rollen/credentials, passkeyinstellingen en
+  Remeha-toestemming behouden. Migraties byte-identiek, geen schemawijziging.
+- Graceful measurement-drain bevestigd, verse versleutelde databasebackup en
+  decryptiecontrole geslaagd. Vaste tabellen en reeds bestaande meetrijen tot
+  en met ID **188166** zijn ongewijzigd gecontroleerd; dit ID is geen rijentelling.
+- Container draait; vertrouwde HTTPS-`/login` geeft 200. De geserveerde CSS
+  komt bytegewijs overeen met de geverifieerde bron.
+- Vorige container behouden:
+  `home-monitor-dev-before-20261230t200756.433219z`.
+- Beschermd bewijs/backups:
+  `~/.local/state/home-monitor/dev-deploy/20261230T200756.433219Z/`.
+  Containerinspectie en logs niet ongefilterd publiceren.
+
+Geen echte credentials ingevoerd, Remeha-login gestart of toestemming gewijzigd
+door de agent. Tijdens de uitrol is niet gecommit of gepusht; dit is geen
+nieuwe volledige restore- of off-host disaster-recoveryproef.
+
+### Eigenaarsacceptatie van #165
+
+Na de geautoriseerde devuitrol heeft de eigenaar het resultaat goedgekeurd
+en expliciet opdracht gegeven voor commit, push en een PR. De gebruikte
+browser-/apparaatcombinaties zijn daarbij niet gespecificeerd; dit akkoord
+is geen afzonderlijk bewijs voor schermlezer- of echt mobiel toetsenbordgedrag.
+
 ## Alleen eigen opslag
 
 `ReadRemeha` is frameworkvrij en leest uitsluitend de bestaande snapshot-,

@@ -8,16 +8,8 @@
     <li><a th:href="@{/dashboard/remeha/{key}(key=${energy.key})}" th:text="${energy.name}"></a></li>
     <li aria-current="page">Energieperioden</li></ol></nav>
   <h1>Remeha — energieperioden</h1>
-  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
-  <section class="panel">
-    <h2>Afzonderlijke energie-ophaalstatus</h2>
-    <dl><dt>Laatste energie-uitkomst</dt><dd id="remeha-energy-outcome" th:text="${energy.outcome}"></dd>
-      <dt>Laatste energieresponse/poging</dt><dd th:text="${energy.fetchedAt}"></dd>
-      <dt>Perioden in die response</dt><dd th:text="${energy.responseCount}"></dd>
-      <dt>Volgende poging niet vóór</dt><dd th:text="${energy.nextAt}"></dd></dl>
-    <p>Een later dashboardsucces maakt een mislukte energieresponse niet succesvol.
-      Oude opgeslagen perioden blijven zichtbaar. De ophaaltijd is geen bewijs dat de provider tot dat tijdstip heeft verwerkt.</p>
-  </section>
+  <section th:replace="~{dashboard/fragments/remeha :: recency}"></section>
+  <p th:if="${!energy.notice.isEmpty()}" class="notice" role="status" id="remeha-energy-notice" th:text="${energy.notice}"></p>
   <form method="get" th:action="@{/dashboard/remeha/{key}/energy(key=${energy.key})}" class="panel">
     <div class="field"><label for="remeha-granularity">Providercategorie</label><select id="remeha-granularity" name="granularity">
       <option value="DAILY" th:selected="${energy.granularity == 'DAILY'}">DAILY</option>
@@ -30,12 +22,7 @@
       <input id="remeha-energy-to" name="to" type="text" maxlength="64" th:value="${energy.to}" required></div>
     <button type="submit">Opgeslagen energieperioden tonen</button>
   </form>
-  <p>Maximaal 64 perioden per pagina. Venster: DAILY 7 dagen, MONTHLY 370 dagen, YEARLY 1100 dagen.
-    Oudere opgeslagen historie is via een ander venster leesbaar; dit start geen backfill of providerrequest.</p>
-  <p>Eenheid: kWh volgens het upstreamlabel; providerberekening en exacte kalender-/tijdzonebetekenis zijn niet onafhankelijk
-    geverifieerd. De tabel behoudt de oorspronkelijke periodetimestamps. Toekomstige providerlabels kunnen placeholders zijn.</p>
-  <p>Alleen de laatst opgeslagen revisie per providersleutel wordt getoond. Geen optelling van herhaalde polls,
-    geen totalen over verschillende categorieën en geen conversie naar gasvolume.</p>
+  <p>Opgeslagen energieperioden in kWh volgens Remeha. Maximaal 64 perioden per pagina.</p>
   <p th:if="${energy.rows.isEmpty()}" role="status">Geen opgeslagen perioden in dit venster. Dit betekent niet nulverbruik.</p>
   <div class="table-wrap"><table id="remeha-energy-table">
     <caption>Laatste revisies uit opslag; oudste providerlabel eerst</caption>
@@ -50,6 +37,21 @@
   <a th:if="${energy.nextAfter != null}" class="button"
     th:href="@{/dashboard/remeha/{key}/energy(key=${energy.key},granularity=${energy.granularity},from=${energy.from},to=${energy.to},after=${energy.nextAfter})}">
     Volgende perioden in hetzelfde venster</a>
+  <details class="panel"><summary>Energie-ophaalstatus en uitleg</summary>
+    <dl><dt>Laatste energie-uitkomst</dt><dd id="remeha-energy-outcome" th:text="${energy.outcome}"></dd>
+      <dt>Laatste ophaalpoging voor energie</dt><dd th:text="${energy.fetchedAt}"></dd>
+      <dt>Perioden in dat antwoord</dt><dd th:text="${energy.responseCount}"></dd>
+      <dt>Volgende poging niet vóór</dt><dd th:text="${energy.nextAt}"></dd></dl>
+    <p>Een geslaagde ophaalbeurt voor apparaatwaarden zegt niets over het ophalen van energie.
+      Oude perioden blijven zichtbaar bij een fout. De ophaaltijd bewijst niet tot wanneer Remeha de energie heeft verwerkt.</p>
+    <p>Venster: DAILY maximaal 7 dagen, MONTHLY 370 dagen, YEARLY 1100 dagen.
+      Oudere opgeslagen historie is via een ander venster leesbaar. Bekijken haalt niets extra op bij Remeha.</p>
+    <p>kWh is de eenheid die Remeha aanlevert. De berekening en exacte kalender-/tijdzonebetekenis zijn niet
+      onafhankelijk geverifieerd. Oorspronkelijke periodetijden blijven behouden; toekomstige tijden kunnen placeholders zijn.
+      Alleen de laatst opgeslagen revisie per periode wordt getoond. Herhaalde antwoorden en verschillende
+      categorieën worden niet opgeteld; er is geen conversie naar gasvolume.</p>
+  </details>
+  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
 </main>
 </body>
 </html>

@@ -3,37 +3,46 @@
 <head th:replace="~{dashboard/fragments/layout :: head('Remeha — apparaat en zones')}"></head>
 <body>
 <header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
-<main id="content" tabindex="-1">
+<main id="content" class="remeha-reading" tabindex="-1">
   <nav class="breadcrumbs" aria-label="Kruimelpad"><ol>
     <li><a th:href="@{/dashboard/remeha}">Remeha</a></li><li aria-current="page" th:text="${device.name}"></li>
   </ol></nav>
   <h1 th:text="${device.name}"></h1>
   <p class="badge" th:text="${device.online}"></p>
-  <dl><dt>Brontijd volgens provider</dt><dd th:text="${device.sourceTime}"></dd>
-    <dt>Ouderdom van die brontijd</dt><dd th:text="${device.sourceAge}"></dd></dl>
+  <section th:replace="~{dashboard/fragments/remeha :: recency}"></section>
   <nav class="section-nav" aria-label="Remeha-weergave">
-    <a th:href="@{/dashboard/remeha/{key}(key=${device.key})}">Vernieuwen uit eigen opslag</a>
+    <a th:href="@{/dashboard/remeha/{key}(key=${device.key})}">Vernieuwen</a>
     <a th:href="@{/dashboard/remeha/{key}/history(key=${device.key})}">Numerieke historie</a>
     <a th:href="@{/dashboard/remeha/{key}/energy(key=${device.key})}">Energieperioden</a>
   </nav>
-  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
   <section class="panel">
     <h2>Apparaatwaarden</h2>
-    <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${device.cells})}"></div>
+    <div th:replace="~{dashboard/fragments/reading-tiles :: tiles(${device.key}, ${device.highlights})}"></div>
+    <details class="remeha-full-values"><summary>Alle apparaatwaarden en brontijd</summary>
+      <dl><dt>Brontijd volgens Remeha</dt><dd th:text="${device.sourceTime}"></dd>
+        <dt>Ouderdom van die brontijd bij openen</dt><dd th:text="${device.sourceAge}"></dd></dl>
+      <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${device.cells})}"></div>
+    </details>
   </section>
   <h2>Klimaatzones</h2>
   <p th:if="${!device.climateState.isEmpty()}" th:text="${device.climateState}"></p>
-  <section th:each="zone : ${device.climate}" class="panel">
+  <section th:each="zone : ${device.climate}" class="panel" th:aria-label="${'Klimaatzone ' + zone.name}">
     <h3 th:text="${zone.name}"></h3>
-    <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${zone.cells})}"></div>
+    <div th:replace="~{dashboard/fragments/reading-tiles :: tiles(${device.key}, ${zone.highlights})}"></div>
+    <details class="remeha-full-values"><summary>Alle waarden van deze klimaatzone</summary>
+      <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${zone.cells})}"></div>
+    </details>
   </section>
   <h2>Warmwaterzones</h2>
   <p th:if="${!device.hotWaterState.isEmpty()}" th:text="${device.hotWaterState}"></p>
-  <section th:each="zone : ${device.hotWater}" class="panel">
+  <section th:each="zone : ${device.hotWater}" class="panel" th:aria-label="${'Warmwaterzone ' + zone.name}">
     <h3 th:text="${zone.name}"></h3>
-    <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${zone.cells})}"></div>
+    <div th:replace="~{dashboard/fragments/reading-tiles :: tiles(${device.key}, ${zone.highlights})}"></div>
+    <details class="remeha-full-values"><summary>Alle waarden van deze warmwaterzone</summary>
+      <div th:replace="~{dashboard/fragments/remeha :: values(${device.key}, ${zone.cells})}"></div>
+    </details>
   </section>
-  <section th:replace="~{dashboard/fragments/remeha :: contract}"></section>
+  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
 </main>
 </body>
 </html>

@@ -1,23 +1,32 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
 <body>
-<section th:fragment="status" class="panel" aria-labelledby="remeha-collection-title">
-  <h2 id="remeha-collection-title">Ophalen en ouderdom</h2>
-  <p th:if="${!remehaView.available}">De collector staat in dit proces uit; opgeslagen gegevens blijven leesbaar.</p>
-  <p id="remeha-collection-state" role="status" th:text="${remehaView.collectionState}"></p>
-  <p class="badge" th:text="${remehaView.freshness}"></p>
-  <dl>
-    <dt>Ophaaltijd van de getoonde dashboardcollectie</dt><dd th:text="${remehaView.collectedAt}"></dd>
-    <dt>Ouderdom bij deze weergave</dt><dd th:text="${remehaView.collectionAge}"></dd>
-    <dt>Laatste collectiepoging</dt><dd th:text="${remehaView.attemptedAt}"></dd>
-    <dt>Laatste geslaagd opgeslagen dashboard</dt><dd th:text="${remehaView.succeededAt}"></dd>
-    <dt>Volgende collectie niet vóór</dt><dd th:text="${remehaView.nextAt}"></dd>
-  </dl>
-  <p>Tijden: Europe/Amsterdam met UTC-offset. Ophaaltijd is geen bronmeettijd.
-    Online/offline is een afzonderlijke providerclaim, geen bewijs van apparaatgezondheid.
-    De energiestatus staat los van dashboardsucces. Deze pagina leest uitsluitend eigen opslag.</p>
-  <p th:if="${canManage}"><a th:href="@{/admin/ui/remeha}">Remeha-configuratie en toestemming beheren</a></p>
+<section th:fragment="recency" class="remeha-summary" aria-label="Actualiteit van de gegevens">
+  <p class="help" th:text="${'Opgehaald: ' + remehaView.collectionAge + ' · ouderdom bij openen van deze pagina'}"></p>
+  <aside th:if="${!remehaView.warnings.isEmpty()}" class="notice" role="status" id="remeha-warnings">
+    <p th:each="warning : ${remehaView.warnings}" th:text="${warning}"></p>
+    <p th:if="${remehaView.needsManagement and canManage}"><a th:href="@{/admin/ui/remeha}">Controleer de koppeling bij Remeha instellen</a>.</p>
+    <p th:if="${remehaView.needsManagement and !canManage}">Vraag een beheerder om de koppeling en het ophalen te controleren.</p>
+  </aside>
 </section>
+<details th:fragment="status" class="panel remeha-data-details" id="remeha-data-details">
+  <summary>Details over gegevens</summary>
+  <h2>Ophaalstatus</h2>
+  <p id="remeha-collection-state" role="status" th:text="${remehaView.collectionState}"></p>
+  <p th:text="${remehaView.freshness}"></p>
+  <dl>
+    <dt>Getoonde waarden opgehaald op</dt><dd th:text="${remehaView.collectedAt}"></dd>
+    <dt>Pagina geopend op</dt><dd th:text="${remehaView.renderedAt}"></dd>
+    <dt>Laatste ophaalpoging</dt><dd th:text="${remehaView.attemptedAt}"></dd>
+    <dt>Laatste geslaagde ophaalbeurt</dt><dd th:text="${remehaView.succeededAt}"></dd>
+    <dt>Volgende poging niet vóór</dt><dd th:text="${remehaView.nextAt}"></dd>
+  </dl>
+  <p>Tijden: Europe/Amsterdam met UTC-offset. De ophaaltijd geeft aan wanneer Home Monitor de waarden heeft ontvangen,
+    niet wanneer Remeha ze heeft gemeten. Een apparaat kan offline zijn terwijl ophalen slaagt.
+    De geplande tijd is geen garantie dat er dan nieuwe gegevens komen. Energiegegevens hebben een eigen ophaalstatus.</p>
+  <p th:if="${canManage}"><a th:href="@{/admin/ui/remeha}">Remeha-configuratie en toestemming beheren</a></p>
+  <th:block th:replace="~{dashboard/fragments/remeha :: contract}"></th:block>
+</details>
 <div th:fragment="values(key, cells)" class="table-wrap">
   <table>
     <caption>Opgeslagen waarden uit één volledige collectie</caption>
@@ -32,12 +41,14 @@
     </tr></tbody>
   </table>
 </div>
-<section th:fragment="contract" class="panel">
-  <h2>Betekenis en beperkingen</h2>
-  <p>Alleen lezen, geen bediening. Ontbrekend, expliciet null en nul zijn verschillende waarden.
-    Zones die in een collectie ontbreken krijgen geen oudere waarden ingevuld.
-    Niet-aangeleverde aanvoer- of retourtemperaturen worden niet verzonnen.
-    Numerieke dashboardwaarden zijn voor weergave afgerond; energiewaarden behouden hun opgeslagen precisie.</p>
+<section th:fragment="contract">
+  <h2>Betekenis van de waarden</h2>
+  <p>Deze pagina toont opgeslagen gegevens en bedient de verwarming niet. Ontbrekend, een lege waarde (null) en nul
+    blijven onderscheiden in de volledige gegevens. Een streepje op een tegel betekent niet nul.
+    Ontbrekende apparaten, zones of velden worden niet met oudere waarden aangevuld.
+    Temperaturen die Remeha niet aanlevert worden niet afgeleid uit andere velden.
+    Meetwaarden zijn voor weergave afgerond; energiewaarden behouden hun opgeslagen precisie.
+    Statuswoorden zoals bedrijfsmodus blijven de oorspronkelijke Remeha-waarden.</p>
 </section>
 </body>
 </html>
