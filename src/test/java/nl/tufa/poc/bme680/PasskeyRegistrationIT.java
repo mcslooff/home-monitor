@@ -180,6 +180,7 @@ class PasskeyRegistrationIT {
 				var account = application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
 				try (var setup = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
 						var coverage = BrowserJavascriptCoverage.capture(setup)) {
+					setup.addInitScript(conditionalUiFixture());
 					var page = setup.newPage();
 					login(page, name, secret, "/dashboard");
 					var protocol = setup.newCDPSession(page);
@@ -217,7 +218,7 @@ class PasskeyRegistrationIT {
 								.getByRole(AriaRole.LINK, new com.microsoft.playwright.Locator.GetByRoleOptions().setName("Passkey intrekken…")).click();
 						page.locator("#confirmed").check();
 						page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Bewust intrekken")).click();
-						page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Aanmelden bij Home Monitor")).waitFor();
+						page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Aanmelden").setExact(true)).waitFor();
 						login(page, name, secret, "/dashboard");
 						page.navigate(BASE + "/account/passkeys");
 						confirmManagement(page, secret);
@@ -339,8 +340,8 @@ class PasskeyRegistrationIT {
 						""");
 				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
 				page.locator("#passkey-login-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
-						.setHasText("De browser heeft de passkeyaanmelding niet toegestaan")).waitFor();
-				assertTrue(page.locator("#passkey-login-status").textContent().contains("zonder certificaatwaarschuwing"));
+						.setHasText("geannuleerd of verlopen")).waitFor();
+				assertTrue(page.locator("#passkey-login-status").textContent().contains("gebruik je wachtwoord"));
 				assertTrue(page.url().endsWith("/login"));
 				page.route("**/webauthn/authenticate/options", com.microsoft.playwright.Route::abort);
 				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
@@ -458,9 +459,10 @@ class PasskeyRegistrationIT {
 				String secret = UUID.randomUUID().toString();
 				var account = application.getBean(UserAdministrationService.class).create(name, secret, true, roles);
 				var unchanged = application.getBean(HttpUserRepository.class).findById(account.id()).orElseThrow();
-				String landing = roles.contains(Role.USER) ? "/dashboard" : "/admin/ui";
-				try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
-						var coverage = BrowserJavascriptCoverage.capture(context)) {
+					String landing = roles.contains(Role.USER) ? "/dashboard" : "/admin/ui";
+					try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+							var coverage = BrowserJavascriptCoverage.capture(context)) {
+						context.addInitScript(conditionalUiFixture());
 					var page = context.newPage();
 					page.setDefaultTimeout(15000);
 					login(page, name, secret, landing);
@@ -564,6 +566,153 @@ class PasskeyRegistrationIT {
 		login(page, username, password, "/dashboard");
 	}
 
+	@Test
+	@Timeout(120)
+	void testPassiveAutofillCanSwitchToExplicitLoginWithoutOverlappingCeremonies() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_LOGIN, () -> {
+			String name = "autofill" + UUID.randomUUID().toString().replace("-", "");
+			String secret = UUID.randomUUID().toString();
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
+				context.addInitScript(conditionalUiFixture());
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				login(page, name, secret, "/dashboard");
+				var protocol = context.newCDPSession(page);
+				protocol.send("WebAuthn.enable");
+				virtualDevice(protocol, true);
+				register(page, secret, "Autofill switching fixture");
+				logout(page);
+				page.waitForFunction("window.loginAutofillWaiting === true");
+				assertEquals("username webauthn", page.locator("#username").getAttribute("autocomplete"));
+				assertEquals(true, page.evaluate("window.loginAutofillUnrestricted"));
+				assertEquals(true, page.locator("#passkey-login-cancel").isHidden());
+				assertEquals(false, page.locator("#passkey-login").isDisabled());
+				assertEquals("", page.locator("#passkey-login-status").textContent());
+				var events = new java.util.ArrayList<String>();
+				page.onRequest(request -> {
+					if (request.url().contains("/webauthn/authenticate/")) {
+						events.add(request.url().endsWith("/cancel") ? "cancel" : "options");
+					}
+				});
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+				page.waitForURL(BASE + "/dashboard");
+				assertEquals(List.of("cancel", "options"), events);
+				logout(page);
+			}
+		});
+	}
+
+	@Test
+	@Timeout(90)
+	void testPassiveAutofillStopsBeforeExpiryWithoutPollingAndAllowsFreshExplicitAttempt() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_LOGIN, () -> {
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
+				context.addInitScript(conditionalUiFixture());
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				var options = new java.util.concurrent.atomic.AtomicInteger();
+				page.onRequest(request -> {
+					if (request.url().contains("/webauthn/authenticate/options")) options.incrementAndGet();
+				});
+				page.navigate(BASE + "/login");
+				page.waitForFunction("window.loginAutofillWaiting === true");
+				assertEquals(1, options.get());
+				// Invoke only the UI timer; no server clock, assertion or protocol data is modified.
+				page.evaluate("window.expireLoginAutofill()");
+				page.locator("#passkey-login-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("verlopen")).waitFor();
+				page.waitForFunction("!document.getElementById('passkey-login').disabled");
+				assertEquals(1, options.get(), "No timer-based renewal");
+				page.evaluate("""
+						Object.defineProperty(navigator.credentials, 'get', { configurable: true,
+						  value: async () => { throw new DOMException('Disposable UI cancellation', 'NotAllowedError'); } });
+						""");
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+				page.locator("#passkey-login-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+						.setHasText("geannuleerd of verlopen")).waitFor();
+				assertEquals(2, options.get(), "Explicit action obtains fresh options");
+				login(page);
+				logout(page);
+			}
+		});
+	}
+
+	@Test
+	@Timeout(120)
+	void testUnconfirmedLoginResponseOffersSessionCheckWithoutResubmittingAssertion() {
+		BrowserSmokeChecks.run(BrowserSmokeChecks.Step.PASSKEY_LOGIN, () -> {
+			String name = "uncertain" + UUID.randomUUID().toString().replace("-", "");
+			String secret = UUID.randomUUID().toString();
+			application.getBean(UserAdministrationService.class).create(name, secret, true, Set.of(Role.USER));
+			try (var context = browser.newContext(new Browser.NewContextOptions().setIgnoreHTTPSErrors(false));
+					var coverage = BrowserJavascriptCoverage.capture(context)) {
+				context.addInitScript(conditionalUiFixture());
+				var page = context.newPage();
+				page.setDefaultTimeout(15000);
+				login(page, name, secret, "/dashboard");
+				var protocol = context.newCDPSession(page);
+				protocol.send("WebAuthn.enable");
+				virtualDevice(protocol, true);
+				register(page, secret, "Unconfirmed login fixture");
+				logout(page);
+				var completions = new java.util.concurrent.atomic.AtomicInteger();
+				page.onRequest(request -> {
+					if (request.url().endsWith("/login/webauthn")) completions.incrementAndGet();
+				});
+				// Normal browser transport, trusted TLS, unchanged authenticator/server
+				// processing and cookies. Lose only the UI's confirmation after headers.
+				page.evaluate("""
+						(() => {
+						  const original = window.fetch.bind(window);
+						  window.fetch = async (...args) => {
+						    const response = await original(...args);
+						    if (String(args[0]).endsWith('/login/webauthn'))
+						      throw new TypeError('Disposable confirmation unavailable');
+						    return response;
+						  };
+						})();
+						""");
+				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Aanmelden met passkey")).click();
+				page.locator("#passkey-login-recovery").waitFor();
+				assertEquals("Aanmeldstatus controleren", page.locator("#passkey-login-recovery").textContent());
+				assertTrue(page.locator("#passkey-login").isDisabled());
+				assertTrue(page.locator("#login-form button[type=submit]").isDisabled());
+				page.locator("#passkey-login-recovery").click();
+				page.waitForURL(BASE + "/dashboard");
+				assertEquals(1, completions.get());
+				logout(page);
+			}
+		});
+	}
+
+	private String conditionalUiFixture() {
+		// Headless autofill selection is not OS/provider acceptance. Stub only the
+		// pending UI interaction; explicit login still uses the normal authenticator.
+		return """
+				(() => {
+				  if (!window.PublicKeyCredential || !navigator.credentials) return;
+				  Object.defineProperty(PublicKeyCredential, 'getClientCapabilities', {
+				    configurable: true, value: async () => ({conditionalGet:true}) });
+				  const nativeGet = navigator.credentials.get.bind(navigator.credentials);
+				  Object.defineProperty(navigator.credentials, 'get', { configurable:true, value: options => {
+				    if (options.mediation !== 'conditional') return nativeGet(options);
+				    window.loginAutofillWaiting = true;
+				    window.loginAutofillUnrestricted = options.publicKey.allowCredentials === undefined;
+				    return new Promise((resolve,reject) => options.signal.addEventListener('abort',
+				      () => reject(new DOMException('UI interaction ended', 'AbortError')), {once:true}));
+				  }});
+				  const nativeTimeout = window.setTimeout.bind(window);
+				  window.setTimeout = (callback, delay, ...args) => {
+				    if (delay === 110000) window.expireLoginAutofill = callback;
+				    return nativeTimeout(callback, delay, ...args);
+				  };
+				})();
+				""";
+	}
+
 	private void login(Page page, String name, String secret, String landing) {
 		var response = page.navigate(BASE + "/login");
 		assertEquals(200, response.status());
@@ -576,12 +725,35 @@ class PasskeyRegistrationIT {
 	private void register(Page page, String secret, String label) {
 		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
 		page.locator("#passkey-password").fill(secret);
-		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Wachtwoord bevestigen")).click();
+		// A repeated registration already has the heading on the old page.
+		// Wait for the confirmation's actual reload, not that stale heading.
+		var reloaded = new java.util.concurrent.atomic.AtomicBoolean();
+		java.util.function.Consumer<Page> loaded = ignored -> reloaded.set(true);
+		page.onLoad(loaded);
+		try {
+			page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Wachtwoord bevestigen")).click();
+			page.waitForCondition(reloaded::get);
+		} finally {
+			page.offLoad(loaded);
+		}
 		page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Eigen passkey toevoegen")).waitFor();
 		page.locator("#passkey-label").fill(label);
 		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Passkey toevoegen").setExact(true)).click();
-		page.locator("#passkey-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
-				.setHasText("De passkey is opgeslagen.")).waitFor();
+		try {
+			page.locator("#passkey-status").filter(new com.microsoft.playwright.Locator.FilterOptions()
+					.setHasText("De passkey is opgeslagen.")).waitFor();
+		} catch (com.microsoft.playwright.TimeoutError failure) {
+			// Only fixed categories from this known UI element, no DOM/driver dumps,
+			// labels, submitted passwords or authenticator data in test diagnostics.
+			String status = page.locator("#passkey-status").textContent();
+			String category = status.contains("browser") ? "BROWSER"
+					: status.contains("opslag") ? "STORAGE"
+					: status.contains("bevestig") ? "CONFIRMATION"
+					: status.contains("verbinding") ? "TRANSPORT"
+					: status.contains("voorbereid") ? "PREPARING" : "OTHER";
+			System.err.println("Disposable registration UI did not finish: " + category);
+			throw failure;
+		}
 	}
 
 	private void logout(Page page) {

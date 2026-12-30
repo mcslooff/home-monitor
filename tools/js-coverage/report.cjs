@@ -10,6 +10,7 @@ for (const name of ["lcov.info", "coverage-summary.json"]) {
     if (fs.existsSync(previous)) fs.unlinkSync(previous);
 }
 execFileSync(process.execPath, [path.join(__dirname, "codec-check.cjs")], { stdio: "inherit" });
+execFileSync(process.execPath, [path.join(__dirname, "login-check.cjs")], { stdio: "inherit" });
 const packages = path.join(root, "target/js-tools");
 fs.mkdirSync(packages, { recursive: true });
 for (const name of ["package.json", "package-lock.json"]) {

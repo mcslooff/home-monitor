@@ -1,5 +1,9 @@
 # Passkeyaanmelding naast wachtwoorden (#115)
 
+Vervolg: [compacte login en passkey-autofill (#164)](login-experience.md).
+De hieronder beschreven expliciete knopflow blijft bestaan; conditional
+mediation bereidt daarnaast één niet-modale autofillpoging voor.
+
 ## Status en grenzen
 
 De resultaten van deze #115-stap en de V12-uitrol zijn historisch.

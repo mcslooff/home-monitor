@@ -26,6 +26,7 @@ public class BrowserLoginController {
 		}
 		model.addAttribute("next", BrowserNavigation.safeTarget(next));
 		model.addAttribute("noWebAccess", noWebAccess);
+		model.addAttribute("loginUsername", BrowserLoginFeedback.takeUsername(request));
 		model.addAttribute("passkeyLoginEnabled", passkeys.enabled());
 		model.addAttribute("passkeyLoginSecure", passkeys.secure(request));
 		model.addAttribute("passkeyOrigin", passkeys.origin());
@@ -35,7 +36,7 @@ public class BrowserLoginController {
 	@GetMapping({"/admin/ui/login", "/dashboard/login"})
 	public RedirectView legacyLogin(HttpServletRequest request) {
 		String url = BrowserNavigation.loginUrl(request, BrowserNavigation.loginTarget(request));
-		for (String notice : new String[]{"error", "accountChanged"}) {
+		for (String notice : new String[]{"error", "accountChanged", "reauthenticate"}) {
 			if (request.getParameterMap().containsKey(notice)) {
 				url += (url.contains("?") ? "&" : "?") + notice;
 			}

@@ -7,18 +7,30 @@
     const cancel = document.getElementById("passkey-login-cancel");
     const status = document.getElementById("passkey-login-status");
     const support = document.getElementById("passkey-login-support");
+    const recovery = document.getElementById("passkey-login-recovery");
+    const form = document.getElementById("login-form");
+    const passwordSubmit = form.querySelector('button[type="submit"]');
     if (!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials
         && typeof navigator.credentials.get === "function")) {
         support.textContent = "Deze browser kan hier geen passkey gebruiken. Meld je aan met je wachtwoord.";
+        support.hidden = false;
         return;
     }
-    support.textContent = "Kies zelf wanneer je met een bestaande passkey wilt aanmelden.";
     start.disabled = false;
     const token = document.querySelector('meta[name="_csrf"]');
     const header = document.querySelector('meta[name="_csrf_header"]');
     let active = null;
-    let cancelled = false;
-    class ServerFailure extends Error {}
+    let automaticAllowed = true;
+    let switching = false;
+    let submitting = false;
+    let needsReload = false;
+    let uncertain = false;
+    class ServerFailure extends Error {
+        constructor(status) {
+            super();
+            this.status = status;
+        }
+    }
     class NetworkFailure extends Error {}
 
     async function post(url, body, signal) {
@@ -37,9 +49,8 @@
             } catch {
                 throw new NetworkFailure();
             }
-            const data = await response.json();
-            if (!response.ok) throw new ServerFailure(data.message || "Open de loginpagina opnieuw of gebruik je wachtwoord.");
-            return data;
+            if (!response.ok) throw new ServerFailure(response.status);
+            return await response.json();
         } finally {
             clearTimeout(timeout);
             signal?.removeEventListener("abort", abort);
@@ -65,38 +76,92 @@
             allowCredentials: (options.allowCredentials || []).map(item => ({ ...item, id: decode(item.id) })) };
     }
 
-    function abandon() {
-        cancelled = true;
-        active?.abort();
-        // Best effort only; server-side TTL and single use remain authoritative.
-        post("/webauthn/authenticate/cancel", {}).catch(() => {});
+    function showRecovery(checkSession = false) {
+        recovery.textContent = checkSession ? "Aanmeldstatus controleren" : "Loginpagina opnieuw openen";
+        recovery.hidden = false;
     }
 
-    cancel.addEventListener("click", abandon);
-    document.querySelector('form[action$="/login"]')?.addEventListener("submit", () => {
-        if (active) abandon();
+    function controls() {
+        const completing = active?.completing;
+        start.disabled = switching || submitting || needsReload || uncertain
+            || Boolean(active && (!active.conditional || completing));
+        cancel.hidden = !active || active.conditional;
+        cancel.disabled = !active || completing || active.controller.signal.aborted;
+        passwordSubmit.disabled = uncertain || submitting || Boolean(completing);
+    }
+
+    function stop(reason) {
+        if (active) {
+            active.reason = reason;
+            active.controller.abort();
+            controls();
+        }
+    }
+
+    cancel.addEventListener("click", () => stop("cancel"));
+    form.addEventListener("submit", event => {
+        if (uncertain || active?.completing) {
+            event.preventDefault();
+            return;
+        }
+        automaticAllowed = false;
+        submitting = true;
+        stop("password");
+        controls();
+    });
+    window.addEventListener("pagehide", () => {
+        automaticAllowed = false;
+        submitting = true;
+        stop("leave");
     });
 
     start.addEventListener("click", async () => {
-        if (active) return;
-        active = new AbortController();
-        const signal = active.signal;
-        cancelled = false;
-        start.disabled = true;
-        cancel.disabled = false;
-        const timeout = setTimeout(() => active?.abort(), 120000);
-        let completing = false;
+        if (switching || submitting || needsReload || uncertain || active?.completing) return;
+        automaticAllowed = false;
+        switching = true;
+        controls();
         try {
-            status.textContent = "Aanmelding wordt voorbereid.";
+            const previous = active;
+            stop("switch");
+            // Finish cancellation before obtaining another challenge. A late cancel
+            // must not erase the next same-session operation.
+            if (previous) await previous.done;
+            if (!(submitting || needsReload || uncertain)) launch(false);
+        } finally {
+            switching = false;
+            controls();
+        }
+    });
+
+    function launch(conditional) {
+        if (active || submitting || needsReload || uncertain) return;
+        const operation = { conditional, controller: new AbortController(), completing: false, reason: "", succeeded: false };
+        active = operation;
+        operation.done = perform(operation);
+    }
+
+    async function perform(operation) {
+        const signal = operation.controller.signal;
+        // Stop before the server's 120s TTL, including time spent requesting options.
+        // No polling or automatic renewal: an explicit click starts fresh options.
+        const timeout = setTimeout(() => stop("expired"), 110000);
+        recovery.hidden = true;
+        controls();
+        try {
+            if (!operation.conditional) status.textContent = "Aanmelding wordt voorbereid.";
             const query = root.dataset.next ? "?next=" + encodeURIComponent(root.dataset.next) : "";
             const options = await post("/webauthn/authenticate/options" + query, {}, signal);
             if (signal.aborted) return;
-            status.textContent = "Volg de aanwijzingen van je authenticator; je kunt annuleren.";
-            const credential = await navigator.credentials.get({ publicKey: requestOptions(options), signal });
+            const publicKey = requestOptions(options);
+            if (operation.conditional) delete publicKey.allowCredentials;
+            else status.textContent = "Volg de aanwijzingen van je browser of apparaat.";
+            const credential = await navigator.credentials.get({
+                publicKey, signal, ...(operation.conditional ? { mediation: "conditional" } : {})
+            });
             if (!credential || signal.aborted) return;
             const response = credential.response;
-            completing = true;
-            cancel.disabled = true;
+            operation.completing = true;
+            controls();
             status.textContent = "Aanmelding wordt gecontroleerd.";
             const result = await post("/login/webauthn", {
                 id: credential.id, rawId: encode(credential.rawId), type: credential.type,
@@ -106,34 +171,74 @@
                 clientExtensionResults: credential.getClientExtensionResults()
             }, signal);
             // Only a same-origin GET navigation, never replay a request or form.
+            if (typeof result.redirect !== "string") throw new Error("Missing destination");
             const destination = new URL(result.redirect, window.location.origin);
             if (destination.origin !== window.location.origin) throw new Error("Invalid destination");
+            operation.succeeded = true;
             window.location.assign(destination.href);
         } catch (failure) {
-            if (completing && !(failure instanceof ServerFailure)) {
-                status.textContent = "Geen bevestiging ontvangen. Open de loginpagina opnieuw om je sessie te controleren. Herhaal niet automatisch.";
-            } else if (cancelled) {
-                status.textContent = "Passkeyaanmelding geannuleerd of verlopen. Je kunt je wachtwoord gebruiken.";
+            if (["switch", "password", "leave"].includes(operation.reason)) {
+                return;
+            } else if (operation.completing && (!(failure instanceof ServerFailure) || failure.status >= 500)) {
+                uncertain = true;
+                status.textContent = "Geen bevestiging ontvangen. Controleer eerst of je bent aangemeld.";
+                showRecovery(true);
+            } else if (operation.reason === "cancel") {
+                status.textContent = "Passkeyaanmelding geannuleerd. Je kunt je wachtwoord gebruiken.";
+            } else if (operation.reason === "expired") {
+                status.textContent = "Het passkeyverzoek is verlopen. Gebruik de passkeyknop of je wachtwoord.";
             } else if (failure instanceof NetworkFailure) {
-                status.textContent = "Geen verbinding of geen tijdig antwoord van de server. Gebruik je wachtwoord en probeer later bewust opnieuw.";
-            } else if (failure.name === "NotAllowedError") {
-                status.textContent = "De browser heeft de passkeyaanmelding niet toegestaan of het verzoek is verlopen. "
-                    + "Controleer of HTTPS zonder certificaatwaarschuwing opent en je passkeyprovider beschikbaar is. "
-                    + "Je kunt je wachtwoord gebruiken.";
-            } else if (failure.name === "AbortError") {
-                status.textContent = "Het aanmeldverzoek is afgebroken of verlopen. Je kunt je wachtwoord gebruiken.";
+                status.textContent = "Geen verbinding of geen tijdig antwoord van de server. Probeer het later opnieuw.";
+                showRecovery();
+            } else if (failure instanceof ServerFailure) {
+                if (failure.status >= 500) {
+                    status.textContent = "Aanmelden met passkey is tijdelijk niet beschikbaar. Probeer het later opnieuw.";
+                } else if (failure.status === 401) {
+                    status.textContent = "Aanmelden met passkey is niet gelukt. Probeer opnieuw of gebruik je wachtwoord.";
+                } else {
+                    status.textContent = "Het passkeyverzoek is niet meer geldig. Open de loginpagina opnieuw.";
+                    showRecovery();
+                }
+            } else if (operation.conditional) {
+                // Unsupported/refused passive autofill is not a failed password login.
+                // Keep both explicit methods available without an unsolicited prompt.
+                return;
+            } else if (failure.name === "NotAllowedError" || failure.name === "AbortError") {
+                status.textContent = "Passkeyaanmelding geannuleerd of verlopen. Probeer opnieuw of gebruik je wachtwoord.";
             } else if (failure.name === "NotSupportedError" || failure.name === "SecurityError") {
-                status.textContent = "De browser of authenticator kan hier niet aanmelden. "
-                    + "Controleer de vertrouwde HTTPS-verbinding en gebruik je wachtwoord.";
+                status.textContent = "Je apparaat kan hier geen passkey gebruiken. Gebruik je wachtwoord.";
             } else {
-                status.textContent = failure instanceof ServerFailure ? failure.message
-                    : "Passkeyaanmelding is niet gelukt. Open de loginpagina opnieuw of gebruik je wachtwoord.";
+                status.textContent = "Passkeyaanmelding is niet gelukt. Open de loginpagina opnieuw.";
+                showRecovery();
             }
         } finally {
             clearTimeout(timeout);
+            if (!operation.succeeded && !operation.completing && !["password", "leave"].includes(operation.reason)) {
+                try {
+                    await post("/webauthn/authenticate/cancel", {});
+                } catch {
+                    // The server TTL remains authoritative. Do not start a new
+                    // challenge while an unconfirmed cancel might still arrive.
+                    needsReload = true;
+                    if (!submitting) showRecovery();
+                }
+            }
+            if (operation.succeeded) submitting = true;
             active = null;
-            start.disabled = false;
-            cancel.disabled = true;
+            controls();
         }
-    });
+    }
+
+    async function prepareAutofill() {
+        try {
+            const supported = typeof PublicKeyCredential.getClientCapabilities === "function"
+                ? (await PublicKeyCredential.getClientCapabilities()).conditionalGet
+                : typeof PublicKeyCredential.isConditionalMediationAvailable === "function"
+                    && await PublicKeyCredential.isConditionalMediationAvailable();
+            if (supported && automaticAllowed && !active && !submitting) launch(true);
+        } catch {
+            // Feature detection is only a progressive enhancement, not account discovery.
+        }
+    }
+    prepareAutofill();
 })();

@@ -82,13 +82,17 @@ public class BrowserSecurity {
 						})
 						.successHandler((request, response, authentication) -> {
 							PasskeyRequestFilter.resetSession(request.getSession(false));
+							BrowserLoginFeedback.clear(request);
 							response.sendRedirect(request.getContextPath() + BrowserNavigation.landing(
 									authentication, BrowserNavigation.loginTarget(request)));
 						})
 						.failureHandler((request, response, failure) -> {
+							PasskeyRequestFilter.resetSession(request.getSession(false));
 							if (failure instanceof InternalAuthenticationServiceException) {
+								BrowserLoginFeedback.clear(request);
 								responses.error(request, response, 503, "Aanmelden is tijdelijk niet beschikbaar.");
 							} else {
+								BrowserLoginFeedback.rememberUsername(request);
 								String url = BrowserNavigation.loginUrl(request, BrowserNavigation.loginTarget(request));
 								response.sendRedirect(url + (url.contains("?") ? "&" : "?") + "error");
 							}
@@ -98,7 +102,7 @@ public class BrowserSecurity {
 						.addLogoutHandler((request, response, authentication) -> {
 							BrowserSessionCookies.expireRoot(request, response);
 						})
-						.logoutSuccessHandler((request, response, authentication) -> responses.login(request, response)))
+						.logoutSuccessHandler((request, response, authentication) -> responses.login(request, response, false)))
 				.sessionManagement(session -> session.sessionFixation(fixation -> fixation.changeSessionId()))
 				.exceptionHandling(errors -> errors
 						.authenticationEntryPoint((request, response, failure) -> responses.login(request, response))

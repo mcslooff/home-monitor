@@ -64,7 +64,7 @@ class BrowserSessionFilterTest {
 		when(users.findById(5L)).thenReturn(Optional.empty());
 		new BrowserSessionFilter(users, responses).doFilter(request, response, chain);
 		verify(chain, never()).doFilter(request, response);
-		verify(responses).login(request, response);
+		verify(responses).login(request, response, true);
 		assertNull(SecurityContextHolder.getContext().getAuthentication());
 		assertTrue(session.isInvalid());
 	}

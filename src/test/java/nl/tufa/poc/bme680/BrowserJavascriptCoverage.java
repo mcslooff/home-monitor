@@ -22,6 +22,7 @@ final class BrowserJavascriptCoverage implements AutoCloseable {
 	private final BrowserContext context;
 	private final List<Capture> pages = new ArrayList<>();
 	private final Consumer<Page> listener = this::track;
+	private boolean closing;
 
 	private BrowserJavascriptCoverage(BrowserContext context) {
 		this.context = context;
@@ -45,9 +46,11 @@ final class BrowserJavascriptCoverage implements AutoCloseable {
 		// Flush at document loads and application requests. In particular a fetch
 		// that completes a ceremony must be captured before the ensuing navigation
 		// destroys its execution context.
-		page.onLoad(loaded -> collect(capture));
+		page.onLoad(loaded -> {
+			if (!closing) collect(capture);
+		});
 		page.onRequest(request -> {
-			if (Set.of("document", "fetch", "xhr").contains(request.resourceType())) {
+			if (!closing && Set.of("document", "fetch", "xhr").contains(request.resourceType())) {
 				collect(capture);
 			}
 		});
@@ -55,6 +58,7 @@ final class BrowserJavascriptCoverage implements AutoCloseable {
 
 	@Override
 	public void close() {
+		closing = true;
 		context.offPage(listener);
 		for (var capture : pages) {
 			if (!capture.page().isClosed()) {
