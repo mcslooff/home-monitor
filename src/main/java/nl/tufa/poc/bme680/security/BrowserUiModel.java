@@ -43,6 +43,7 @@ public class BrowserUiModel {
 		if (path.equals("/account/passkeys")) {
 			return "account";
 		}
-		return path.startsWith("/admin/ui") ? "admin" : path.startsWith("/dashboard/weather") ? "weather" : "dashboard";
+		return path.startsWith("/admin/ui") ? "admin" : path.startsWith("/dashboard/weather") ? "weather"
+				: path.startsWith("/dashboard/remeha") ? "remeha" : "dashboard";
 	}
 }

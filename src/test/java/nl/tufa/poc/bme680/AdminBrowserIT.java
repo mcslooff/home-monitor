@@ -212,8 +212,8 @@ class AdminBrowserIT {
 				application.getBean(UserAdministrationService.class).create(name, secret, true, roles.get(index));
 				boolean reader = roles.get(index).contains(Role.USER);
 				boolean manager = roles.get(index).contains(Role.ADMIN);
-				var expected = reader ? (manager ? List.of("Meetdashboard", "KNMI-weer", "Beheer", "Mijn passkeys")
-						: List.of("Meetdashboard", "KNMI-weer", "Mijn passkeys")) : List.of("Beheer", "Mijn passkeys");
+				var expected = reader ? (manager ? List.of("Meetdashboard", "KNMI-weer", "Remeha", "Beheer", "Mijn passkeys")
+						: List.of("Meetdashboard", "KNMI-weer", "Remeha", "Mijn passkeys")) : List.of("Beheer", "Mijn passkeys");
 				for (boolean javascript : new boolean[]{true, false}) {
 					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
 							var coverage = BrowserJavascriptCoverage.capture(context)) {
@@ -248,6 +248,52 @@ class AdminBrowserIT {
 						heading(page, "Aanmelden bij Home Monitor").waitFor();
 						assertTrue(page.url().endsWith("/login"));
 					}
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(120)
+	void testStoredRemehaReadingsHistoryAndEnergyWorkWithAndWithoutJavascript() {
+		BrowserSmokeChecks.run(Step.LOGIN, () -> {
+			String name = prefix + "remehareader";
+			String password = UUID.randomUUID().toString();
+			credentials.add(password);
+			application.getBean(UserAdministrationService.class).create(name, password, true, Set.of(Role.USER));
+			var source = application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.class).status().sourceId();
+			var dashboard = new nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaResponseReader().dashboard("""
+					{"appliances":[{"applianceId":"browser-fixture","houseName":"Browser Remeha fixture",
+					"waterPressure":1.75,"applianceOnline":false}]}
+					""".getBytes(java.nio.charset.StandardCharsets.UTF_8), java.time.Instant.now().minusSeconds(60));
+			application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository.class)
+					.store(new nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot(source, dashboard));
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
+					var page = context.newPage();
+					page.navigate(base + "/login");
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(password);
+					button(page, "Aanmelden").click();
+					heading(page, "Meetdashboard").waitFor();
+					link(page, "Remeha").click();
+					heading(page, "Remeha — opgeslagen gegevens").waitFor();
+					link(page, "Browser Remeha fixture").click();
+					heading(page, "Browser Remeha fixture").waitFor();
+					assertTrue(page.content().contains("Offline (volgens provider)"));
+					assertTrue(page.content().contains("1.75"));
+					link(page, "Waterdruk").click();
+					heading(page, "Remeha — numerieke historie").waitFor();
+					assertEquals(1, page.locator("#remeha-history-table tbody tr").count());
+					assertEquals(1, page.locator("svg.history-chart circle").count());
+					assertRenderedTitlesAndLabels(page);
+					link(page, "Browser Remeha fixture").click();
+					link(page, "Energieperioden").click();
+					heading(page, "Remeha — energieperioden").waitFor();
+					assertTrue(page.content().contains("Geen opgeslagen perioden"));
+					assertEquals(0, page.locator("#remeha-energy-table tbody tr").count());
+					assertNoCredentials(page.content());
 				}
 			}
 		});

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="status" class="panel" aria-labelledby="remeha-collection-title">
+  <h2 id="remeha-collection-title">Ophalen en ouderdom</h2>
+  <p th:if="${!remehaView.available}">De collector staat in dit proces uit; opgeslagen gegevens blijven leesbaar.</p>
+  <p id="remeha-collection-state" role="status" th:text="${remehaView.collectionState}"></p>
+  <p class="badge" th:text="${remehaView.freshness}"></p>
+  <dl>
+    <dt>Ophaaltijd van de getoonde dashboardcollectie</dt><dd th:text="${remehaView.collectedAt}"></dd>
+    <dt>Ouderdom bij deze weergave</dt><dd th:text="${remehaView.collectionAge}"></dd>
+    <dt>Laatste collectiepoging</dt><dd th:text="${remehaView.attemptedAt}"></dd>
+    <dt>Laatste geslaagd opgeslagen dashboard</dt><dd th:text="${remehaView.succeededAt}"></dd>
+    <dt>Volgende collectie niet vóór</dt><dd th:text="${remehaView.nextAt}"></dd>
+  </dl>
+  <p>Tijden: Europe/Amsterdam met UTC-offset. Ophaaltijd is geen bronmeettijd.
+    Online/offline is een afzonderlijke providerclaim, geen bewijs van apparaatgezondheid.
+    De energiestatus staat los van dashboardsucces. Deze pagina leest uitsluitend eigen opslag.</p>
+  <p th:if="${canManage}"><a th:href="@{/admin/ui/remeha}">Remeha-configuratie en toestemming beheren</a></p>
+</section>
+<div th:fragment="values(key, cells)" class="table-wrap">
+  <table>
+    <caption>Opgeslagen waarden uit één volledige collectie</caption>
+    <thead><tr><th scope="col">Veld</th><th scope="col">Waarde</th><th scope="col">Eenheid</th></tr></thead>
+    <tbody><tr th:each="cell : ${cells}">
+      <th scope="row">
+        <a th:if="${cell.metric != null}" th:href="@{/dashboard/remeha/{key}/history(key=${key},metric=${cell.metric},zone=${cell.zone})}"
+          th:text="${cell.label}"></a>
+        <span th:if="${cell.metric == null}" th:text="${cell.label}"></span>
+      </th>
+      <td th:text="${cell.value}"></td><td th:text="${cell.unit}"></td>
+    </tr></tbody>
+  </table>
+</div>
+<section th:fragment="contract" class="panel">
+  <h2>Betekenis en beperkingen</h2>
+  <p>Alleen lezen, geen bediening. Ontbrekend, expliciet null en nul zijn verschillende waarden.
+    Zones die in een collectie ontbreken krijgen geen oudere waarden ingevuld.
+    Niet-aangeleverde aanvoer- of retourtemperaturen worden niet verzonnen.
+    Numerieke dashboardwaarden zijn voor weergave afgerond; energiewaarden behouden hun opgeslagen precisie.</p>
+</section>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Remeha — energieperioden')}"></head>
+<body>
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <nav class="breadcrumbs" aria-label="Kruimelpad"><ol><li><a th:href="@{/dashboard/remeha}">Remeha</a></li>
+    <li><a th:href="@{/dashboard/remeha/{key}(key=${energy.key})}" th:text="${energy.name}"></a></li>
+    <li aria-current="page">Energieperioden</li></ol></nav>
+  <h1>Remeha — energieperioden</h1>
+  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
+  <section class="panel">
+    <h2>Afzonderlijke energie-ophaalstatus</h2>
+    <dl><dt>Laatste energie-uitkomst</dt><dd id="remeha-energy-outcome" th:text="${energy.outcome}"></dd>
+      <dt>Laatste energieresponse/poging</dt><dd th:text="${energy.fetchedAt}"></dd>
+      <dt>Perioden in die response</dt><dd th:text="${energy.responseCount}"></dd>
+      <dt>Volgende poging niet vóór</dt><dd th:text="${energy.nextAt}"></dd></dl>
+    <p>Een later dashboardsucces maakt een mislukte energieresponse niet succesvol.
+      Oude opgeslagen perioden blijven zichtbaar. De ophaaltijd is geen bewijs dat de provider tot dat tijdstip heeft verwerkt.</p>
+  </section>
+  <form method="get" th:action="@{/dashboard/remeha/{key}/energy(key=${energy.key})}" class="panel">
+    <div class="field"><label for="remeha-granularity">Providercategorie</label><select id="remeha-granularity" name="granularity">
+      <option value="DAILY" th:selected="${energy.granularity == 'DAILY'}">DAILY</option>
+      <option value="MONTHLY" th:selected="${energy.granularity == 'MONTHLY'}">MONTHLY</option>
+      <option value="YEARLY" th:selected="${energy.granularity == 'YEARLY'}">YEARLY</option>
+    </select></div>
+    <div class="field"><label for="remeha-energy-from">Vanaf provider-timestamp (inclusief, ISO-8601 met offset)</label>
+      <input id="remeha-energy-from" name="from" type="text" maxlength="64" th:value="${energy.from}" required></div>
+    <div class="field"><label for="remeha-energy-to">Tot provider-timestamp (exclusief, ISO-8601 met offset)</label>
+      <input id="remeha-energy-to" name="to" type="text" maxlength="64" th:value="${energy.to}" required></div>
+    <button type="submit">Opgeslagen energieperioden tonen</button>
+  </form>
+  <p>Maximaal 64 perioden per pagina. Venster: DAILY 7 dagen, MONTHLY 370 dagen, YEARLY 1100 dagen.
+    Oudere opgeslagen historie is via een ander venster leesbaar; dit start geen backfill of providerrequest.</p>
+  <p>Eenheid: kWh volgens het upstreamlabel; providerberekening en exacte kalender-/tijdzonebetekenis zijn niet onafhankelijk
+    geverifieerd. De tabel behoudt de oorspronkelijke periodetimestamps. Toekomstige providerlabels kunnen placeholders zijn.</p>
+  <p>Alleen de laatst opgeslagen revisie per providersleutel wordt getoond. Geen optelling van herhaalde polls,
+    geen totalen over verschillende categorieën en geen conversie naar gasvolume.</p>
+  <p th:if="${energy.rows.isEmpty()}" role="status">Geen opgeslagen perioden in dit venster. Dit betekent niet nulverbruik.</p>
+  <div class="table-wrap"><table id="remeha-energy-table">
+    <caption>Laatste revisies uit opslag; oudste providerlabel eerst</caption>
+    <thead><tr><th scope="col">Origineel providerlabel</th><th scope="col">Revisie</th><th scope="col">Laatst opgehaald</th>
+      <th scope="col">Verwarming verbruikt</th><th scope="col">Warm water verbruikt</th><th scope="col">Koeling verbruikt</th>
+      <th scope="col">Verwarming geleverd</th><th scope="col">Warm water geleverd</th><th scope="col">Koeling geleverd</th></tr></thead>
+    <tbody><tr th:each="row : ${energy.rows}">
+      <th scope="row" th:text="${row.providerTime}"></th><td th:text="${row.revision}"></td><td th:text="${row.collectedAt}"></td>
+      <td th:each="value : ${row.values}" th:text="${value}"></td>
+    </tr></tbody>
+  </table></div>
+  <a th:if="${energy.nextAfter != null}" class="button"
+    th:href="@{/dashboard/remeha/{key}/energy(key=${energy.key},granularity=${energy.granularity},from=${energy.from},to=${energy.to},after=${energy.nextAfter})}">
+    Volgende perioden in hetzelfde venster</a>
+</main>
+</body>
+</html>

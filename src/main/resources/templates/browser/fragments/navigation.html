@@ -14,6 +14,8 @@
          th:attr="aria-current=${browserSection == 'dashboard' ? (browserPath == '/dashboard' ? 'page' : 'location') : null}">Meetdashboard</a>
       <a th:if="${canViewDashboard}" th:href="@{/dashboard/weather}"
          th:attr="aria-current=${browserSection == 'weather' ? (browserPath == '/dashboard/weather' ? 'page' : 'location') : null}">KNMI-weer</a>
+      <a th:if="${canViewDashboard}" th:href="@{/dashboard/remeha}"
+         th:attr="aria-current=${browserSection == 'remeha' ? (browserPath == '/dashboard/remeha' ? 'page' : 'location') : null}">Remeha</a>
       <a th:if="${canManage}" th:href="@{/admin/ui}"
           th:attr="aria-current=${browserSection == 'admin' ? (browserPath == '/admin/ui' ? 'page' : 'location') : null}">Beheer</a>
       <a th:if="${canManage or canViewDashboard}" th:href="@{/account/passkeys}"

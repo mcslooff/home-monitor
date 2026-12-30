@@ -1,5 +1,9 @@
 # Remeha-beheerinterface (#141)
 
+Vervolg: [opgeslagen Remeha-waarden en historie (#151)](remeha-presentation.md)
+zijn een afzonderlijke USER-weergave. Beheer en uitleestoestemming blijven
+ADMIN-only; de leesweergave start geen providerrequests.
+
 Deze derde stap van [#140](https://github.com/mcslooff/home-monitor/issues/140)
 ontsluit de [authenticatie-/opslagbasis uit #143](remeha-authentication.md)
 via de bestaande ADMIN-browseromgeving. Er is geen nieuwe databaseversie,

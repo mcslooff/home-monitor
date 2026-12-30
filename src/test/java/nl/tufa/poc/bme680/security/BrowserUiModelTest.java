@@ -19,7 +19,8 @@ class BrowserUiModelTest {
 			for (String path : List.of("/dashboard", "/dashboard/", "/dashboard/sources/room",
 					"/dashboard/sources/room/history", "/dashboard/sources/room/periods",
 					"/dashboard/sources/weather/history", "/dashboard/weather", "/dashboard/weather/",
-					"/dashboard/weather/history", "/admin/ui", "/admin/ui/users")) {
+					"/dashboard/weather/history", "/dashboard/remeha", "/dashboard/remeha/YQ/history",
+					"/dashboard/remeha/YQ/energy", "/admin/ui", "/admin/ui/users")) {
 				for (boolean servletPath : List.of(true, false)) {
 					var request = new MockHttpServletRequest("GET", context + path);
 					request.setContextPath(context);
@@ -29,7 +30,8 @@ class BrowserUiModelTest {
 					request.setQueryString("metric=humidity&range=24h");
 					assertEquals(path.replaceFirst("/$", ""), model.path(request));
 					assertEquals(path.startsWith("/admin/ui") ? "admin"
-							: path.startsWith("/dashboard/weather") ? "weather" : "dashboard", model.section(request));
+							: path.startsWith("/dashboard/weather") ? "weather"
+							: path.startsWith("/dashboard/remeha") ? "remeha" : "dashboard", model.section(request));
 				}
 			}
 		}
