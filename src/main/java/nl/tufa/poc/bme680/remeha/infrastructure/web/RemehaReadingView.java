@@ -11,12 +11,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import nl.tufa.poc.bme680.remeha.application.ReadRemeha;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaDashboard.Appliance;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaField;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaTimestamp;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.Outcome;
 
 /** Template-safe projections only: no domain snapshot, source identity, auth state or provider clients in the model. */
 public final class RemehaReadingView {
@@ -24,12 +26,35 @@ public final class RemehaReadingView {
 			.withZone(ZoneId.of("Europe/Amsterdam"));
 	private RemehaReadingView() { }
 
-	public record Cell(String label, String value, String unit, String metric, String zone) { }
-	public record Zone(String name, List<Cell> cells) { }
+	public record Cell(String label, String value, String unit, String metric, String zone, boolean available) {
+		public String shortLabel() {
+			return switch (label) {
+				case "Kamertemperatuur", "Warmwatertemperatuur" -> "Temperatuur";
+				case "Ingestelde temperatuur", "Doeltemperatuur" -> "Ingesteld";
+				case "Warmtevraag (provider)" -> "Warmtevraag";
+				case "Bedrijfsmodus" -> "Modus";
+				default -> label;
+			};
+		}
+
+		public String icon() {
+			return switch (metric == null ? label : metric) {
+				case "WATER_PRESSURE" -> "pressure";
+				case "SET_POINT", "TARGET_SETPOINT" -> "target";
+				case "DHW_TEMPERATURE" -> "water";
+				case "Bedrijfsmodus" -> "radiator";
+				case "Warmtevraag (provider)" -> "flame";
+				default -> "temperature";
+			};
+		}
+	}
+	public record Zone(String name, List<Cell> cells, List<Cell> highlights) { }
 	public record Device(String key, String name, String online, String sourceTime, String sourceAge,
-			List<Cell> cells, List<Zone> climate, List<Zone> hotWater, String climateState, String hotWaterState) { }
+			List<Cell> cells, List<Zone> climate, List<Zone> hotWater, String climateState, String hotWaterState,
+			List<Cell> highlights) { }
 	public record Current(String collectionState, String collectedAt, String collectionAge, String freshness,
-			String attemptedAt, String succeededAt, String nextAt, boolean available, List<Device> devices) { }
+			String attemptedAt, String succeededAt, String nextAt, boolean available, List<Device> devices,
+			List<String> warnings, boolean needsManagement, String renderedAt) { }
 	public record HistoryRow(String collectedAt, String sourceTime, String value, String context) { }
 	public record Point(String x, String y, String title) { }
 	public record Chart(List<String> segments, List<Point> points, String minimum, String maximum) { }
@@ -37,26 +62,41 @@ public final class RemehaReadingView {
 			String zone, String from, String to, String nextBefore, List<HistoryRow> rows, Chart chart) { }
 	public record EnergyRow(String providerTime, long revision, String collectedAt, List<String> values) { }
 	public record Energy(Current current, String key, String name, String granularity, String from, String to,
-			String nextAfter, String outcome, String fetchedAt, String nextAt, String responseCount, List<EnergyRow> rows) { }
+			String nextAfter, String outcome, String fetchedAt, String nextAt, String responseCount, List<EnergyRow> rows,
+			String notice) { }
 
 	public static Current current(ReadRemeha.Current value) {
 		var snapshot = value.snapshot();
-		String freshness = snapshot == null ? "Nog geen opgeslagen dashboardgegevens" : "Ophaalgegevens binnen de verwachte ouderdom";
+		String freshness = snapshot == null ? "Nog geen gegevens opgehaald" : "Recent opgehaald";
 		String age = "Niet beschikbaar";
+		var warnings = new ArrayList<String>();
+		var state = value.status();
+		if (!value.processAvailable()) {
+			warnings.add("Ophalen staat uit voor deze installatie. Opgeslagen waarden blijven zichtbaar.");
+		}
+		switch (state.outcome()) {
+			case DISABLED, AUTHENTICATION, RATE_LIMIT, REMOTE, TRANSPORT, RESPONSE, STORAGE ->
+				warnings.add(collectionState(state.outcome().name()));
+			default -> { }
+		}
 		if (snapshot != null) {
 			long seconds = Duration.between(snapshot.dashboard().collectedAt(), value.renderedAt()).getSeconds();
-			age = seconds + " s";
+			age = age(snapshot.dashboard().collectedAt(), value.renderedAt());
 			if (seconds < 0) {
-				freshness = "Ophaaltijd ligt in de toekomst; geen versheidsclaim";
+				freshness = "Ophaaltijd ligt in de toekomst";
+				warnings.add("De ophaaltijd ligt in de toekomst. Controleer de tijden bij Details over gegevens.");
 			} else if (seconds > value.staleAfter().getSeconds()) {
-				freshness = "Verouderde ophaalgegevens";
+				freshness = "Verouderde gegevens";
+				warnings.add("De getoonde gegevens zijn verouderd. Bekijk de ophaalstatus bij Details over gegevens.");
 			}
 		}
-		var state = value.status();
 		return new Current(collectionState(state.outcome().name()), snapshot == null ? "Niet beschikbaar" : time(snapshot.dashboard().collectedAt()),
 				age, freshness, time(state.attemptedAt()), time(state.succeededAt()), time(state.nextAttemptAt()),
 				value.processAvailable(), snapshot == null ? List.of()
-				: snapshot.dashboard().appliances().stream().map(a -> device(a, value.renderedAt())).toList());
+				: snapshot.dashboard().appliances().stream().map(a -> device(a, value.renderedAt())).toList(),
+				List.copyOf(warnings), !value.processAvailable()
+						|| state.outcome() == Outcome.DISABLED || state.outcome() == Outcome.AUTHENTICATION,
+				time(value.renderedAt()));
 	}
 
 	public static Device device(Appliance a, Instant now) {
@@ -77,33 +117,37 @@ public final class RemehaReadingView {
 		}
 		var climate = a.climateZones().value() == null ? List.<Zone>of() : a.climateZones().value().stream().map(z -> {
 			String zone = RemehaReadingKey.of(z.climateZoneId());
-			return new Zone(name(z.name(), "Klimaatzone"), List.of(
+			var values = List.of(
 					cell("Kamertemperatuur", z.roomTemperature(), "°C", "ROOM_TEMPERATURE", zone),
 					cell("Ingestelde temperatuur", z.setPoint(), "°C", "SET_POINT", zone),
 					cell("Volgende ingestelde temperatuur", z.nextSetpoint(), "°C", "NEXT_SET_POINT", zone),
 					cell("Warmtevraag (provider)", z.activeComfortDemand(), "", null, null),
 					cell("Zonemodus", z.zoneMode(), "", null, null),
-					cell("Regelstrategie", z.controlStrategy(), "", null, null)));
+					cell("Regelstrategie", z.controlStrategy(), "", null, null));
+			return new Zone(name(z.name(), "Klimaatzone"), values,
+					highlights(values, Set.of("Kamertemperatuur", "Ingestelde temperatuur", "Warmtevraag (provider)")));
 		}).toList();
 		var water = a.hotWaterZones().value() == null ? List.<Zone>of() : a.hotWaterZones().value().stream().map(z -> {
 			String zone = RemehaReadingKey.of(z.hotWaterZoneId());
-			return new Zone(name(z.name(), "Warmwaterzone"), List.of(
+			var values = List.of(
 					cell("Warmwatertemperatuur", z.dhwTemperature(), "°C", "DHW_TEMPERATURE", zone),
 					cell("Doeltemperatuur", z.targetSetpoint(), "°C", "TARGET_SETPOINT", zone),
 					cell("Comforttemperatuur", z.comfortSetPoint(), "°C", null, null),
 					cell("Verlaagde temperatuur", z.reducedSetpoint(), "°C", null, null),
 					cell("Warmwaterstatus / vraag (provider)", z.dhwStatus(), "", null, null),
-					cell("Warmwatermodus", z.dhwZoneMode(), "", null, null)));
+					cell("Warmwatermodus", z.dhwZoneMode(), "", null, null));
+			return new Zone(name(z.name(), "Warmwaterzone"), values,
+					highlights(values, Set.of("Warmwatertemperatuur", "Doeltemperatuur")));
 		}).toList();
 		String online = a.applianceOnline().value() == null ? "Online-status niet beschikbaar"
 				: a.applianceOnline().value() ? "Online (volgens provider)" : "Offline (volgens provider)";
 		var stamp = a.currentTimestamp().value();
-		String sourceAge = stamp == null || stamp.instant() == null ? "Geen bruikbare brontijd; ophaaltijd is geen vervanging"
-				: stamp.instant().isAfter(now) ? "Brontijd ligt in de toekomst; geen versheidsclaim"
-				: Duration.between(stamp.instant(), now).getSeconds() + " s";
+		String sourceAge = stamp == null || stamp.instant() == null ? "Geen bruikbare brontijd"
+				: age(stamp.instant(), now);
 		return new Device(key, name(a.houseName(), name(a.applianceType(), "Remeha-apparaat")), online,
 				sourceTime(a.currentTimestamp()), sourceAge, List.copyOf(cells), climate, water,
-				listState(a.climateZones()), listState(a.hotWaterZones()));
+				listState(a.climateZones()), listState(a.hotWaterZones()),
+				highlights(cells, Set.of("Waterdruk", "Bedrijfsmodus")));
 	}
 
 	public static History history(ReadRemeha.History history) {
@@ -140,7 +184,12 @@ public final class RemehaReadingView {
 				status == null ? "Nog geen energie-ophaalstatus vastgelegd" : status.outcome().name(),
 				status == null ? "Niet beschikbaar" : time(status.collectedAt()),
 				status == null ? "Niet beschikbaar" : time(status.nextAttemptAt()),
-				status == null || status.periodCount() == null ? "Niet beschikbaar" : status.periodCount().toString(), rows);
+				status == null || status.periodCount() == null ? "Niet beschikbaar" : status.periodCount().toString(), rows,
+				status == null ? "" : switch (status.outcome()) {
+					case SUCCESS -> "";
+					case EMPTY -> "Remeha gaf bij de laatste energieophaalbeurt geen perioden terug. Dit betekent niet nulverbruik.";
+					default -> "Het ophalen van energiegegevens is niet gelukt. Eerdere opgeslagen perioden blijven zichtbaar.";
+				});
 	}
 
 	private static String deviceName(Current value, String key) {
@@ -155,7 +204,20 @@ public final class RemehaReadingView {
 	}
 
 	private static Cell cell(String label, RemehaField<?> value, String unit, String metric, String zone) {
-		return new Cell(label, field(value), unit, metric, zone);
+		return new Cell(label, field(value), unit, metric, zone, value != null && value.value() != null);
+	}
+
+	private static List<Cell> highlights(List<Cell> cells, Set<String> labels) {
+		return cells.stream().filter(cell -> labels.contains(cell.label())).toList();
+	}
+
+	private static String age(Instant at, Instant now) {
+		long seconds = Duration.between(at, now).getSeconds();
+		if (seconds < 0) return "Tijd ligt in de toekomst";
+		if (seconds < 60) return "minder dan een minuut geleden";
+		if (seconds < 3600) return seconds / 60 + (seconds < 120 ? " minuut geleden" : " minuten geleden");
+		if (seconds < 86400) return seconds / 3600 + " uur geleden";
+		return seconds / 86400 + (seconds < 172800 ? " dag geleden" : " dagen geleden");
 	}
 
 	public static String field(RemehaField<?> field) {
@@ -184,7 +246,7 @@ public final class RemehaReadingView {
 	}
 
 	private static String sourceTime(RemehaField<RemehaTimestamp> stamp) {
-		return stamp.value() == null || stamp.value().instant() == null ? "Niet beschikbaar (ontbrekend, null of provider-sentinel)"
+		return stamp.value() == null || stamp.value().instant() == null ? "Niet beschikbaar"
 				: time(stamp.value().instant());
 	}
 
@@ -194,15 +256,15 @@ public final class RemehaReadingView {
 
 	private static String collectionState(String outcome) {
 		return switch (outcome) {
-			case "DISABLED" -> "Uitlezen uitgeschakeld; opgeslagen gegevens blijven zichtbaar";
-			case "AUTHENTICATION" -> "Authenticatie gepauzeerd; expliciete hervalidatie door beheerder nodig";
-			case "RATE_LIMIT" -> "Provider begrenst verzoeken; collector wacht";
-			case "REMOTE", "TRANSPORT" -> "Provider tijdelijk niet bereikbaar; oudere gegevens zijn niet opnieuw vers";
-			case "RESPONSE" -> "Laatste providerantwoord onbruikbaar; controleer de afzonderlijke energiestatus";
-			case "STORAGE" -> "Opslaguitkomst onzeker; geen nieuwe versheidsclaim";
-			case "RUNNING" -> "Collectie bezig; alleen eerder gecommitte gegevens worden getoond";
-			case "SUCCESS" -> "Laatste dashboardcollectie geslaagd; geen bewijs van apparaatgezondheid of actuele brontijd";
-			default -> "Wacht op toestemming of een geplande collectie";
+			case "DISABLED" -> "Uitlezen is uitgeschakeld. Je ziet de laatst opgeslagen waarden.";
+			case "AUTHENTICATION" -> "De koppeling met Remeha moet opnieuw worden aangemeld. Je ziet de laatst opgeslagen waarden.";
+			case "RATE_LIMIT" -> "Remeha vraagt ons te wachten voordat er opnieuw gegevens worden opgehaald.";
+			case "REMOTE", "TRANSPORT" -> "Remeha is tijdelijk niet bereikbaar. Je ziet eerder opgehaalde waarden.";
+			case "RESPONSE" -> "Het laatste antwoord van Remeha kon niet worden verwerkt. Je ziet de laatst opgeslagen waarden.";
+			case "STORAGE" -> "Het opslaan van nieuwe gegevens is niet bevestigd. Je ziet de laatst bevestigde waarden.";
+			case "RUNNING" -> "Ophalen is bezig. De laatst opgeslagen waarden blijven zichtbaar.";
+			case "SUCCESS" -> "Laatste keer ophalen geslaagd.";
+			default -> "Er wordt gewacht op toestemming of een gepland ophaalmoment.";
 		};
 	}
 

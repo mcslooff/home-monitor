@@ -37,6 +37,6 @@ public class RemehaReadErrors {
 	@ExceptionHandler({RemehaSnapshotFailure.class, RemehaCollectionFailure.class, RemehaAuthFailure.class})
 	public void unavailable(HttpServletRequest request, HttpServletResponse response) throws IOException {
 		responses.error(request, response, 503, "De opgeslagen Remeha-gegevens zijn tijdelijk niet leesbaar. "
-				+ "Er wordt geen providerrequest gestart en oude gegevens krijgen geen nieuwe versheidsclaim.");
+				+ "Probeer later opnieuw. Er wordt niet extra opgehaald bij Remeha.");
 	}
 }

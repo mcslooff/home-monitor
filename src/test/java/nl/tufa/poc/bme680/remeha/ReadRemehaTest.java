@@ -125,10 +125,11 @@ class ReadRemehaTest {
 						{"appliances":[{"applianceId":"fixture-a","applianceOnline":false,"currentTimestamp":"0001-01-01T00:00:00Z"}]}
 						""".getBytes(StandardCharsets.UTF_8), NOW.minusSeconds(7200)))));
 		var view = RemehaReadingView.current(service.current());
-		assertEquals("Verouderde ophaalgegevens", view.freshness());
+		assertEquals("Verouderde gegevens", view.freshness());
 		assertEquals("Offline (volgens provider)", view.devices().getFirst().online());
 		assertTrue(view.devices().getFirst().sourceTime().contains("Niet beschikbaar"));
-		assertTrue(view.collectionState().contains("Authenticatie gepauzeerd"));
+		assertTrue(view.needsManagement());
+		assertTrue(view.collectionState().contains("opnieuw worden aangemeld"));
 	}
 
 	private RemehaSnapshot snapshot(Instant at, String pressure) {

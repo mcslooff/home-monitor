@@ -8,7 +8,7 @@
     <li><a th:href="@{/dashboard/remeha/{key}(key=${history.key})}" th:text="${history.name}"></a></li>
     <li aria-current="page">Historie</li></ol></nav>
   <h1>Remeha — numerieke historie</h1>
-  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
+  <section th:replace="~{dashboard/fragments/remeha :: recency}"></section>
   <form method="get" th:action="@{/dashboard/remeha/{key}/history(key=${history.key})}" class="panel">
     <div class="field"><label for="remeha-metric">Numeriek veld</label><select id="remeha-metric" name="metric">
       <option th:each="metric : ${metrics}" th:value="${metric.name()}" th:text="${metric.label()}"
@@ -21,9 +21,8 @@
       <input id="remeha-history-to" name="to" type="text" maxlength="64" th:value="${history.to}" required></div>
     <button type="submit">Opgeslagen historie tonen</button>
   </form>
-  <p>Maximaal 31 dagen, 20 collecties en het opslagbytebudget per pagina. X-as: ophaaltijd, niet brontijd.
-    Geen gemiddelden van statuscodes, geen nulvulling en geen optelling van herhaalde snapshots.
-    De grafiek toont alleen de tabelpunten op deze pagina; gaten worden niet overbrugd.</p>
+  <p>De grafiek toont maximaal 20 ophaalbeurten op deze pagina, niet altijd de hele gekozen periode.
+    De tijdas gebruikt ophaaltijden; ontbrekende waarden blijven gaten.</p>
   <h2 th:text="${history.label + ' (' + history.unit + ')'}"></h2>
   <p th:if="${history.rows.isEmpty()}" role="status">Geen collecties in dit venster. Dit is geen nulmeting.</p>
   <div th:if="${!history.chart.points.isEmpty()}" class="chart-scroll">
@@ -47,7 +46,13 @@
   <a th:if="${history.nextBefore != null}" class="button"
     th:href="@{/dashboard/remeha/{key}/history(key=${history.key},metric=${history.metric},zone=${history.zone},from=${history.from},to=${history.to},before=${history.nextBefore})}">
     Oudere collecties in hetzelfde venster</a>
-  <section th:replace="~{dashboard/fragments/remeha :: contract}"></section>
+  <details class="panel"><summary>Uitleg over deze historie</summary>
+    <p>Je kunt maximaal 31 dagen kiezen. Per pagina worden maximaal 20 volledige ophaalbeurten gelezen,
+      binnen een vaste grens aan de hoeveelheid opgeslagen gegevens. Gebruik de vervolglink voor oudere gegevens.
+      De grafiek en tabel tonen dezelfde punten. Statuswoorden worden niet gemiddeld en ontbrekende waarden
+      worden niet met nul of eerdere waarden aangevuld.</p>
+  </details>
+  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
 </main>
 </body>
 </html>

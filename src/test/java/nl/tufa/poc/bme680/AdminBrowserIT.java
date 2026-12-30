@@ -264,7 +264,12 @@ class AdminBrowserIT {
 			var source = application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.class).status().sourceId();
 			var dashboard = new nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaResponseReader().dashboard("""
 					{"appliances":[{"applianceId":"browser-fixture","houseName":"Browser Remeha fixture",
-					"waterPressure":1.75,"applianceOnline":false}]}
+					"waterPressure":1.75,"applianceOnline":false,"operatingMode":"heating",
+					"climateZones":[{"climateZoneId":"living","applianceId":"browser-fixture","name":"Woonkamer",
+					  "roomTemperature":21.4,"setPoint":22,"activeComfortDemand":"heating"},
+					 {"climateZoneId":"bedroom","applianceId":"browser-fixture","name":"Slaapkamer","setPoint":18}],
+					"hotWaterZones":[{"hotWaterZoneId":"water","applianceId":"browser-fixture","name":"Boiler",
+					  "dhwTemperature":null,"targetSetpoint":60}]}]}
 					""".getBytes(java.nio.charset.StandardCharsets.UTF_8), java.time.Instant.now().minusSeconds(60));
 			application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository.class)
 					.store(new nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot(source, dashboard));
@@ -279,11 +284,20 @@ class AdminBrowserIT {
 					heading(page, "Meetdashboard").waitFor();
 					link(page, "Remeha").click();
 					heading(page, "Remeha — opgeslagen gegevens").waitFor();
+					assertEquals(2, page.locator(".remeha-zone").filter(new Locator.FilterOptions().setHasText("Klimaatzone")).count());
+					assertNull(page.locator("#remeha-data-details").getAttribute("open"));
+					assertRemehaLayout(page, "overview", javascript);
+					page.locator("#remeha-data-details > summary").click();
+					assertTrue(page.locator("#remeha-collection-state").isVisible());
+					page.locator("#remeha-data-details > summary").click();
 					link(page, "Browser Remeha fixture").click();
 					heading(page, "Browser Remeha fixture").waitFor();
 					assertTrue(page.content().contains("Offline (volgens provider)"));
 					assertTrue(page.content().contains("1.75"));
-					link(page, "Waterdruk").click();
+					assertEquals(1, page.locator(".remeha-key-values").getByRole(AriaRole.LINK,
+							new Locator.GetByRoleOptions().setName("Waterdruk").setExact(false)).count());
+					assertRemehaLayout(page, "detail", javascript);
+					page.locator(".remeha-key-values a").filter(new Locator.FilterOptions().setHasText("Waterdruk")).click();
 					heading(page, "Remeha — numerieke historie").waitFor();
 					assertEquals(1, page.locator("#remeha-history-table tbody tr").count());
 					assertEquals(1, page.locator("svg.history-chart circle").count());
@@ -297,6 +311,21 @@ class AdminBrowserIT {
 				}
 			}
 		});
+	}
+
+	private void assertRemehaLayout(Page page, String screen, boolean javascript) throws Exception {
+		var directory = java.nio.file.Path.of("target/ui-review/remeha165");
+		java.nio.file.Files.createDirectories(directory);
+		for (int width : new int[]{1440, 390, 320}) {
+			page.setViewportSize(width, 900);
+			assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+			assertEquals(true, page.evaluate("""
+					[...document.querySelectorAll('.remeha-key-values .reading-number')].every(value =>
+					  value.getBoundingClientRect().height <= parseFloat(getComputedStyle(value).lineHeight) + 1)
+					"""), "Fixture values, status words and units fit on one line");
+			page.screenshot(new Page.ScreenshotOptions().setFullPage(true).setPath(
+					directory.resolve(screen + "-" + width + (javascript ? "-js.png" : "-nojs.png"))));
+		}
 	}
 
 	@Test

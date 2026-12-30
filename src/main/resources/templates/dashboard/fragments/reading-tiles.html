@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="tiles(key, cells)" class="reading-grid remeha-key-values">
+  <th:block th:each="cell : ${cells}">
+    <a th:if="${cell.metric != null}" class="reading-tile"
+       th:href="@{/dashboard/remeha/{key}/history(key=${key},metric=${cell.metric},zone=${cell.zone})}">
+      <th:block th:replace="~{dashboard/fragments/reading-tiles :: contents(${cell})}"></th:block>
+    </a>
+    <div th:if="${cell.metric == null}" class="reading-tile">
+      <th:block th:replace="~{dashboard/fragments/reading-tiles :: contents(${cell})}"></th:block>
+    </div>
+  </th:block>
+</div>
+<th:block th:fragment="contents(cell)">
+  <svg class="reading-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" th:switch="${cell.icon()}">
+    <g th:case="'pressure'"><path d="M4 19a10 10 0 1 1 16 0Z"></path><path d="m12 13 4-5M6 13H5m14 0h-1M12 4v1"></path><circle cx="12" cy="13" r="1.5"></circle></g>
+    <g th:case="'target'"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3"></circle><path d="M12 1v3m0 16v3M1 12h3m16 0h3"></path></g>
+    <g th:case="'water'"><path d="M4 9h15v5h-5m-8-5V5h6M9 2v6m-3-6h6M18 17c0 1.5-2 3-2 4a2 2 0 0 0 4 0c0-1-2-2.5-2-4Z"></path></g>
+    <g th:case="'radiator'"><rect x="5" y="5" width="4" height="14" rx="2"></rect><rect x="10" y="5" width="4" height="14" rx="2"></rect><rect x="15" y="5" width="4" height="14" rx="2"></rect><path d="M2 9h3m14 6h3M7 19v2m10-2v2"></path></g>
+    <g th:case="'flame'"><path d="M12 2c1 5 6 6 6 12a7 7 0 1 1-13-3c1 1 2 2 3 2-1-5 2-7 4-11Z"></path></g>
+    <g th:case="*"><path d="M9 14.5V5a3 3 0 0 1 6 0v9.5a5 5 0 1 1-6 0Z"></path><path d="M12 8v9"></path><circle cx="12" cy="18" r="1.5"></circle></g>
+  </svg>
+  <span class="reading-label" th:text="${cell.shortLabel()}"></span>
+  <span class="reading-number" th:classappend="${cell.metric == null ? 'reading-text' : ''}">
+    <span th:text="${cell.available ? cell.value : '—'}"></span>
+    <span th:if="${cell.available and !#strings.isEmpty(cell.unit)}" class="reading-unit" th:text="${cell.unit}"></span>
+  </span>
+  <span th:unless="${cell.available}" class="help">Niet beschikbaar</span>
+</th:block>
+</body>
+</html>
