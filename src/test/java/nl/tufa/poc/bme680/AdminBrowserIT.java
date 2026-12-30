@@ -302,11 +302,59 @@ class AdminBrowserIT {
 					assertEquals(1, page.locator("#remeha-history-table tbody tr").count());
 					assertEquals(1, page.locator("svg.history-chart circle").count());
 					assertRenderedTitlesAndLabels(page);
+					String bedroom = "SET_POINT:" + nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey.of("bedroom");
+					page.locator("#remeha-metric").selectOption(bedroom);
+					button(page, "Laatste 7 dagen").click();
+					assertTrue(page.content().contains("Klimaatzone · Slaapkamer"));
+					assertEquals(bedroom, page.locator("#remeha-metric").inputValue());
+					assertRemehaLayout(page, "history", javascript);
+					page.locator("#remeha-history-from").fill("2026-03-29T02:30");
+					page.locator("#remeha-history-to").fill("2026-03-30T00:00");
+					button(page, "Gekozen datums tonen").click();
+					page.locator("#remeha-filter-errors").waitFor();
+					assertTrue(page.locator("#remeha-error-from").innerText().contains("bestaat niet"));
+					assertEquals(bedroom, page.locator("#remeha-metric").inputValue());
+					button(page, "Laatste 24 uur").focus();
+					page.keyboard().press("Enter");
+					page.locator("#remeha-history-table").waitFor();
+					assertEquals(0, page.locator("#remeha-filter-errors").count());
+					String historyRoute = page.url().split("\\?", 2)[0];
+					page.navigate(historyRoute + "?from=2026-10-25T00:30:00.123456789Z&to=2026-10-25T01:30:00.123456789Z");
+					assertEquals("text", page.locator("#remeha-history-from").getAttribute("type"));
+					assertEquals("2026-10-25T02:30:00.123456789", page.locator("#remeha-history-from").inputValue());
+					button(page, "Gekozen datums tonen").click();
+					page.locator("#remeha-history-table").waitFor();
+					assertEquals("2026-10-25T02:30:00.123456789", page.locator("#remeha-history-from").inputValue());
+					assertEquals("+02:00", page.locator("#remeha-history-from-offset").inputValue());
+					assertEquals("+01:00", page.locator("#remeha-history-to-offset").inputValue());
 					link(page, "Browser Remeha fixture").click();
 					link(page, "Energieperioden").click();
 					heading(page, "Remeha — energieperioden").waitFor();
 					assertTrue(page.content().contains("Geen opgeslagen perioden"));
 					assertEquals(0, page.locator("#remeha-energy-table tbody tr").count());
+					page.locator("#remeha-granularity").selectOption("YEARLY");
+					button(page, "Gekozen datums tonen").click();
+					button(page, "Laatste 730 dagen").click();
+					String originalFrom = page.locator("#remeha-energy-from").inputValue();
+					page.locator("#remeha-granularity").selectOption("DAILY");
+					button(page, "Gekozen datums tonen").click();
+					page.locator("#remeha-filter-errors").waitFor();
+					assertEquals(originalFrom, page.locator("#remeha-energy-from").inputValue());
+					assertTrue(page.locator("#remeha-error-to").innerText().contains("7 dagen"));
+					assertRemehaLayout(page, "energy-error", javascript);
+					button(page, "Laatste 7 dagen").click();
+					page.locator("#remeha-energy-table").waitFor();
+					assertEquals("DAILY", page.locator("#remeha-granularity").inputValue());
+					String returnTarget = page.url();
+					button(page, "Afmelden").click();
+					page.navigate(returnTarget);
+					heading(page, "Aanmelden").waitFor();
+					page.locator("#username").fill(name);
+					page.locator("#password").fill(password);
+					button(page, "Aanmelden").click();
+					heading(page, "Remeha — energieperioden").waitFor();
+					assertTrue(page.url().contains("range=7d"));
+					assertEquals("DAILY", page.locator("#remeha-granularity").inputValue());
 					assertNoCredentials(page.content());
 				}
 			}
@@ -314,7 +362,8 @@ class AdminBrowserIT {
 	}
 
 	private void assertRemehaLayout(Page page, String screen, boolean javascript) throws Exception {
-		var directory = java.nio.file.Path.of("target/ui-review/remeha165");
+		var directory = java.nio.file.Path.of("target/ui-review",
+				screen.equals("overview") || screen.equals("detail") ? "remeha165" : "remeha166");
 		java.nio.file.Files.createDirectories(directory);
 		for (int width : new int[]{1440, 390, 320}) {
 			page.setViewportSize(width, 900);

@@ -47,6 +47,11 @@ class BrowserNavigationTest {
 				BrowserNavigation.safeTarget("/dashboard/remeha/YQ/history?metric=WATER_PRESSURE&range=24h"));
 		assertEquals("/dashboard/remeha/YQ/energy?granularity=MONTHLY",
 				BrowserNavigation.safeTarget("/dashboard/remeha/YQ/energy?granularity=MONTHLY"));
+		String remeha = "/dashboard/remeha/YQ/history?selection=ROOM_TEMPERATURE%3AYg&from=2026-10-25T02%3A30"
+				+ "&to=2026-10-25T04%3A00&fromOffset=%2B02%3A00&toOffset=&before=2026-10-25T01%3A00Z";
+		assertEquals(remeha, BrowserNavigation.safeTarget(remeha));
+		String energy = "/dashboard/remeha/YQ/energy?granularity=DAILY&range=7d&fromOffset=&toOffset=";
+		assertEquals(energy, BrowserNavigation.safeTarget(energy));
 		for (String rejected : List.of("https://example.test/dashboard", "//example.test/dashboard",
 				"/dashboard#fragment", "/dashboard/../admin/ui", "/admin/ui/assets/admin.js",
 				"/admin/ui/mqtt-identities/7/credentials", "/admin/ui/users?password=not-retained",

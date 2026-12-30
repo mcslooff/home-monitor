@@ -8,20 +8,25 @@
     <li><a th:href="@{/dashboard/remeha/{key}(key=${energy.key})}" th:text="${energy.name}"></a></li>
     <li aria-current="page">Energieperioden</li></ol></nav>
   <h1>Remeha — energieperioden</h1>
+  <p th:text="${energy.name}"></p>
   <section th:replace="~{dashboard/fragments/remeha :: recency}"></section>
   <p th:if="${!energy.notice.isEmpty()}" class="notice" role="status" id="remeha-energy-notice" th:text="${energy.notice}"></p>
+  <div th:replace="~{dashboard/fragments/remeha-filters :: feedback('energy')}"></div>
   <form method="get" th:action="@{/dashboard/remeha/{key}/energy(key=${energy.key})}" class="panel">
-    <div class="field"><label for="remeha-granularity">Providercategorie</label><select id="remeha-granularity" name="granularity">
-      <option value="DAILY" th:selected="${energy.granularity == 'DAILY'}">DAILY</option>
-      <option value="MONTHLY" th:selected="${energy.granularity == 'MONTHLY'}">MONTHLY</option>
-      <option value="YEARLY" th:selected="${energy.granularity == 'YEARLY'}">YEARLY</option>
+    <div class="field"><label for="remeha-granularity">Providercategorie</label>
+      <select id="remeha-granularity" name="granularity" aria-describedby="remeha-category-help remeha-error-granularity"
+              th:attr="aria-invalid=${filters.errors.containsKey('granularity')}">
+      <option value="DAILY" th:selected="${filters.granularity == 'DAILY'}">DAILY — maximaal 7 dagen</option>
+      <option value="MONTHLY" th:selected="${filters.granularity == 'MONTHLY'}">MONTHLY — maximaal 370 dagen</option>
+      <option value="YEARLY" th:selected="${filters.granularity == 'YEARLY'}">YEARLY — maximaal 1100 dagen</option>
     </select></div>
-    <div class="field"><label for="remeha-energy-from">Vanaf provider-timestamp (inclusief, ISO-8601 met offset)</label>
-      <input id="remeha-energy-from" name="from" type="text" maxlength="64" th:value="${energy.from}" required></div>
-    <div class="field"><label for="remeha-energy-to">Tot provider-timestamp (exclusief, ISO-8601 met offset)</label>
-      <input id="remeha-energy-to" name="to" type="text" maxlength="64" th:value="${energy.to}" required></div>
-    <button type="submit">Opgeslagen energieperioden tonen</button>
+    <span th:replace="~{dashboard/fragments/remeha-filters :: error('granularity')}"></span>
+    <p id="remeha-category-help">Bij een andere categorie blijven je datums behouden. Is de periode te groot?
+      Kies dan expliciet passende datums of een snelle periode hieronder.
+      Datums filteren oorspronkelijke provider-timestamps; dit herberekent geen lokale kalenderperioden.</p>
+    <th:block th:replace="~{dashboard/fragments/remeha-filters :: period('energy')}"></th:block>
   </form>
+  <th:block th:if="${filters.valid()}">
   <p>Opgeslagen energieperioden in kWh volgens Remeha. Maximaal 64 perioden per pagina.</p>
   <p th:if="${energy.rows.isEmpty()}" role="status">Geen opgeslagen perioden in dit venster. Dit betekent niet nulverbruik.</p>
   <div class="table-wrap"><table id="remeha-energy-table">
@@ -37,7 +42,8 @@
   <a th:if="${energy.nextAfter != null}" class="button"
     th:href="@{/dashboard/remeha/{key}/energy(key=${energy.key},granularity=${energy.granularity},from=${energy.from},to=${energy.to},after=${energy.nextAfter})}">
     Volgende perioden in hetzelfde venster</a>
-  <details class="panel"><summary>Energie-ophaalstatus en uitleg</summary>
+  </th:block>
+  <details th:if="${filters.valid()}" class="panel"><summary>Energie-ophaalstatus en uitleg</summary>
     <dl><dt>Laatste energie-uitkomst</dt><dd id="remeha-energy-outcome" th:text="${energy.outcome}"></dd>
       <dt>Laatste ophaalpoging voor energie</dt><dd th:text="${energy.fetchedAt}"></dd>
       <dt>Perioden in dat antwoord</dt><dd th:text="${energy.responseCount}"></dd>

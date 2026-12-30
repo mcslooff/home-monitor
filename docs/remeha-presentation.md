@@ -156,6 +156,9 @@ is geen afzonderlijk bewijs voor schermlezer- of echt mobiel toetsenbordgedrag.
 
 ## Alleen eigen opslag
 
+De verdere periode-/zonefilters uit #166 zijn beschreven in
+[`remeha-filters.md`](remeha-filters.md).
+
 `ReadRemeha` is frameworkvrij en leest uitsluitend de bestaande snapshot-,
 energie-, collectie- en instellingenpoorten. De leeslaag heeft geen
 authenticator, vault, collector of providerclient. Pagina openen, filters,

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="feedback(screen)" th:if="${!filters.valid()}" class="notice" role="alert" id="remeha-filter-errors">
+  <h2>Controleer je selectie</h2>
+  <p>Er zijn geen gegevens voor deze ongeldige selectie opgehaald. Pas de velden hieronder aan.</p>
+  <ul><li th:each="error : ${filters.errors}">
+    <a th:if="${error.key != 'filters'}"
+       th:href="${'#remeha-' + (error.key == 'from' or error.key == 'to' ? screen + '-' : '') + error.key}"
+       th:text="${error.value}"></a>
+    <span th:if="${error.key == 'filters'}" th:text="${error.value}"></span>
+  </li></ul>
+</div>
+<span th:fragment="error(field)" th:id="${'remeha-error-' + field}"
+      class="field-error" th:text="${filters.errors.get(field)}"></span>
+<th:block th:fragment="period(screen)">
+  <p id="remeha-preset-help" class="help">Snelle keuze vervangt de datums door de genoemde periode tot nu,
+    met behoud van de gekozen meetwaarde of energiecategorie.</p>
+  <div class="actions" id="remeha-range" tabindex="-1">
+    <button th:each="preset : ${filters.presets}" type="submit" name="range" th:value="${preset.value}"
+            th:text="${preset.label}" aria-describedby="remeha-preset-help"></button>
+  </div>
+  <span th:replace="~{dashboard/fragments/remeha-filters :: error('range')}"></span>
+  <p id="remeha-time-help">Datums en tijden zijn in Europe/Amsterdam. Vanaf telt mee; tot telt niet mee.
+    De periode mag maximaal <span th:text="${filters.maximumDays}"></span> dagen van 24 uur zijn.
+    Kies bij een dubbel voorkomende wintertijd expliciet de gewenste offset.</p>
+  <div class="field">
+    <label th:for="${'remeha-' + screen + '-from'}">Vanaf (inclusief)</label>
+    <input th:id="${'remeha-' + screen + '-from'}" name="from" th:type="${filters.fromType()}" step="any"
+           th:value="${filters.from}" aria-describedby="remeha-time-help remeha-error-from"
+           th:attr="aria-invalid=${filters.errors.containsKey('from')}">
+    <span th:replace="~{dashboard/fragments/remeha-filters :: error('from')}"></span>
+    <p th:if="${filters.fromType() == 'text'}" class="help">Deze bewaarde tijd is preciezer dan de datumkiezer.
+      Bewerk zo nodig de lokale tijd als JJJJ-MM-DDTHH:MM:SS.fractie; een UTC-offset is niet nodig.</p>
+    <details th:open="${filters.fromAmbiguous()}">
+    <summary>Dubbele wintertijd vanaf</summary>
+    <label th:for="${'remeha-' + screen + '-from-offset'}">Welke tijd bedoel je?</label>
+    <select th:id="${'remeha-' + screen + '-from-offset'}" name="fromOffset" aria-describedby="remeha-time-help">
+      <option value="" th:selected="${filters.fromOffset == ''}">Volgens datum; bij dubbele tijd eerst kiezen</option>
+      <option value="+02:00" th:selected="${filters.fromOffset == '+02:00'}">Zomertijd (UTC+02:00)</option>
+      <option value="+01:00" th:selected="${filters.fromOffset == '+01:00'}">Wintertijd (UTC+01:00)</option>
+    </select>
+    </details>
+  </div>
+  <div class="field">
+    <label th:for="${'remeha-' + screen + '-to'}">Tot (exclusief)</label>
+    <input th:id="${'remeha-' + screen + '-to'}" name="to" th:type="${filters.toType()}" step="any"
+           th:value="${filters.to}" aria-describedby="remeha-time-help remeha-error-to"
+           th:attr="aria-invalid=${filters.errors.containsKey('to')}">
+    <span th:replace="~{dashboard/fragments/remeha-filters :: error('to')}"></span>
+    <p th:if="${filters.toType() == 'text'}" class="help">Deze bewaarde tijd is preciezer dan de datumkiezer.
+      Bewerk zo nodig de lokale tijd als JJJJ-MM-DDTHH:MM:SS.fractie; een UTC-offset is niet nodig.</p>
+    <details th:open="${filters.toAmbiguous()}">
+    <summary>Dubbele wintertijd tot</summary>
+    <label th:for="${'remeha-' + screen + '-to-offset'}">Welke tijd bedoel je?</label>
+    <select th:id="${'remeha-' + screen + '-to-offset'}" name="toOffset" aria-describedby="remeha-time-help">
+      <option value="" th:selected="${filters.toOffset == ''}">Volgens datum; bij dubbele tijd eerst kiezen</option>
+      <option value="+02:00" th:selected="${filters.toOffset == '+02:00'}">Zomertijd (UTC+02:00)</option>
+      <option value="+01:00" th:selected="${filters.toOffset == '+01:00'}">Wintertijd (UTC+01:00)</option>
+    </select>
+    </details>
+  </div>
+  <button type="submit">Gekozen datums tonen</button>
+</th:block>
+</body>
+</html>

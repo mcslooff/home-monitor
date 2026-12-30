@@ -119,10 +119,10 @@ public final class BrowserNavigation {
 			return Set.of();
 		}
 		if (path.matches("/dashboard/remeha/[A-Za-z0-9_-]{1,684}/history")) {
-			return Set.of("metric", "zone", "range", "from", "to", "before");
+			return Set.of("metric", "zone", "selection", "range", "from", "to", "fromOffset", "toOffset", "before");
 		}
 		if (path.matches("/dashboard/remeha/[A-Za-z0-9_-]{1,684}/energy")) {
-			return Set.of("granularity", "from", "to", "after");
+			return Set.of("granularity", "range", "from", "to", "fromOffset", "toOffset", "after");
 		}
 		if (path.matches("/dashboard/sources/[A-Za-z0-9_-]{1,64}")) {
 			return Set.of();

@@ -69,6 +69,7 @@ import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyRepository;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository;
 import nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaResponseReader;
 import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaReadingView;
+import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaReadingFilters;
 
 /** Real session/security/template/storage path, with no possible provider calls. */
 @Timeout(120)
@@ -206,6 +207,102 @@ class RemehaReadUiIT {
 		mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("range", "24h", "31d")).andExpect(status().isBadRequest());
 		mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("from", NOW.minus(Duration.ofDays(32)).toString())
 				.param("to", NOW.toString())).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void testLocalFilterErrorsKeepSelectionAndAllowCorrectionOnTheSameScreen() throws Exception {
+		var session = login("read-user");
+		String selection = "ROOM_TEMPERATURE:" + RemehaReadingKey.of("zone-a");
+		var invalid = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("selection", selection)
+				.param("from", "2026-03-29T02:30").param("to", "2026-03-30T00:00"))
+				.andExpect(status().isBadRequest()).andReturn();
+		String html = invalid.getResponse().getContentAsString();
+		var form = (RemehaReadingFilters.Form) invalid.getModelAndView().getModel().get("filters");
+		assertEquals(selection, form.selection());
+		assertEquals("2026-03-30T00:00:00", form.to());
+		assertTrue(html.contains("id=\"remeha-filter-errors\""));
+		assertTrue(html.contains("id=\"remeha-error-from\""));
+		assertTrue(html.contains("aria-invalid=\"true\""));
+		assertTrue(html.contains("Woonkamer"));
+		assertFalse(html.contains("id=\"remeha-history-table\""));
+		var corrected = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("selection", selection)
+				.param("from", "2026-03-29T03:30").param("to", form.to()))
+				.andExpect(status().isOk()).andReturn();
+		var fixed = (RemehaReadingFilters.Form) corrected.getModelAndView().getModel().get("filters");
+		assertEquals(Instant.parse("2026-03-29T01:30:00Z"), fixed.start());
+		assertEquals(Instant.parse("2026-03-29T22:00:00Z"), fixed.end());
+	}
+
+	@Test
+	void testEnergyCategorySwitchDoesNotSilentlyShortenDatesOrUseGenericErrorPage() throws Exception {
+		var session = login("read-user");
+		var invalid = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("granularity", "DAILY")
+				.param("from", "2026-01-01T00:00").param("to", "2026-12-30T00:00"))
+				.andExpect(status().isBadRequest()).andReturn();
+		var form = (RemehaReadingFilters.Form) invalid.getModelAndView().getModel().get("filters");
+		assertEquals("2026-01-01T00:00:00", form.from());
+		assertEquals("2026-12-30T00:00:00", form.to());
+		assertEquals("DAILY", form.granularity());
+		assertTrue(invalid.getResponse().getContentAsString().contains("id=\"remeha-error-to\""));
+		assertFalse(invalid.getResponse().getContentAsString().contains("id=\"remeha-energy-table\""));
+		mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("granularity", "DAILY")
+				.param("from", form.from()).param("to", form.to()).param("range", "7d")).andExpect(status().isOk());
+	}
+
+	@Test
+	void testEnergyContinuationKeepsCategoryAndExactWindowWithoutRepeatingPeriods() throws Exception {
+		var request = RemehaEnergyRequest.recent(SOURCE, "fixture-a", Granularity.DAILY, NOW);
+		var store = context.getBean(RemehaCollectionStore.class);
+		for (int batch = 0; batch < 2; batch++) {
+			String periods = java.util.stream.IntStream.range(batch * 64, Math.min(65, (batch + 1) * 64))
+					.mapToObj(i -> "{\"timeStamp\":\"" + NOW.minusSeconds((70L - i) * 3600) + "\",\"heatingEnergyConsumed\":1}")
+					.collect(java.util.stream.Collectors.joining(","));
+			var response = reader.energy(("{\"data\":[" + periods + "]}").getBytes(StandardCharsets.UTF_8));
+			var at = NOW.minusSeconds(3600).plusSeconds(batch * 100L);
+			var claim = store.claim(at).orElseThrow();
+			assertTrue(store.succeededWithEnergy(claim, 7, snapshot(at, "1.8"),
+					new RemehaEnergyAttempt(request, at, response, null, null), at, Duration.ofSeconds(60)));
+		}
+		var session = login("read-user");
+		var first = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("granularity", "DAILY").param("range", "7d"))
+				.andExpect(status().isOk()).andReturn();
+		var page = (RemehaReadingView.Energy) first.getModelAndView().getModel().get("energy");
+		assertEquals(64, page.rows().size());
+		assertTrue(page.nextAfter() != null);
+		assertTrue(first.getResponse().getContentAsString().contains("granularity=DAILY&amp;from="));
+		var next = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("granularity", page.granularity())
+				.param("from", page.from()).param("to", page.to()).param("after", page.nextAfter()))
+				.andExpect(status().isOk()).andReturn();
+		var second = (RemehaReadingView.Energy) next.getModelAndView().getModel().get("energy");
+		assertEquals(1, second.rows().size());
+		assertEquals(page.from(), second.from());
+		assertEquals(page.to(), second.to());
+		assertFalse(page.rows().getLast().providerTime().equals(second.rows().getFirst().providerTime()));
+	}
+
+	@Test
+	void testZoneContextAndPaginationStayRecognizableWithoutRevivingAbsentZoneNames() throws Exception {
+		for (int i = 1; i <= 21; i++) snapshots.store(snapshot(NOW.minusSeconds(i * 60L + 1), Integer.toString(i)));
+		var session = login("read-user");
+		String zone = RemehaReadingKey.of("zone-a");
+		var result = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session)
+				.param("selection", "ROOM_TEMPERATURE:" + zone).param("range", "7d"))
+				.andExpect(status().isOk()).andReturn();
+		var view = (RemehaReadingView.History) result.getModelAndView().getModel().get("history");
+		var historyContext = (RemehaReadingView.HistoryContext) result.getModelAndView().getModel().get("context");
+		assertEquals("Klimaatzone · Woonkamer", historyContext.label());
+		assertTrue(historyContext.choices().stream().anyMatch(c -> c.value().startsWith("DHW_TEMPERATURE:")));
+		assertTrue(result.getResponse().getContentAsString().contains("metric=ROOM_TEMPERATURE&amp;zone=" + zone));
+		mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("metric", view.metric()).param("zone", view.zone())
+				.param("from", view.from()).param("to", view.to()).param("before", view.nextBefore())).andExpect(status().isOk());
+		snapshots.store(new RemehaSnapshot(SOURCE, reader.dashboard("{\"appliances\":[]}".getBytes(StandardCharsets.UTF_8), NOW)));
+		var historical = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("metric", view.metric())
+				.param("zone", zone).param("from", view.from()).param("to", view.to())).andExpect(status().isOk()).andReturn();
+		var historicalContext = (RemehaReadingView.HistoryContext) historical.getModelAndView().getModel().get("context");
+		assertTrue(historicalContext.label().contains("niet aanwezig"));
+		assertTrue(historicalContext.choices().stream().noneMatch(c -> c.label().contains("Woonkamer")));
+		assertTrue(historicalContext.choices().stream().anyMatch(c -> c.value().equals("SET_POINT:" + zone)
+				&& c.label().contains("Historische zone")));
 	}
 
 	@Test

@@ -17,6 +17,7 @@ import nl.tufa.poc.bme680.remeha.application.ReadRemeha;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaDashboard.Appliance;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaField;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingMetric;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaTimestamp;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.Outcome;
 
@@ -56,6 +57,8 @@ public final class RemehaReadingView {
 			String attemptedAt, String succeededAt, String nextAt, boolean available, List<Device> devices,
 			List<String> warnings, boolean needsManagement, String renderedAt) { }
 	public record HistoryRow(String collectedAt, String sourceTime, String value, String context) { }
+	public record Choice(String value, String label) { }
+	public record HistoryContext(String label, List<Choice> choices) { }
 	public record Point(String x, String y, String title) { }
 	public record Chart(List<String> segments, List<Point> points, String minimum, String maximum) { }
 	public record History(Current current, String key, String name, String metric, String label, String unit,
@@ -160,13 +163,60 @@ public final class RemehaReadingView {
 			var field = history.metric().value(appliance, zone);
 			rows.add(new HistoryRow(time(snapshot.dashboard().collectedAt()),
 					appliance == null ? "Niet beschikbaar" : sourceTime(appliance.currentTimestamp()), field(field),
-					appliance == null ? "Apparaat ontbreekt in deze collectie" : "Bedrijfsmodus: " + field(appliance.operatingMode())));
+					appliance == null ? "Apparaat ontbreekt in deze collectie"
+							: zoneName(appliance, history.metric().scope(), zone) + " · Bedrijfsmodus: " + field(appliance.operatingMode())));
 			raw.add(new Sample(snapshot.dashboard().collectedAt(), field.value()));
 		}
 		var latest = current(history.current());
 		return new History(latest, history.key(), deviceName(latest, history.key()), history.metric().name(),
 				history.metric().label(), history.metric().unit(), history.zoneKey(), history.from().toString(), history.to().toString(),
 				history.page().nextBefore() == null ? null : history.page().nextBefore().toString(), List.copyOf(rows), chart(raw));
+	}
+
+	public static HistoryContext historyContext(ReadRemeha.Current current, String key, String metricName, String zoneKey) {
+		String id = RemehaReadingKey.identity(key);
+		var selected = RemehaReadingMetric.valueOf(metricName);
+		var appliance = current.snapshot() == null ? null : current.snapshot().dashboard().appliances().stream()
+				.filter(a -> a.applianceId().equals(id)).findFirst().orElse(null);
+		var choices = new ArrayList<Choice>();
+		addChoices(choices, RemehaReadingMetric.Scope.APPLIANCE, null, "Apparaat");
+		if (appliance != null) {
+			if (appliance.climateZones().value() != null) {
+				appliance.climateZones().value().forEach(z -> addChoices(choices, RemehaReadingMetric.Scope.CLIMATE,
+						RemehaReadingKey.of(z.climateZoneId()), "Klimaatzone · " + name(z.name(), "Naam niet aangeleverd")));
+			}
+			if (appliance.hotWaterZones().value() != null) {
+				appliance.hotWaterZones().value().forEach(z -> addChoices(choices, RemehaReadingMetric.Scope.HOT_WATER,
+						RemehaReadingKey.of(z.hotWaterZoneId()), "Warmwaterzone · " + name(z.name(), "Naam niet aangeleverd")));
+			}
+		}
+		String selection = metricName + (zoneKey == null ? "" : ":" + zoneKey);
+		if (choices.stream().noneMatch(c -> c.value().equals(selection))) {
+			addChoices(choices, selected.scope(), zoneKey, "Historische zone — niet aanwezig in de laatste collectie");
+		}
+		return new HistoryContext(zoneName(appliance, selected.scope(),
+				zoneKey == null ? null : RemehaReadingKey.identity(zoneKey)), List.copyOf(choices));
+	}
+
+	private static void addChoices(List<Choice> choices, RemehaReadingMetric.Scope scope, String zone, String label) {
+		for (var metric : RemehaReadingMetric.values()) {
+			if (metric.scope() == scope) {
+				choices.add(new Choice(metric.name() + (zone == null ? "" : ":" + zone), label + " — " + metric.label()));
+			}
+		}
+	}
+
+	private static String zoneName(Appliance appliance, RemehaReadingMetric.Scope scope, String zone) {
+		if (scope == RemehaReadingMetric.Scope.APPLIANCE) return "Apparaatwaarden";
+		if (appliance != null && scope == RemehaReadingMetric.Scope.CLIMATE && appliance.climateZones().value() != null) {
+			var found = appliance.climateZones().value().stream().filter(z -> z.climateZoneId().equals(zone)).findFirst();
+			if (found.isPresent()) return "Klimaatzone · " + name(found.get().name(), "Naam niet aangeleverd");
+		}
+		if (appliance != null && scope == RemehaReadingMetric.Scope.HOT_WATER && appliance.hotWaterZones().value() != null) {
+			var found = appliance.hotWaterZones().value().stream().filter(z -> z.hotWaterZoneId().equals(zone)).findFirst();
+			if (found.isPresent()) return "Warmwaterzone · " + name(found.get().name(), "Naam niet aangeleverd");
+		}
+		return "Geselecteerde zone niet aanwezig in deze collectie";
 	}
 
 	public static Energy energy(ReadRemeha.Energy energy) {
