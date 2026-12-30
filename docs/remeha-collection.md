@@ -7,6 +7,11 @@ Dit implementeert geen energiecollectie (#150), meetpresentatie (#151) of
 verwarmingsbediening. De implementatieopdracht deed geen live providerverzoek
 of deployment; de later afzonderlijk goedgekeurde devuitrol staat onderaan.
 
+Vervolg: [#150](remeha-energy.md) voegt maximaal één capability-gated
+energieverzoek onder dezelfde admission/lease toe en bewaart herzienbare
+perioden met een aparte V17-migratie. De hieronder beschreven V16-uitrol
+activeerde die nieuwe energie-endpoints niet.
+
 ## Drie onafhankelijke poorten
 
 1. De beheerder valideert credentials bewust via de bestaande ADMIN-/CSRF-

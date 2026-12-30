@@ -185,6 +185,8 @@ class RemehaAdminUiIT {
 		var savedPage = form(admin);
 		assertSafe(savedPage, admin, output);
 		assertTrue(savedPage.getResponse().getContentAsString().contains("Gevalideerde credentials opgeslagen"));
+		assertTrue(savedPage.getResponse().getContentAsString().contains("Laatste geslaagde dashboardcollectie"));
+		assertTrue(savedPage.getResponse().getContentAsString().contains("energieperioden hebben een eigen ophaalstatus"));
 		submit(admin, savedPage, "enable", "enableNonce")
 				.andExpect(header().string("Location", ROOT + "?result=enable"));
 		assertTrue(authentication.status().enabled());

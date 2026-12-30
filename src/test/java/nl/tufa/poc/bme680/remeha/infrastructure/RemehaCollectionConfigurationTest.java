@@ -23,6 +23,8 @@ import nl.tufa.poc.bme680.remeha.application.RemehaAuthentication;
 import nl.tufa.poc.bme680.remeha.application.RemehaCollector;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaDashboardClient;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyClient;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyRepository;
 
 /** Real configuration, no database or provider: external environment/secrets are excluded. */
 class RemehaCollectionConfigurationTest {
@@ -33,7 +35,8 @@ class RemehaCollectionConfigurationTest {
 			assertTrue(collector.available());
 			assertTrue(context.getBean(RemehaCollectionWorker.class).isRunning());
 			collector.runOnce();
-			verifyNoInteractions(context.getBean(RemehaAuthentication.class), context.getBean(RemehaDashboardClient.class));
+			verifyNoInteractions(context.getBean(RemehaAuthentication.class), context.getBean(RemehaDashboardClient.class),
+					context.getBean(RemehaEnergyClient.class));
 		}
 	}
 
@@ -44,7 +47,8 @@ class RemehaCollectionConfigurationTest {
 			assertFalse(collector.available());
 			assertFalse(context.getBean(RemehaCollectionWorker.class).isRunning());
 			collector.runOnce();
-			verifyNoInteractions(context.getBean(RemehaAuthentication.class), context.getBean(RemehaDashboardClient.class));
+			verifyNoInteractions(context.getBean(RemehaAuthentication.class), context.getBean(RemehaDashboardClient.class),
+					context.getBean(RemehaEnergyClient.class));
 		}
 	}
 
@@ -77,6 +81,17 @@ class RemehaCollectionConfigurationTest {
 		@Primary
 		RemehaDashboardClient client() {
 			return mock(RemehaDashboardClient.class);
+		}
+
+		@Bean
+		RemehaEnergyRepository energyRepository() {
+			return mock(RemehaEnergyRepository.class);
+		}
+
+		@Bean
+		@Primary
+		RemehaEnergyClient energyClient() {
+			return mock(RemehaEnergyClient.class);
 		}
 	}
 }

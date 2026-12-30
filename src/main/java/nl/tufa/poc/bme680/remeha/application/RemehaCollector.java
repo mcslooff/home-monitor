@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.Optional;
 
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyAttempt;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure.Reason;
@@ -21,12 +23,18 @@ public final class RemehaCollector implements AutoCloseable {
 	private final Clock clock;
 	private final Duration interval;
 	private final boolean available;
+	private final Optional<RemehaEnergyIngestion> energy;
 	private final AtomicBoolean running = new AtomicBoolean();
 	private volatile boolean closed;
 	private volatile Instant localRetryAt = Instant.MIN;
 
 	public RemehaCollector(RemehaAuthentication authentication, RemehaDashboardClient client,
 			RemehaCollectionStore store, Clock clock, Duration interval, boolean available) {
+		this(authentication, client, store, clock, interval, available, null);
+	}
+
+	public RemehaCollector(RemehaAuthentication authentication, RemehaDashboardClient client,
+			RemehaCollectionStore store, Clock clock, Duration interval, boolean available, RemehaEnergyIngestion energy) {
 		if (interval.compareTo(Duration.ofSeconds(60)) < 0 || interval.compareTo(Duration.ofHours(1)) > 0) {
 			throw new IllegalArgumentException("Remeha collection interval must be between 60 and 3600 seconds");
 		}
@@ -36,6 +44,7 @@ public final class RemehaCollector implements AutoCloseable {
 		this.clock = clock;
 		this.interval = interval;
 		this.available = available;
+		this.energy = Optional.ofNullable(energy);
 	}
 
 	public boolean available() {
@@ -82,15 +91,29 @@ public final class RemehaCollector implements AutoCloseable {
 			if (!available()) {
 				return;
 			}
+			RemehaEnergyAttempt attempt = null;
+			if (energy.isPresent()) {
+				var plan = energy.get().plan(claim.sourceId(), snapshot.dashboard(), clock.instant());
+				if (plan.isPresent()) {
+					// Disable/revalidation during dashboard/DB work must not authorize an extra energy request.
+					if (!available() || !store.current(claim, revision, clock.instant())) {
+						return;
+					}
+					attempt = energy.get().fetch(access.token(), plan.get(), clock.instant());
+				}
+			}
+			if (!available()) {
+				return;
+			}
 			Instant completedAt = clock.instant();
 			try {
-				store.succeeded(claim, revision, snapshot, completedAt, interval);
+				persist(claim, revision, snapshot, attempt, completedAt);
 			} catch (RemehaSnapshotFailure failure) {
 				if (failure.reason() != RemehaSnapshotFailure.Reason.STORAGE || !available()) {
 					throw failure;
 				}
 				// One explicit same-object retry only, including a potentially lost commit acknowledgement.
-				store.succeeded(claim, revision, snapshot, completedAt, interval);
+				persist(claim, revision, snapshot, attempt, completedAt);
 			}
 		} catch (RemehaAuthFailure failure) {
 			if (!available()) {
@@ -111,6 +134,15 @@ public final class RemehaCollector implements AutoCloseable {
 			if (available()) {
 				store.failed(claim, revision, Reason.STORAGE, null, clock.instant());
 			}
+		}
+	}
+
+	private void persist(RemehaCollectionStore.Claim claim, long revision, RemehaSnapshot snapshot,
+			RemehaEnergyAttempt attempt, Instant completedAt) {
+		if (attempt == null) {
+			store.succeeded(claim, revision, snapshot, completedAt, interval);
+		} else {
+			store.succeededWithEnergy(claim, revision, snapshot, attempt, completedAt, interval);
 		}
 	}
 
