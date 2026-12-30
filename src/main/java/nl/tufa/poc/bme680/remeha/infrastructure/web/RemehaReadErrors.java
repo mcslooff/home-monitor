@@ -29,7 +29,7 @@ public class RemehaReadErrors {
 
 	@ExceptionHandler({IllegalArgumentException.class, DateTimeException.class, ServletRequestBindingException.class})
 	public void invalid(HttpServletRequest request, HttpServletResponse response) throws IOException {
-		responses.error(request, response, 400, "Kies een geldige Remeha-meetwaarde, selectie en ISO-8601-tijden met UTC-offset. "
+		responses.error(request, response, 400, "Kies een geldige Remeha-meetwaarde en periode via het filterformulier. "
 				+ "Historie: maximaal 31 dagen en 20 collecties per pagina. Energie: DAILY maximaal 7 dagen, "
 				+ "MONTHLY 370 dagen of YEARLY 1100 dagen, maximaal 64 perioden per pagina. Gebruik de vervolglinks.");
 	}

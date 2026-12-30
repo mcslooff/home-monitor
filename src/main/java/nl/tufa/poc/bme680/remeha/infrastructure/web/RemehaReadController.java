@@ -1,18 +1,21 @@
 package nl.tufa.poc.bme680.remeha.infrastructure.web;
 
-import java.util.Arrays;
+import java.util.List;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.remeha.application.ReadRemeha;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyResponse.Granularity;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingMetric;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotPage;
 
 @Controller
 @RequestMapping("/dashboard/remeha")
@@ -36,33 +39,36 @@ public class RemehaReadController {
 	}
 
 	@GetMapping("/{key}/history")
-	public String history(@PathVariable String key, @RequestParam(required = false) String metric,
-			@RequestParam(required = false) String zone, @RequestParam(required = false) String from,
-			@RequestParam(required = false) String to, @RequestParam(required = false) String range,
-			@RequestParam(required = false) String before, Model model, HttpServletRequest request) {
-		unique(request);
-		var history = readings.history(key, metric, zone, from, to, range, before);
+	public String history(@PathVariable String key, Model model, HttpServletRequest request, HttpServletResponse response) {
+		RemehaReadingKey.identity(key);
+		var current = readings.current();
+		var filters = RemehaReadingFilters.parse(request.getParameterMap(), current.renderedAt(), false);
+		var history = filters.valid()
+				? readings.history(current, key, filters.metric(), filters.zone(),
+						filters.start().toString(), filters.end().toString(), null, filters.cursor())
+				: new ReadRemeha.History(current, key, RemehaReadingMetric.valueOf(filters.metric()), filters.zone(),
+						current.renderedAt(), current.renderedAt(), new RemehaSnapshotPage(List.of(), null));
+		if (!filters.valid()) response.setStatus(400);
+		model.addAttribute("filters", filters);
 		model.addAttribute("history", RemehaReadingView.history(history));
 		model.addAttribute("remehaView", RemehaReadingView.current(history.current()));
-		model.addAttribute("metrics", Arrays.stream(RemehaReadingMetric.values())
-				.filter(m -> m.scope() == history.metric().scope()).toList());
+		model.addAttribute("context", RemehaReadingView.historyContext(current, key, filters.metric(), filters.zone()));
 		return "dashboard/remeha-history";
 	}
 
 	@GetMapping("/{key}/energy")
-	public String energy(@PathVariable String key, @RequestParam(required = false) String granularity,
-			@RequestParam(required = false) String from, @RequestParam(required = false) String to,
-			@RequestParam(required = false) String after, Model model, HttpServletRequest request) {
-		unique(request);
-		var energy = readings.energy(key, granularity, from, to, after);
+	public String energy(@PathVariable String key, Model model, HttpServletRequest request, HttpServletResponse response) {
+		RemehaReadingKey.identity(key);
+		var current = readings.current();
+		var filters = RemehaReadingFilters.parse(request.getParameterMap(), current.renderedAt(), true);
+		var energy = filters.valid()
+				? readings.energy(current, key, filters.granularity(), filters.start().toString(), filters.end().toString(), filters.cursor())
+				: new ReadRemeha.Energy(current, key, Granularity.valueOf(filters.granularity()),
+						current.renderedAt(), current.renderedAt(), List.of(), null, null);
+		if (!filters.valid()) response.setStatus(400);
+		model.addAttribute("filters", filters);
 		model.addAttribute("energy", RemehaReadingView.energy(energy));
 		model.addAttribute("remehaView", RemehaReadingView.current(energy.current()));
 		return "dashboard/remeha-energy";
-	}
-
-	private void unique(HttpServletRequest request) {
-		if (request.getParameterMap().values().stream().anyMatch(values -> values.length != 1)) {
-			throw new IllegalArgumentException("Choose each Remeha filter once");
-		}
 	}
 }

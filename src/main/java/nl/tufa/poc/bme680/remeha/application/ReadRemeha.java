@@ -25,6 +25,7 @@ import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository;
 /** Storage-only presentation. No authenticator, vault, collector or provider client is reachable through this use case. */
 @RequiredArgsConstructor
 public final class ReadRemeha {
+	public static final int HISTORY_MAXIMUM_DAYS = 31;
 	private final RemehaCollectionStore collection;
 	private final RemehaCollectionSettingsStore settings;
 	private final RemehaSnapshotRepository snapshots;
@@ -59,6 +60,11 @@ public final class ReadRemeha {
 	}
 
 	public History history(String key, String metricName, String zoneKey, String from, String to, String range, String before) {
+		return history(current(), key, metricName, zoneKey, from, to, range, before);
+	}
+
+	public History history(Current current, String key, String metricName, String zoneKey,
+			String from, String to, String range, String before) {
 		RemehaReadingKey.identity(key);
 		zoneKey = zoneKey == null || zoneKey.isEmpty() ? null : zoneKey;
 		var metric = metricName == null ? RemehaReadingMetric.WATER_PRESSURE : RemehaReadingMetric.valueOf(metricName);
@@ -69,27 +75,20 @@ public final class ReadRemeha {
 		} else {
 			RemehaReadingKey.identity(zoneKey);
 		}
-		var window = window(from, to, range, 1, 31);
-		var current = current();
+		var window = window(from, to, range, 1, HISTORY_MAXIMUM_DAYS);
 		var cursor = before == null ? null : boundary(before);
 		var page = snapshots.history(new RemehaSnapshotWindow(current.status().sourceId(), window[0], window[1], cursor, 20));
 		return new History(current, key, metric, zoneKey, window[0], window[1], page);
 	}
 
 	public Energy energy(String key, String granularityName, String from, String to, String after) {
+		return energy(current(), key, granularityName, from, to, after);
+	}
+
+	public Energy energy(Current current, String key, String granularityName, String from, String to, String after) {
 		String id = RemehaReadingKey.identity(key);
 		var granularity = granularityName == null ? Granularity.DAILY : Granularity.valueOf(granularityName);
-		int defaultDays = switch (granularity) {
-			case DAILY -> 3;
-			case MONTHLY -> 180;
-			case YEARLY -> 730;
-		};
-		int maximumDays = switch (granularity) {
-			case DAILY -> 7;
-			case MONTHLY -> 370;
-			case YEARLY -> 1100;
-		};
-		var window = window(from, to, null, defaultDays, maximumDays);
+		var window = window(from, to, null, energyDefaultDays(granularity), energyMaximumDays(granularity));
 		Instant lower = window[0];
 		if (after != null) {
 			var cursor = boundary(after);
@@ -98,13 +97,28 @@ public final class ReadRemeha {
 			}
 			lower = cursor.plusNanos(1);
 		}
-		var current = current();
 		var request = new RemehaEnergyRequest(current.status().sourceId(), id, granularity, lower, window[1]);
 		var periods = energy.periods(request, 64);
 		var status = energy.status(request.sourceId(), id, granularity).orElse(null);
 		var last = periods.isEmpty() ? null : periods.getLast().sample().period().timeStamp().instant();
 		return new Energy(current, key, granularity, window[0], window[1], periods, status,
 				periods.size() == 64 && last.plusNanos(1).isBefore(window[1]) ? last : null);
+	}
+
+	public static int energyDefaultDays(Granularity granularity) {
+		return switch (granularity) {
+			case DAILY -> 3;
+			case MONTHLY -> 180;
+			case YEARLY -> 730;
+		};
+	}
+
+	public static int energyMaximumDays(Granularity granularity) {
+		return switch (granularity) {
+			case DAILY -> 7;
+			case MONTHLY -> 370;
+			case YEARLY -> 1100;
+		};
 	}
 
 	private Instant[] window(String from, String to, String range, int defaultDays, int maximumDays) {

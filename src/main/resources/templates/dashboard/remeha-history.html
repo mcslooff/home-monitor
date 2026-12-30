@@ -8,19 +8,20 @@
     <li><a th:href="@{/dashboard/remeha/{key}(key=${history.key})}" th:text="${history.name}"></a></li>
     <li aria-current="page">Historie</li></ol></nav>
   <h1>Remeha — numerieke historie</h1>
+  <p th:text="${history.name + ' · ' + context.label}"></p>
   <section th:replace="~{dashboard/fragments/remeha :: recency}"></section>
+  <div th:replace="~{dashboard/fragments/remeha-filters :: feedback('history')}"></div>
   <form method="get" th:action="@{/dashboard/remeha/{key}/history(key=${history.key})}" class="panel">
-    <div class="field"><label for="remeha-metric">Numeriek veld</label><select id="remeha-metric" name="metric">
-      <option th:each="metric : ${metrics}" th:value="${metric.name()}" th:text="${metric.label()}"
-        th:selected="${metric.name() == history.metric}"></option>
+    <div class="field"><label for="remeha-metric">Meetwaarde en apparaat of zone</label>
+      <select id="remeha-metric" name="selection" aria-describedby="remeha-error-metric"
+              th:attr="aria-invalid=${filters.errors.containsKey('metric')}">
+      <option th:each="choice : ${context.choices}" th:value="${choice.value}" th:text="${choice.label}"
+        th:selected="${choice.value == filters.selection}"></option>
     </select></div>
-    <input th:if="${history.zone != null}" type="hidden" name="zone" th:value="${history.zone}">
-    <div class="field"><label for="remeha-history-from">Vanaf (ISO-8601 met UTC-offset, inclusief)</label>
-      <input id="remeha-history-from" name="from" type="text" maxlength="64" th:value="${history.from}" required></div>
-    <div class="field"><label for="remeha-history-to">Tot (ISO-8601 met UTC-offset, exclusief)</label>
-      <input id="remeha-history-to" name="to" type="text" maxlength="64" th:value="${history.to}" required></div>
-    <button type="submit">Opgeslagen historie tonen</button>
+    <span th:replace="~{dashboard/fragments/remeha-filters :: error('metric')}"></span>
+    <th:block th:replace="~{dashboard/fragments/remeha-filters :: period('history')}"></th:block>
   </form>
+  <th:block th:if="${filters.valid()}">
   <p>De grafiek toont maximaal 20 ophaalbeurten op deze pagina, niet altijd de hele gekozen periode.
     De tijdas gebruikt ophaaltijden; ontbrekende waarden blijven gaten.</p>
   <h2 th:text="${history.label + ' (' + history.unit + ')'}"></h2>
@@ -46,6 +47,7 @@
   <a th:if="${history.nextBefore != null}" class="button"
     th:href="@{/dashboard/remeha/{key}/history(key=${history.key},metric=${history.metric},zone=${history.zone},from=${history.from},to=${history.to},before=${history.nextBefore})}">
     Oudere collecties in hetzelfde venster</a>
+  </th:block>
   <details class="panel"><summary>Uitleg over deze historie</summary>
     <p>Je kunt maximaal 31 dagen kiezen. Per pagina worden maximaal 20 volledige ophaalbeurten gelezen,
       binnen een vaste grens aan de hoeveelheid opgeslagen gegevens. Gebruik de vervolglink voor oudere gegevens.
