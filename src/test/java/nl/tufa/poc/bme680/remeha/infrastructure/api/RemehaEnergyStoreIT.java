@@ -63,6 +63,7 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyResponse.Granularity;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaField.Presence;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaTokens;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaCollectionSettings;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthenticator;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure.Reason;
@@ -105,14 +106,14 @@ class RemehaEnergyStoreIT {
 		Flyway.configure().dataSource(dataSource).target("16").load().migrate();
 		var beforeAuth = jdbc.queryForList("SELECT * FROM remeha_authentication");
 		var beforeConsent = jdbc.queryForList("SELECT * FROM remeha_collection");
-		assertEquals(1, database.flyway().migrate().migrationsExecuted);
+		assertEquals(2, database.flyway().migrate().migrationsExecuted);
 		assertEquals(beforeAuth, jdbc.queryForList("SELECT * FROM remeha_authentication"));
 		assertEquals(beforeConsent, jdbc.queryForList("SELECT * FROM remeha_collection"));
-		assertEquals("17", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("18", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		Path legacy = Files.createDirectory(directory.resolve("legacy"));
 		try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-			for (var file : files.filter(p -> !p.getFileName().toString().startsWith("V17__")).toList()) {
+			for (var file : files.filter(p -> !p.getFileName().toString().matches("V(17|18)__.*")).toList()) {
 				Files.copy(file, legacy.resolve(file.getFileName()));
 			}
 		}
@@ -124,6 +125,11 @@ class RemehaEnergyStoreIT {
 
 	@BeforeEach
 	void reset() {
+		jdbc.update("""
+				UPDATE remeha_collection_settings SET revision=0,dashboard_minutes=10,daily_minutes=60,
+				monthly_minutes=1440,yearly_minutes=1440,processing_delay_minutes=60,
+				daily_history_days=15,monthly_history_months=18 WHERE id=1
+				""");
 		jdbc.update("""
 				UPDATE remeha_authentication SET revision=0,sealed_secret=NULL,enabled=FALSE,
 				authentication_blocked=FALSE,next_attempt_ms=0,validated_at_ms=NULL,lease_owner=NULL,
@@ -152,6 +158,33 @@ class RemehaEnergyStoreIT {
 		when(dashboardClient.dashboard(anyString(), any())).thenAnswer(call -> dashboard(DASHBOARD, call.getArgument(1)));
 		energyClient = mock(RemehaEnergyClient.class);
 		when(energyClient.energy(anyString(), any())).thenAnswer(call -> response("1.2300"));
+	}
+
+	@Test
+	void testHourlyDailyDataAndFinalizationCursorSurviveRepositoryReload() {
+		enable();
+		var policy = RemehaCollectionSettings.defaults();
+		var yesterday = policy.bucketStart(Granularity.DAILY, clock.instant()).minusSeconds(86400);
+		var request = policy.request(store.status().sourceId(), "fixture-a", Granularity.DAILY, yesterday, clock.instant()).orElseThrow();
+		String periods = java.util.stream.IntStream.range(0, 24)
+				.mapToObj(h -> "{\"timeStamp\":\"" + yesterday.plusSeconds(h * 3600L) + "\",\"heatingEnergyConsumed\":1}")
+				.collect(java.util.stream.Collectors.joining(","));
+		assertTrue(commit(request, reader.energy(("{\"data\":[" + periods + "]}").getBytes(StandardCharsets.UTF_8)), clock.instant()));
+		assertEquals(24, energy.periods(request, 64).size());
+		var loaded = new JdbcRemehaEnergyRepository(jdbc, transactions).schedules(request.sourceId(), List.of("fixture-a")).getFirst();
+		assertEquals(yesterday.plusSeconds(86400), loaded.finalizedUntil());
+		assertEquals(Outcome.SUCCESS, energy.status(request.sourceId(), "fixture-a", Granularity.DAILY).orElseThrow().outcome());
+		assertEquals(clock.instant().plusSeconds(3600).toEpochMilli(),
+				energy.status(request.sourceId(), "fixture-a", Granularity.DAILY).orElseThrow().nextAttemptAt().toEpochMilli());
+		assertEquals(loaded.finalizedUntil(),
+				policy.request(request.sourceId(), "fixture-a", Granularity.DAILY, loaded.finalizedUntil(), clock.instant()).orElseThrow().from());
+		clock.advance(3600);
+		var failed = new RemehaEnergyAttempt(request, clock.instant(), null, Reason.RESPONSE, null);
+		var claim = store.claim(clock.instant()).orElseThrow();
+		assertTrue(store.succeededWithEnergy(claim, authentication.status().revision(),
+				new RemehaSnapshot(claim.sourceId(), dashboard(DASHBOARD, clock.instant())),
+				failed, clock.instant(), Duration.ofSeconds(60)));
+		assertEquals(loaded.finalizedUntil(), energy.schedules(request.sourceId(), List.of("fixture-a")).getFirst().finalizedUntil());
 	}
 
 	@Test
@@ -429,6 +462,35 @@ class RemehaEnergyStoreIT {
 		}
 	}
 
+	@Test
+	void testCollectorPersistsWholeTerminalMonthsAndYearsInsteadOfResponseFailure() {
+		enable();
+		for (var granularity : Granularity.values()) {
+			var request = RemehaEnergyRequest.recent(store.status().sourceId(), "fixture-a", granularity, clock.instant());
+			var stamps = switch (request.granularity()) {
+				case DAILY -> List.of("2026-12-29T23:59:59Z");
+				case MONTHLY -> List.of("2026-10-31T23:59:59Z", "2026-11-30T23:59:59Z",
+						"2026-12-31T23:59:59Z", "2027-01-31T23:59:59Z");
+				case YEARLY -> List.of("2025-12-31T23:59:59Z", "2026-12-31T23:59:59Z", "2027-12-31T23:59:59Z");
+			};
+			String periods = stamps.stream().map(stamp -> "{\"timeStamp\":\"" + stamp + "\",\"heatingEnergyConsumed\":1.25}")
+					.collect(java.util.stream.Collectors.joining(","));
+			assertTrue(commit(request, reader.energy(("{\"data\":[" + periods + "]}").getBytes(StandardCharsets.UTF_8)), clock.instant()));
+			clock.advance(60);
+		}
+		assertEquals(8, count("remeha_energy_period"));
+		assertEquals(3, count("remeha_dashboard_snapshot"));
+		for (var granularity : List.of(Granularity.MONTHLY, Granularity.YEARLY)) {
+			var status = energy.status(store.status().sourceId(), "fixture-a", granularity).orElseThrow();
+			assertEquals(Outcome.SUCCESS, status.outcome());
+			assertEquals(granularity == Granularity.MONTHLY ? 4 : 3, status.periodCount());
+			var last = jdbc.queryForObject("SELECT MAX(period_second) FROM remeha_energy_period WHERE granularity=?",
+					Long.class, granularity.name());
+			assertEquals(Instant.parse(granularity == Granularity.MONTHLY
+					? "2027-01-31T23:59:59Z" : "2027-12-31T23:59:59Z").getEpochSecond(), last);
+		}
+	}
+
 	private void enable() {
 		var saved = authentication.validateAndSave(0, "fixture@example.invalid", "fixture-password");
 		authentication.setEnabled(saved.revision(), true);
@@ -448,7 +510,8 @@ class RemehaEnergyStoreIT {
 
 	private RemehaCollector open() {
 		return new RemehaCollector(authentication, dashboardClient, store, clock, Duration.ofSeconds(60), true,
-				new RemehaEnergyIngestion(energy, energyClient));
+				new RemehaEnergyIngestion(energy, energyClient, nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionEvents.NONE,
+						() -> new nl.tufa.poc.bme680.remeha.domain.model.RemehaCollectionSettings(0, 1, 60, 1440, 1440, 60, 1, 1)));
 	}
 
 	private RemehaDashboard dashboard(String json, Instant time) {

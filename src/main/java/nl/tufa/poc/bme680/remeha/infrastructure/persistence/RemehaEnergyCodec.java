@@ -46,6 +46,7 @@ final class RemehaEnergyCodec {
 			}
 			return bytes;
 		} catch (Exception failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.ENERGY_ENCODE, failure);
 			throw new RemehaCollectionFailure(Reason.STORAGE);
 		}
 	}
@@ -79,6 +80,7 @@ final class RemehaEnergyCodec {
 				}
 			}
 		} catch (Exception failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.ENERGY_ENCODE, failure);
 			throw new RemehaCollectionFailure(Reason.STORAGE);
 		}
 	}
@@ -90,6 +92,7 @@ final class RemehaEnergyCodec {
 			}
 			return mapper.readValue(bytes, type);
 		} catch (Exception failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.ENERGY_DECODE, failure);
 			throw new RemehaCollectionFailure(Reason.STORAGE);
 		}
 	}

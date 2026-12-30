@@ -158,6 +158,7 @@ public class JdbcRemehaAuthStore implements RemehaAuthStore {
 		} catch (RemehaAuthFailure failure) {
 			throw failure;
 		} catch (RuntimeException failure) {
+			RemehaPersistenceDiagnostics.failed(RemehaPersistenceDiagnostics.Operation.AUTH_TRANSACTION, failure);
 			throw new RemehaAuthFailure(Reason.STORAGE);
 		}
 	}

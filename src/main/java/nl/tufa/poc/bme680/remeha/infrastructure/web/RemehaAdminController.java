@@ -19,6 +19,8 @@ import lombok.extern.slf4j.Slf4j;
 import nl.tufa.poc.bme680.identity.infrastructure.web.AdminFormNonces;
 import nl.tufa.poc.bme680.remeha.application.RemehaAuthentication;
 import nl.tufa.poc.bme680.remeha.application.RemehaCollector;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaCollectionSettings;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.Outcome;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
@@ -36,6 +38,7 @@ public class RemehaAdminController {
 	private final RemehaAuthentication authentication;
 	private final RemehaCollector collector;
 	private final AdminFormNonces nonces;
+	private final RemehaCollectionSettingsStore settings;
 
 	@GetMapping
 	public String page(@RequestParam(defaultValue = "") String result, Model model,
@@ -59,7 +62,34 @@ public class RemehaAdminController {
 		model.addAttribute("validationNonce", nonces.issue(request.getSession(), binding("validate", status.revision())));
 		model.addAttribute("enableNonce", nonces.issue(request.getSession(), binding("enable", status.revision())));
 		model.addAttribute("disableNonce", nonces.issue(request.getSession(), binding("disable", status.revision())));
+		var policy = settings.current();
+		model.addAttribute("collectionSettings", policy);
+		model.addAttribute("settingsNonce", nonces.issue(request.getSession(), binding("settings", policy.revision())));
 		return "admin/remeha";
+	}
+
+	@PostMapping(path = "/settings", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+	public void settings(@RequestParam(defaultValue = "") String nonce, @RequestParam(defaultValue = "") String revision,
+			@RequestParam(defaultValue = "") String dashboardMinutes, @RequestParam(defaultValue = "") String dailyMinutes,
+			@RequestParam(defaultValue = "") String monthlyMinutes, @RequestParam(defaultValue = "") String yearlyMinutes,
+			@RequestParam(defaultValue = "") String processingDelayMinutes, @RequestParam(defaultValue = "") String dailyHistoryDays,
+			@RequestParam(defaultValue = "") String monthlyHistoryMonths, HttpServletRequest request, HttpServletResponse response) {
+		mutate("settings", nonce, revision, request, response, version -> {
+			try {
+				settings.save(new RemehaCollectionSettings(version, number(dashboardMinutes), number(dailyMinutes),
+						number(monthlyMinutes), number(yearlyMinutes), number(processingDelayMinutes),
+						number(dailyHistoryDays), number(monthlyHistoryMonths)));
+			} catch (IllegalArgumentException failure) {
+				throw new RemehaAuthFailure(Reason.INPUT);
+			}
+		});
+	}
+
+	private int number(String value) {
+		if (!value.matches("[0-9]{1,5}")) {
+			throw new RemehaAuthFailure(Reason.INPUT);
+		}
+		return Integer.parseInt(value);
 	}
 
 	@PostMapping(path = "/validate", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -133,10 +163,11 @@ public class RemehaAdminController {
 
 	private String message(String code) {
 		return switch (code) {
+			case "settings" -> "De ophaalperioden zijn opgeslagen. Toestemming en credentials zijn niet gewijzigd.";
 			case "validate" -> "De credentials zijn gevalideerd en opgeslagen. Uitlezen staat uit; schakel dit afzonderlijk in.";
 			case "enable" -> "Toestemming voor periodiek uitlezen is ingeschakeld. Bekijk hieronder de actuele stand.";
 			case "disable" -> "Uitlezen is uitgeschakeld. Een late validatie- of refreshreactie kan dit niet opnieuw inschakelen.";
-			case "INPUT" -> "Vul een geldig account en wachtwoord in. Open bij een ongeldig formulier de pagina opnieuw.";
+			case "INPUT" -> "Controleer de ingevoerde waarden en toegestane grenzen. Open bij een ongeldig formulier de pagina opnieuw.";
 			case "BUSY" -> "Er loopt een authenticatiepoging of de wachttijd is nog niet voorbij. Vernieuw de status; probeer niet automatisch opnieuw.";
 			case "STALE" -> "Dit formulier is verlopen, al gebruikt of de instellingen zijn gewijzigd. Vernieuw de status en kies je actie opnieuw.";
 			case "DISABLED" -> "Valideer eerst credentials voordat je uitlezen inschakelt.";

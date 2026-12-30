@@ -63,6 +63,8 @@ import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthenticator;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthStore;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaCollectionSettings;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 
 /** Real session/CSRF/controller/storage path; the provider is a local stub, never the Remeha cloud. */
 @Timeout(120)
@@ -126,6 +128,11 @@ class RemehaAdminUiIT {
 	@BeforeEach
 	void reset() {
 		jdbc.update("""
+				UPDATE remeha_collection_settings SET revision=0,dashboard_minutes=10,daily_minutes=60,
+				monthly_minutes=1440,yearly_minutes=1440,processing_delay_minutes=60,
+				daily_history_days=15,monthly_history_months=18 WHERE id=1
+				""");
+		jdbc.update("""
 				UPDATE remeha_authentication SET revision=0,sealed_secret=NULL,enabled=FALSE,
 				authentication_blocked=FALSE,next_attempt_ms=0,validated_at_ms=NULL,lease_owner=NULL,
 				lease_until_ms=0,failures=0,last_failure=NULL WHERE id=1
@@ -144,7 +151,7 @@ class RemehaAdminUiIT {
 		for (String name : java.util.List.of("remeha-ui-user", "remeha-ui-sensor")) {
 			var session = login(name);
 			mvc.perform(get(ROOT).session(session)).andExpect(status().isForbidden());
-			for (String action : java.util.List.of("validate", "enable", "disable")) {
+			for (String action : java.util.List.of("validate", "enable", "disable", "settings")) {
 				mvc.perform(post(ROOT + "/" + action).session(session).with(csrf())
 						.contentType(MediaType.APPLICATION_FORM_URLENCODED)).andExpect(status().isForbidden());
 			}
@@ -158,6 +165,57 @@ class RemehaAdminUiIT {
 		submit(admin, form, "validate", "validationNonce").andExpect(status().isSeeOther());
 		assertEquals(1, provider.calls.get());
 		assertFalse(authentication.status().enabled());
+	}
+
+	@Test
+	void testSettingsFormPersistsIntervalsWithCsrfNonceAndIndependentRevisionWithoutProviderCalls() throws Exception {
+		var admin = login("remeha-ui-admin");
+		var settings = context.getBean(RemehaCollectionSettingsStore.class);
+		var authBefore = context.getBean(RemehaAuthStore.class).read();
+		var form = form(admin);
+		assertTrue(form.getResponse().getContentAsString().contains("DAILY — uurgegevens"));
+		var parameters = post(ROOT + "/settings").session(admin).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("nonce", nonce(form, "settingsNonce")).param("revision", "0")
+				.param("dashboardMinutes", "20").param("dailyMinutes", "120")
+				.param("monthlyMinutes", "2880").param("yearlyMinutes", "2880")
+				.param("processingDelayMinutes", "90").param("dailyHistoryDays", "10").param("monthlyHistoryMonths", "12");
+		mvc.perform(parameters).andExpect(status().isForbidden());
+		assertEquals(RemehaCollectionSettings.defaults(), settings.current());
+		mvc.perform(parameters.with(csrf())).andExpect(status().isSeeOther())
+				.andExpect(header().string("Location", ROOT + "?result=settings"));
+		assertEquals(new RemehaCollectionSettings(1, 20, 120, 2880, 2880, 90, 10, 12), settings.current());
+		mvc.perform(parameters.with(csrf())).andExpect(header().string("Location", ROOT + "?result=STALE"));
+		assertEquals(authBefore, context.getBean(RemehaAuthStore.class).read());
+		assertEquals(0, provider.calls.get());
+		assertTrue(form(admin).getResponse().getContentAsString().contains("value=\"90\""));
+	}
+
+	@Test
+	void testSettingsValidationAndStaleConcurrentFormPreserveDatabaseAndCooldown() throws Exception {
+		var admin = login("remeha-ui-admin");
+		var settings = context.getBean(RemehaCollectionSettingsStore.class);
+		var form = form(admin);
+		mvc.perform(post(ROOT + "/settings").session(admin).with(csrf())
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("nonce", nonce(form, "settingsNonce")).param("revision", "0")
+				.param("dashboardMinutes", "10").param("dailyMinutes", "60").param("monthlyMinutes", "1440")
+				.param("yearlyMinutes", "1440").param("processingDelayMinutes", "60")
+				.param("dailyHistoryDays", "16").param("monthlyHistoryMonths", "18"))
+				.andExpect(header().string("Location", ROOT + "?result=INPUT"));
+		assertEquals(RemehaCollectionSettings.defaults(), settings.current());
+		var stale = form(admin);
+		jdbc.update("UPDATE remeha_collection SET outcome='RATE_LIMIT',next_attempt_ms=9999999999999 WHERE id=1");
+		settings.save(new RemehaCollectionSettings(0, 20, 120, 2880, 2880, 90, 10, 12));
+		mvc.perform(post(ROOT + "/settings").session(admin).with(csrf())
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.param("nonce", nonce(stale, "settingsNonce")).param("revision", "0")
+				.param("dashboardMinutes", "10").param("dailyMinutes", "60").param("monthlyMinutes", "1440")
+				.param("yearlyMinutes", "1440").param("processingDelayMinutes", "60")
+				.param("dailyHistoryDays", "15").param("monthlyHistoryMonths", "18"))
+				.andExpect(header().string("Location", ROOT + "?result=STALE"));
+		assertEquals(1, settings.current().revision());
+		assertEquals(9999999999999L, jdbc.queryForObject("SELECT next_attempt_ms FROM remeha_collection WHERE id=1", Long.class));
+		assertEquals(0, provider.calls.get());
 	}
 
 	@Test

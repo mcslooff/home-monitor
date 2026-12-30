@@ -97,14 +97,14 @@ class RemehaCollectionIT {
 		jdbc.update("UPDATE remeha_authentication SET sealed_secret='synthetic-prior-ciphertext',enabled=TRUE,validated_at_ms=123 WHERE id=1");
 		var beforeAuth = jdbc.queryForList("SELECT * FROM remeha_authentication");
 		var beforePasskeys = jdbc.queryForList("SELECT * FROM passkey_feature_control");
-		assertEquals(2, database.flyway().migrate().migrationsExecuted);
+		assertEquals(3, database.flyway().migrate().migrationsExecuted);
 		assertEquals(beforeAuth, jdbc.queryForList("SELECT * FROM remeha_authentication"));
 		assertEquals(beforePasskeys, jdbc.queryForList("SELECT * FROM passkey_feature_control"));
 		assertTrue(jdbc.queryForObject("SELECT source_id FROM remeha_collection WHERE id=1", String.class).startsWith("remeha-"));
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		Path legacy = Files.createDirectory(directory.resolve("legacy"));
 		try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
-			for (var file : files.filter(p -> !p.getFileName().toString().matches("V(16|17)__.*")).toList()) {
+			for (var file : files.filter(p -> !p.getFileName().toString().matches("V(16|17|18)__.*")).toList()) {
 				Files.copy(file, legacy.resolve(file.getFileName()));
 			}
 		}

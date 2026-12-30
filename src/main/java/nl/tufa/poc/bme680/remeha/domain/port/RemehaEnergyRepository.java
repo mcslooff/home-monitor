@@ -9,7 +9,12 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergySample;
 
 public interface RemehaEnergyRepository {
 	enum Outcome { SUCCESS, EMPTY, AUTHENTICATION, RATE_LIMIT, REMOTE, TRANSPORT, RESPONSE, STORAGE }
-	record Schedule(String applianceId, Granularity granularity, Instant nextAttemptAt) { }
+	record Schedule(String applianceId, Granularity granularity, Instant nextAttemptAt,
+			Instant collectedAt, Instant finalizedUntil, boolean successful) {
+		public Schedule(String applianceId, Granularity granularity, Instant nextAttemptAt) {
+			this(applianceId, granularity, nextAttemptAt, null, null, false);
+		}
+	}
 	record PollStatus(Outcome outcome, Instant collectedAt, Instant nextAttemptAt, Integer periodCount) { }
 	record Stored(long revision, RemehaEnergySample sample) { }
 

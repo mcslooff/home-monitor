@@ -1,5 +1,13 @@
 # Herzienbare energieperioden (#150)
 
+De nieuwe [instelbare planning en historievoortgang](remeha-scheduling.md)
+vervangt met V18 de hieronder beschreven vaste 900-secondenplanning en het
+terugkerende overlappende lookbackvenster. Opslagsleutels en veilige API-validatie
+blijven behouden.
+
+Vervolg: [veilige foutdiagnostiek](remeha-diagnostics.md) voegt HTTP-/parser-/
+validatie-/opslagdetails toe zonder bodies, geheimen of retrygedrag te wijzigen.
+
 Deze zesde stap van [#140](https://github.com/mcslooff/home-monitor/issues/140)
 breidt de bestaande [collector](remeha-collection.md) uit met read-only
 daily/monthly/yearly-energie. Eigen additieve migratie **V17**; geen
@@ -85,10 +93,15 @@ gevonden. Een historische caller kan alleen een afzonderlijk begrensd venster
 vormen; er is geen nieuwe publieke backfillroute.
 
 De decoder behoudt zijn oorspronkelijke grenzen; een opgeslagen energie-uitkomst
-bevat extra maximaal **64 perioden**. Perioden moeten binnen het requestvenster
-plus **36 uur marge aan beide kanten** vallen. Die beperkte marge laat onbekende
-provider-timezone-/kalenderafronding toe, maar claimt geen specifieke zone of
-periodegrens. Een duplicaat UTC-instant of overschrijding wijst de energie-uitkomst
+bevat extra maximaal **64 perioden**. De ondergrens blijft `from` minus **36 uur**.
+Voor DAILY blijft de exclusieve bovengrens `to` plus **36 uur**. MONTHLY en YEARLY
+accepteren ook de **volledige kalendermaand / het volledige kalenderjaar waarin
+`to` valt**, plus dezelfde 36 uur marge. Deze bovengrens wordt in UTC met echte
+kalendermaanden/-jaren bepaald, niet met vaste aantallen dagen. Bijvoorbeeld:
+bij `to=2027-01-01` wordt een maandeindtimestamp van januari 2027 of een
+jaareindtimestamp van 2027 geaccepteerd. Requestvensters veranderen niet en
+brontimestamps worden niet aangepast. De timezone-/afrondingsmarge blijft
+begrensd; dit claimt geen exacte provider-timezone. Een duplicaat UTC-instant of overschrijding wijst de energie-uitkomst
 af, zonder een gedeeltelijke geslaagde periodebatch te bewaren.
 
 ## Identiteit, herzieningen en ontbrekende waarden

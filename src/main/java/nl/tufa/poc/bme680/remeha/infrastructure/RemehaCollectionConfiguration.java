@@ -11,6 +11,8 @@ import nl.tufa.poc.bme680.remeha.application.RemehaAuthentication;
 import nl.tufa.poc.bme680.remeha.application.RemehaCollector;
 import nl.tufa.poc.bme680.remeha.application.RemehaEnergyIngestion;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionEvents;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaDashboardClient;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyClient;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyRepository;
@@ -30,15 +32,22 @@ public class RemehaCollectionConfiguration {
 	}
 
 	@Bean
-	public RemehaEnergyIngestion remehaEnergyIngestion(RemehaEnergyRepository repository, RemehaEnergyClient client) {
-		return new RemehaEnergyIngestion(repository, client);
+	public RemehaCollectionEvents remehaCollectionEvents() {
+		return new Slf4jRemehaCollectionEvents();
+	}
+
+	@Bean
+	public RemehaEnergyIngestion remehaEnergyIngestion(RemehaEnergyRepository repository, RemehaEnergyClient client,
+			RemehaCollectionEvents events, RemehaCollectionSettingsStore settings) {
+		return new RemehaEnergyIngestion(repository, client, events, settings::current);
 	}
 
 	@Bean
 	public RemehaCollector remehaCollector(RemehaAuthentication authentication, RemehaDashboardClient client,
-			RemehaCollectionStore store, @Value("${remeha.collection.interval-seconds:60}") long interval,
-			@Value("${remeha.collection.enabled:true}") boolean available, RemehaEnergyIngestion energy) {
-		return new RemehaCollector(authentication, client, store, Clock.systemUTC(), Duration.ofSeconds(interval), available, energy);
+			RemehaCollectionStore store, RemehaCollectionSettingsStore settings,
+			@Value("${remeha.collection.enabled:true}") boolean available, RemehaEnergyIngestion energy, RemehaCollectionEvents events) {
+		return new RemehaCollector(authentication, client, store, Clock.systemUTC(),
+				() -> Duration.ofMinutes(settings.current().dashboardMinutes()), available, energy, events);
 	}
 
 	@Bean

@@ -24,6 +24,8 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyAttempt;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyRequest;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyResponse;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyResponse.Granularity;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyValidationFailure;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyValidationFailure.Code;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure.Reason;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyClient;
@@ -121,5 +123,82 @@ class RemehaEnergyIngestionTest {
 		assertThrows(IllegalArgumentException.class, () -> new RemehaEnergyAttempt(request, NOW, duplicate, null, null));
 		var old = reader.energy("{\"data\":[{\"timeStamp\":\"2020-01-01T00:00:00Z\"}]}".getBytes(StandardCharsets.UTF_8));
 		assertThrows(IllegalArgumentException.class, () -> new RemehaEnergyAttempt(request, NOW, old, null, null));
+	}
+
+	@Test
+	void testMonthlyAndYearlyWholeTerminalPeriodsAreIngestedWithoutRelabelling() {
+		for (var granularity : List.of(Granularity.MONTHLY, Granularity.YEARLY)) {
+			var request = RemehaEnergyRequest.recent("fixture", "appliance", granularity,
+					Instant.parse("2026-12-30T12:00:00Z"));
+			// Synthetic period ends reproduce the live AFTER_WINDOW pattern: fourth month / third year.
+			var stamps = granularity == Granularity.MONTHLY
+					? List.of("2026-10-31T23:59:59Z", "2026-11-30T23:59:59Z",
+							"2026-12-31T23:59:59Z", "2027-01-31T23:59:59Z")
+					: List.of("2025-12-31T23:59:59Z", "2026-12-31T23:59:59Z", "2027-12-31T23:59:59Z");
+			var response = response(stamps);
+			when(client.energy("fixture-token", request)).thenReturn(response);
+			var attempt = service.fetch("fixture-token", request, NOW);
+			assertNull(attempt.failure());
+			assertEquals(response, attempt.response());
+			assertEquals(stamps.size(), attempt.response().data().size());
+			for (int i = 0; i < stamps.size(); i++) {
+				assertEquals(Instant.parse(stamps.get(i)), attempt.response().data().get(i).timeStamp().instant());
+			}
+		}
+	}
+
+	@Test
+	void testTerminalMonthAndYearUseCalendarBoundariesIncludingLeapYear() {
+		var leapMonth = RemehaEnergyRequest.recent("fixture", "appliance", Granularity.MONTHLY,
+				Instant.parse("2024-01-30T12:00:00Z"));
+		assertEquals(Instant.parse("2024-03-02T12:00:00Z"), leapMonth.validationUpperExclusive());
+		var leapYear = RemehaEnergyRequest.recent("fixture", "appliance", Granularity.YEARLY,
+				Instant.parse("2023-12-30T12:00:00Z"));
+		assertEquals(Instant.parse("2025-01-02T12:00:00Z"), leapYear.validationUpperExclusive());
+		assertNull(new RemehaEnergyAttempt(leapMonth, NOW, response(List.of("2024-02-29T23:59:59Z")), null, null).failure());
+		assertNull(new RemehaEnergyAttempt(leapYear, NOW, response(List.of("2024-12-31T23:59:59Z")), null, null).failure());
+		var partialMonth = new RemehaEnergyRequest("fixture", "appliance", Granularity.MONTHLY,
+				Instant.parse("2024-01-01T00:00:00Z"), Instant.parse("2024-02-15T12:00:00Z"));
+		assertEquals(leapMonth.validationUpperExclusive(), partialMonth.validationUpperExclusive());
+	}
+
+	@Test
+	void testCalendarAllowanceRetainsStrictUpperLowerAndDailyBounds() {
+		for (var granularity : Granularity.values()) {
+			var request = RemehaEnergyRequest.recent("fixture", "appliance", granularity, NOW);
+			var upper = request.validationUpperExclusive();
+			if (granularity == Granularity.DAILY) {
+				assertEquals(request.to().plusSeconds(36 * 3600), upper);
+			}
+			assertNull(new RemehaEnergyAttempt(request, NOW,
+					response(List.of(upper.minusNanos(1).toString())), null, null).failure());
+			var after = assertThrows(RemehaEnergyValidationFailure.class,
+					() -> new RemehaEnergyAttempt(request, NOW, response(List.of(upper.toString())), null, null));
+			assertEquals(Code.AFTER_WINDOW, after.code());
+			var before = assertThrows(RemehaEnergyValidationFailure.class,
+					() -> new RemehaEnergyAttempt(request, NOW,
+							response(List.of(request.from().minusSeconds(36 * 3600 + 1).toString())), null, null));
+			assertEquals(Code.BEFORE_WINDOW, before.code());
+		}
+	}
+
+	@Test
+	void testWholeCalendarPeriodsStillRejectDuplicatesAndOversizedBatches() {
+		var request = RemehaEnergyRequest.recent("fixture", "appliance", Granularity.YEARLY, NOW);
+		var response = response(List.of("2027-12-31T23:59:59Z"));
+		var period = response.data().getFirst();
+		for (int count : List.of(2, 65)) {
+			var invalid = new RemehaEnergyResponse(response.startDateTimeUsed(), response.endDateTimeUsed(),
+					java.util.Collections.nCopies(count, period));
+			var failure = assertThrows(RemehaEnergyValidationFailure.class,
+					() -> new RemehaEnergyAttempt(request, NOW, invalid, null, null));
+			assertEquals(count == 2 ? Code.DUPLICATE_PERIOD : Code.ROW_LIMIT, failure.code());
+		}
+	}
+
+	private RemehaEnergyResponse response(List<String> stamps) {
+		var periods = stamps.stream().map(stamp -> "{\"timeStamp\":\"" + stamp + "\"}")
+				.collect(java.util.stream.Collectors.joining(","));
+		return new RemehaResponseReader().energy(("{\"data\":[" + periods + "]}").getBytes(StandardCharsets.UTF_8));
 	}
 }

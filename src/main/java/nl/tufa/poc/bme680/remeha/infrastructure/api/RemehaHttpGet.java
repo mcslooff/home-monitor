@@ -28,7 +28,7 @@ final class RemehaHttpGet {
 		this.budget = budget;
 	}
 
-	byte[] get(String accessToken, URI uri) {
+	byte[] get(String accessToken, URI uri, RemehaRequestDiagnostics diagnostics) {
 		var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
 				.followRedirects(HttpClient.Redirect.NEVER).build();
 		CompletableFuture<HttpResponse<byte[]>> pending = null;
@@ -37,20 +37,28 @@ final class RemehaHttpGet {
 					.timeout(budget).header("Authorization", "Bearer " + accessToken)
 					.header("Ocp-Apim-Subscription-Key", SUBSCRIPTION)
 					.header("Accept", "application/json").header("Cache-Control", "no-cache").GET().build();
-			pending = http.sendAsync(request, info -> info.statusCode() == 200 ? new LimitedBody() : new HeaderOnlyBody());
+			pending = http.sendAsync(request, info -> {
+				diagnostics.headers(info);
+				return info.statusCode() == 200 ? new LimitedBody(diagnostics) : new HeaderOnlyBody();
+			});
 			var response = pending.get(budget.toNanos(), TimeUnit.NANOSECONDS);
+			diagnostics.bodyBytes(response.body().length);
 			check(response.statusCode(), response.headers().firstValue("Retry-After").orElse(null), Instant.now());
 			return response.body();
 		} catch (RemehaCollectionFailure failure) {
+			diagnostics.failed(failure, RemehaRequestDiagnostics.Detail.HTTP_STATUS, budget.toMillis());
 			throw failure;
 		} catch (Exception failure) {
 			if (failure instanceof ExecutionException && failure.getCause() instanceof RemehaCollectionFailure safe) {
+				diagnostics.failed(safe, RemehaRequestDiagnostics.Detail.BODY_LIMIT, budget.toMillis());
 				throw safe;
 			}
 			if (failure instanceof InterruptedException) {
 				Thread.currentThread().interrupt();
 			}
-			throw new RemehaCollectionFailure(Reason.TRANSPORT);
+			var safe = new RemehaCollectionFailure(Reason.TRANSPORT);
+			diagnostics.failed(safe, RemehaRequestDiagnostics.transportDetail(failure), budget.toMillis());
+			throw safe;
 		} finally {
 			if (pending != null && !pending.isDone()) {
 				pending.cancel(true);
@@ -78,6 +86,15 @@ final class RemehaHttpGet {
 		private Flow.Subscription subscription;
 		private long size;
 		private boolean exceeded;
+		private final RemehaRequestDiagnostics diagnostics;
+
+		LimitedBody() {
+			this(null);
+		}
+
+		LimitedBody(RemehaRequestDiagnostics diagnostics) {
+			this.diagnostics = diagnostics;
+		}
 
 		@Override
 		public CompletionStage<byte[]> getBody() {
@@ -97,6 +114,9 @@ final class RemehaHttpGet {
 			}
 			for (var buffer : buffers) {
 				size += buffer.remaining();
+			}
+			if (diagnostics != null) {
+				diagnostics.bodyBytes(size);
 			}
 			if (size > MAX_BYTES) {
 				exceeded = true;

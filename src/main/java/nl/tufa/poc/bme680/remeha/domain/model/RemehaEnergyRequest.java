@@ -28,6 +28,22 @@ public record RemehaEnergyRequest(String sourceId, String applianceId, Granulari
 		}
 	}
 
+	/**
+	 * Monthly/yearly responses may include the whole calendar period containing the inclusive request end.
+	 * Keep daily behavior and the existing 36-hour timezone/rounding allowance; never alter provider timestamps.
+	 */
+	public Instant validationUpperExclusive() {
+		var end = to.atZone(ZoneOffset.UTC);
+		var boundary = switch (granularity) {
+			case DAILY -> to;
+			case MONTHLY -> end.toLocalDate().withDayOfMonth(1).plusMonths(1)
+					.atStartOfDay(ZoneOffset.UTC).toInstant();
+			case YEARLY -> end.toLocalDate().withDayOfYear(1).plusYears(1)
+					.atStartOfDay(ZoneOffset.UTC).toInstant();
+		};
+		return boundary.plusSeconds(36 * 3600);
+	}
+
 	/** Bounded overlapping lookback: three UTC days/months, or two UTC years. No growing backfill cursor. */
 	public static RemehaEnergyRequest recent(String source, String appliance, Granularity granularity, Instant now) {
 		var date = LocalDate.ofInstant(now, ZoneOffset.UTC);
