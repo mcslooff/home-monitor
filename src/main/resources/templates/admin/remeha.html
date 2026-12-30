@@ -32,10 +32,11 @@
         <dt>Laatste authenticatiefout</dt><dd th:text="${lastFailure}"></dd>
         <dt>Collectiestatus (niet de apparaatstatus)</dt><dd th:text="${collectionOutcome}"></dd>
         <dt>Laatste collectiepoging</dt><dd th:text="${collectionAttemptedAt}"></dd>
-        <dt>Laatste geslaagde gegevenscollectie</dt><dd th:text="${collectionSucceededAt}"></dd>
+        <dt>Laatste geslaagde dashboardcollectie</dt><dd th:text="${collectionSucceededAt}"></dd>
         <dt>Volgende collectie niet vóór</dt><dd th:text="${collectionNextAttemptAt}"></dd>
       </dl>
       <p>Tijden zijn Europe/Amsterdam, inclusief UTC-offset. De validatietijd is geen meet- of collectietijd.
+        Deze succestijd betreft het dashboard; energieperioden hebben een eigen ophaalstatus.
         Een geslaagde collectie is geen gegarandeerde nieuwe bronmeting. Bij blokkade, uitgeschakelde collector of
         ontbrekende toestemming is de volgende tijd geen toezegging dat er een verzoek komt.</p>
       <a class="button" th:href="@{/admin/ui/remeha}">Status vernieuwen</a>

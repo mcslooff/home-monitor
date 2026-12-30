@@ -103,7 +103,7 @@ class WeatherStoreIT {
 				""");
 		jdbc.update("UPDATE measurement_calculation_backfill SET last_id=42,processed_rows=1,completed=1 WHERE version=1");
 		legacy = snapshot();
-		assertEquals(7, database.flyway().migrate().migrationsExecuted);
+		assertEquals(8, database.flyway().migrate().migrationsExecuted);
 		open();
 	}
 
@@ -163,7 +163,7 @@ class WeatherStoreIT {
 
 	@Test
 	void testCurrentMigrationAndWeatherWritesPreserveV9RawDerivedIdentityAndCheckpoint() {
-		assertEquals("16", database.flyway().info().current().getVersion().getVersion());
+		assertEquals("17", database.flyway().info().current().getVersion().getVersion());
 		assertEquals(0, database.flyway().migrate().migrationsExecuted);
 		database.flyway().validate();
 		assertEquals(StoreResult.STORED, repository.store(sample()));

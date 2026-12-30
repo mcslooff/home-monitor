@@ -24,7 +24,7 @@ class RemehaHttpDashboardClientTest {
 
 	@Test
 	void testStatusPolicyHasNoImplicitRefreshOrRedirect() {
-		RemehaHttpDashboardClient.check(200, null, NOW);
+		RemehaHttpGet.check(200, null, NOW);
 		for (int status : List.of(401, 403)) {
 			assertEquals(Reason.AUTHENTICATION, failure(status, null).reason());
 		}
@@ -50,7 +50,7 @@ class RemehaHttpDashboardClientTest {
 
 	@Test
 	void testStreamingByteLimitCancelsBeforeForwardingOversizedChunk() {
-		var subscriber = new RemehaHttpDashboardClient.LimitedBody();
+		var subscriber = new RemehaHttpGet.LimitedBody();
 		var subscription = mock(Flow.Subscription.class);
 		subscriber.onSubscribe(subscription);
 		subscriber.onNext(List.of(ByteBuffer.wrap(new byte[1024 * 1024])));
@@ -65,7 +65,7 @@ class RemehaHttpDashboardClientTest {
 
 	private RemehaCollectionFailure failure(int status, String retryAfter) {
 		var failure = assertThrows(RemehaCollectionFailure.class,
-				() -> RemehaHttpDashboardClient.check(status, retryAfter, NOW));
+				() -> RemehaHttpGet.check(status, retryAfter, NOW));
 		assertNull(failure.getCause());
 		return failure;
 	}

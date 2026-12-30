@@ -14,6 +14,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyAttempt;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaField;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure.Reason;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
@@ -73,6 +75,22 @@ public class JdbcRemehaCollectionStore implements RemehaCollectionStore {
 
 	@Override
 	public boolean succeeded(Claim claim, long revision, RemehaSnapshot snapshot, Instant now, Duration interval) {
+		return complete(claim, revision, snapshot, null, now, interval);
+	}
+
+	@Override
+	public boolean succeededWithEnergy(Claim claim, long revision, RemehaSnapshot snapshot,
+			RemehaEnergyAttempt energy, Instant now, Duration interval) {
+		if (!energy.request().sourceId().equals(snapshot.sourceId())
+				|| snapshot.dashboard().appliances().stream().noneMatch(a -> a.applianceId().equals(energy.request().applianceId())
+				&& RemehaField.present(true).equals(a.capabilities().get("capabilityEnergyConsumption")))) {
+			throw new RemehaCollectionFailure(Reason.STORAGE);
+		}
+		return complete(claim, revision, snapshot, energy, now, interval);
+	}
+
+	private boolean complete(Claim claim, long revision, RemehaSnapshot snapshot,
+			RemehaEnergyAttempt energy, Instant now, Duration interval) {
 		if (!snapshot.sourceId().equals(claim.sourceId())) {
 			throw new RemehaCollectionFailure(Reason.STORAGE);
 		}
@@ -82,10 +100,39 @@ public class JdbcRemehaCollectionStore implements RemehaCollectionStore {
 			if (!owns(state, claim, now, true) || !state.allowed() || state.revision() != revision) {
 				return false;
 			}
+			if (claim.owner().equals(state.completedOwner())) {
+				return true; // Lost acknowledgement: do not advance backoff, revision or scheduling twice.
+			}
+			int failures = 0;
+			Instant next = now.plus(interval);
+			String outcome = "SUCCESS";
+			if (energy != null) {
+				new JdbcRemehaEnergyRepository(jdbc, transactions).apply(energy, now);
+				if (energy.failure() != null) {
+					failures = Math.min(7, state.status().failures() + 1);
+					Instant backoff = now.plusSeconds(Math.min(3600, 60L << (failures - 1)));
+					if (energy.failure() == Reason.RATE_LIMIT && backoff.isBefore(now.plusSeconds(300))) {
+						backoff = now.plusSeconds(300);
+					}
+					if (energy.retryAt() != null && backoff.isBefore(energy.retryAt())) {
+						backoff = energy.retryAt();
+					}
+					if (next.isBefore(backoff)) {
+						next = backoff;
+					}
+					outcome = energy.failure().name();
+					if (energy.failure() == Reason.AUTHENTICATION) {
+						jdbc.update("""
+								UPDATE remeha_authentication SET authentication_blocked=TRUE,revision=revision+1,
+								lease_owner=NULL,lease_until_ms=0,last_failure='AUTHENTICATION' WHERE id=1 AND revision=?
+								""", revision);
+					}
+				}
+			}
 			jdbc.update("""
-					UPDATE remeha_collection SET outcome='SUCCESS',succeeded_at_ms=?,next_attempt_ms=?,failures=0,
+					UPDATE remeha_collection SET outcome=?,succeeded_at_ms=?,next_attempt_ms=?,failures=?,
 					lease_owner=NULL,lease_until_ms=0,completed_owner=? WHERE id=1
-					""", snapshot.dashboard().collectedAt().toEpochMilli(), now.plus(interval).toEpochMilli(), claim.owner());
+					""", outcome, snapshot.dashboard().collectedAt().toEpochMilli(), next.toEpochMilli(), failures, claim.owner());
 			return true;
 		}).isPresent();
 	}

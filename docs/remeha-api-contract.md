@@ -122,9 +122,11 @@ afronding, sommering, monotoniciteitsclaim of ontbrekend-naar-nul-fallback.
 Decimale **waarde** blijft behouden; oorspronkelijke lexicale schaal/spelling
 van een getal is geen contract.
 
-De precieze providerberekening, tijdzone, dag-/maand-/jaargrenzen, inclusiviteit
-van `startDateTimeUsed`/`endDateTimeUsed`, revisies en eventuele
-schatting/verbruiksreferentie moeten nog worden bevestigd in #150. Geen
+De [energiecollectie uit #150](remeha-energy.md) gebruikt begrensde UTC-requests
+en herzienbare periodesleutels. De precieze providerberekening, tijdzone,
+dag-/maand-/jaargrenzen, inclusiviteit van `startDateTimeUsed`/`endDateTimeUsed`
+en eventuele schatting/verbruiksreferentie blijven zonder aanvullend
+providerbewijs expliciet **ongeverifieerd**. Geen
 gasvolume uit kWh of `gasCalorificValue` afleiden. De eenheid van
 `gasCalorificValue` is hier niet vastgesteld; `boostDuration` is in het voorbeeld
 null en wordt voorlopig als optioneel getal gemodelleerd zonder duur-eenheid.

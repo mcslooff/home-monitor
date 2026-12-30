@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaEnergyAttempt;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure.Reason;
 
 public interface RemehaCollectionStore {
@@ -22,6 +23,9 @@ public interface RemehaCollectionStore {
 	void deferred(Claim claim, Instant now);
 	/** Fences consent/account/revision and commits snapshot + successful status in the SAME short transaction. */
 	boolean succeeded(Claim claim, long authenticationRevision, RemehaSnapshot snapshot, Instant now, Duration interval);
+	/** Same fence/transaction, with at most ONE capability-gated energy outcome, including a safe failure. */
+	boolean succeededWithEnergy(Claim claim, long authenticationRevision, RemehaSnapshot snapshot,
+			RemehaEnergyAttempt energy, Instant now, Duration interval);
 	/** Authentication rejection also durably blocks the matching authentication revision. */
 	void failed(Claim claim, Long authenticationRevision, Reason reason, Instant retryAt, Instant now);
 }

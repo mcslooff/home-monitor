@@ -4,7 +4,7 @@ Home Monitor is een Java-project voor het verzamelen, bewaren en bekijken van me
 
 ## Projectstatus
 
-Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. KNMI-waarnemingen van Rotterdam Airport worden afzonderlijk opgeslagen en getoond; import is na aparte toestemming op dev geactiveerd. Een publieke historie-API, Remeha-energiecollectie/-meetpresentatie, slimme meter en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) en [KNMI-overdracht](docs/weather-handoff.md) voor bewijs- en uitrolgrenzen.
+Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. KNMI-waarnemingen van Rotterdam Airport worden afzonderlijk opgeslagen en getoond; import is na aparte toestemming op dev geactiveerd. Een publieke historie-API, Remeha-meetpresentatie, slimme meter en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) en [KNMI-overdracht](docs/weather-handoff.md) voor bewijs- en uitrolgrenzen.
 
 ## Gegevensbronnen
 
@@ -28,7 +28,12 @@ De collector is standaard beschikbaar; ophalen vereist gevalideerde credentials 
 afzonderlijke ADMIN-toestemming. `REMEHA_COLLECTION_ENABLED=false` blijft een
 processchakelaar om alle collectie te blokkeren. Afzonderlijk goedgekeurd naar
 dev uitgerold; de eigenaar heeft werkende Remeha-datacollectie bevestigd.
-Meetpresentatie en energiecollectie volgen afzonderlijk.
+De [herzienbare energiecollectie](docs/remeha-energy.md) (#150, additieve V17)
+voegt begrensde daily/monthly/yearly-reads toe zonder dubbeltelling en is
+afzonderlijk goedgekeurd naar dev uitgerold. Bij oplevering stond de
+beheerderstoestemming uit; er is nog geen live energieverificatie.
+Eenheden/kalendergrenzen blijven expliciet beperkt tot het beschikbare
+upstreambewijs. Meetpresentatie volgt afzonderlijk.
 
 ## Van meting naar inzicht
 
