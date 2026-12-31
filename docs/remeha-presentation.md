@@ -158,6 +158,8 @@ is geen afzonderlijk bewijs voor schermlezer- of echt mobiel toetsenbordgedrag.
 
 De verdere periode-/zonefilters uit #166 zijn beschreven in
 [`remeha-filters.md`](remeha-filters.md).
+Het afzonderlijke, begrensde periodeoverzicht en de grafiek uit #167 staan in
+[`remeha-history-chart.md`](remeha-history-chart.md).
 
 `ReadRemeha` is frameworkvrij en leest uitsluitend de bestaande snapshot-,
 energie-, collectie- en instellingenpoorten. De leeslaag heeft geen

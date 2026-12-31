@@ -22,37 +22,49 @@
     <th:block th:replace="~{dashboard/fragments/remeha-filters :: period('history')}"></th:block>
   </form>
   <th:block th:if="${filters.valid()}">
-  <p>De grafiek toont maximaal 20 ophaalbeurten op deze pagina, niet altijd de hele gekozen periode.
-    De tijdas gebruikt ophaaltijden; ontbrekende waarden blijven gaten.</p>
   <h2 th:text="${history.label + ' (' + history.unit + ')'}"></h2>
+  <section class="panel" aria-labelledby="remeha-overview-heading">
+    <h3 id="remeha-overview-heading">Periodeoverzicht</h3>
+    <p th:text="${history.overview.explanation}"></p>
+    <th:block th:if="${history.overview.complete}">
+      <dl th:replace="~{dashboard/fragments/remeha-chart :: coverage(${history.overview.coverage})}"></dl>
+      <p>Dit is geen bewijs van doorlopende metingen. Ontbrekende apparaat- of veldwaarden blijven gaten;
+        er worden geen pieken weggemiddeld. De tabel onder ‘Alle overzichtspunten’ hoort bij deze grafiek.</p>
+      <th:block th:if="${!history.overview.chart.points.isEmpty()}">
+        <figure th:replace="~{dashboard/fragments/remeha-chart :: plot(${history.overview.chart}, 'remeha-overview-chart', ${history.unit}, 'remeha-overview-table')}"></figure>
+      </th:block>
+      <p th:if="${history.overview.chart.points.isEmpty()}" role="status">Geen numerieke waarden voor een grafiek in dit venster. Dit is geen nulmeting.</p>
+      <details id="remeha-overview-points">
+        <summary>Alle overzichtspunten — dezelfde dataset als het periodeoverzicht</summary>
+        <div th:replace="~{dashboard/fragments/remeha-chart :: table(${history.overview.rows}, 'remeha-overview-table', 'Alle overzichtsophaalbeurten, nieuwste eerst; waarden afgerond voor weergave')}"></div>
+      </details>
+    </th:block>
+    <p th:unless="${history.overview.complete}">Er wordt geen steekproef getoond: die zou uitschieters kunnen missen.
+      Kies een kleiner venster of gebruik hieronder de detailpagina’s om oudere gegevens te bekijken.</p>
+  </section>
+  <section aria-labelledby="remeha-detail-page-heading">
+  <h3 id="remeha-detail-page-heading">Detailpagina — maximaal 20 ophaalbeurten</h3>
+  <dl th:replace="~{dashboard/fragments/remeha-chart :: coverage(${history.coverage})}"></dl>
+  <p>Deze detailtabel is een afzonderlijke pagina van het gekozen venster, niet noodzakelijk het hele venster.
+    De vervolglink houdt apparaat, meetwaarde, zone en periode vast.</p>
   <p th:if="${history.rows.isEmpty()}" role="status">Geen collecties in dit venster. Dit is geen nulmeting.</p>
-  <div th:if="${!history.chart.points.isEmpty()}" class="chart-scroll">
-    <svg class="history-chart" viewBox="0 0 800 260" role="img" aria-labelledby="remeha-chart-title">
-      <title id="remeha-chart-title" th:text="${history.label + ' per ophaaltijd; tabel hieronder'}"></title>
-      <line class="chart-axis" x1="20" y1="220" x2="780" y2="220"></line>
-      <polyline th:each="segment : ${history.chart.segments}" class="chart-line" th:attr="points=${segment}"></polyline>
-      <circle th:each="point : ${history.chart.points}" class="chart-point" th:attr="cx=${point.x},cy=${point.y}" r="3">
-        <title th:text="${point.title}"></title>
-      </circle>
-      <text x="20" y="20" th:text="${'Min ' + history.chart.minimum + ' / max ' + history.chart.maximum + ' ' + history.unit}"></text>
-      <text x="20" y="250">Ophaaltijd: oudste links, nieuwste rechts</text>
-    </svg>
-  </div>
-  <div class="table-wrap"><table id="remeha-history-table">
-    <caption>Collecties, nieuwste eerst; waarden afgerond voor weergave</caption>
-    <thead><tr><th scope="col">Ophaaltijd</th><th scope="col">Brontijd</th><th scope="col">Waarde</th><th scope="col">Context</th></tr></thead>
-    <tbody><tr th:each="row : ${history.rows}"><td th:text="${row.collectedAt}"></td><td th:text="${row.sourceTime}"></td>
-      <td th:text="${row.value}"></td><td th:text="${row.context}"></td></tr></tbody>
-  </table></div>
+  <th:block th:if="${!history.overview.complete and !history.chart.points.isEmpty()}">
+    <figure th:replace="~{dashboard/fragments/remeha-chart :: plot(${history.chart}, 'remeha-page-chart', ${history.unit}, 'remeha-history-table')}"></figure>
+  </th:block>
+  <div th:replace="~{dashboard/fragments/remeha-chart :: table(${history.rows}, 'remeha-history-table', 'Detailophaalbeurten op deze pagina, nieuwste eerst; waarden afgerond voor weergave')}"></div>
   <a th:if="${history.nextBefore != null}" class="button"
     th:href="@{/dashboard/remeha/{key}/history(key=${history.key},metric=${history.metric},zone=${history.zone},from=${history.from},to=${history.to},before=${history.nextBefore})}">
     Oudere collecties in hetzelfde venster</a>
+  </section>
   </th:block>
   <details class="panel"><summary>Uitleg over deze historie</summary>
     <p>Je kunt maximaal 31 dagen kiezen. Per pagina worden maximaal 20 volledige ophaalbeurten gelezen,
       binnen een vaste grens aan de hoeveelheid opgeslagen gegevens. Gebruik de vervolglink voor oudere gegevens.
-      De grafiek en tabel tonen dezelfde punten. Statuswoorden worden niet gemiddeld en ontbrekende waarden
-      worden niet met nul of eerdere waarden aangevuld.</p>
+      Het volledige overzicht heeft een afzonderlijk budget van 1536 snapshots en 8 MiB en hoort bij de uitklapbare overzichtstabel.
+      Past de periode niet, dan toont alleen de detailgrafiek dezelfde punten als de detailtabel.
+      Statuswoorden worden niet gemiddeld en ontbrekende waarden worden niet met nul of eerdere waarden aangevuld.
+      Een lijn wordt ook onderbroken bij een tussenpoos groter dan de huidige versheidsgrens;
+      de lijn tussen opgeslagen punten is geen extra meting.</p>
   </details>
   <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
 </main>

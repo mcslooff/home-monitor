@@ -21,7 +21,7 @@ public interface MeasurementReadProbeRepository extends Repository<MeasurementEn
 				'fixture', DATE_ADD('2025-01-01 00:00:00', INTERVAL (seq + :offset) SECOND),
 				DATE_ADD('2025-01-01 00:00:01.123', INTERVAL (seq + :offset) SECOND),
 				18.293, 45.123, 1013.890, 1146.9, 3.75
-			FROM seq_0_to_999
+			FROM seq_0_to_249
 			""", nativeQuery = true)
 	void seedBatch(@Param("prefix") String prefix, @Param("offset") int offset);
 

@@ -197,8 +197,18 @@ class RemehaReadUiIT {
 		var view = (RemehaReadingView.History) result.getModelAndView().getModel().get("history");
 		assertEquals(20, view.rows().size());
 		assertTrue(view.nextBefore() != null);
-		mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("from", view.from()).param("to", view.to())
-				.param("before", view.nextBefore())).andExpect(status().isOk());
+		assertTrue(view.overview().complete());
+		assertEquals(23, view.overview().rows().size());
+		assertEquals(20, view.coverage().count());
+		assertEquals(23, view.overview().coverage().count());
+		String html = result.getResponse().getContentAsString();
+		assertTrue(html.contains("id=\"remeha-overview-chart\""));
+		assertFalse(html.contains("id=\"remeha-page-chart\""));
+		var next = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("from", view.from()).param("to", view.to())
+				.param("before", view.nextBefore())).andExpect(status().isOk()).andReturn();
+		var nextView = (RemehaReadingView.History) next.getModelAndView().getModel().get("history");
+		assertEquals(view.overview().chart(), nextView.overview().chart());
+		assertFalse(view.coverage().shownFrom().equals(nextView.coverage().shownFrom()));
 		for (String metric : java.util.List.of("operatingMode", "private-fixture-input")) {
 			var invalid = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("metric", metric))
 					.andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
@@ -207,6 +217,31 @@ class RemehaReadUiIT {
 		mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("range", "24h", "31d")).andExpect(status().isBadRequest());
 		mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("from", NOW.minus(Duration.ofDays(32)).toString())
 				.param("to", NOW.toString())).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void testLargeOverviewRefusalRendersDetailChartAndFullBudgetRendersAllExactOverviewRows() throws Exception {
+		for (int i = 1; i <= 1537; i++) snapshots.store(snapshot(NOW.minusSeconds(i * 600L + 1), "1.8"));
+		var session = login("read-user");
+		var limited = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session).param("range", "31d"))
+				.andExpect(status().isOk()).andReturn();
+		String html = limited.getResponse().getContentAsString();
+		var view = (RemehaReadingView.History) limited.getModelAndView().getModel().get("history");
+		assertFalse(view.overview().complete());
+		assertTrue(html.contains("id=\"remeha-page-chart\""));
+		assertFalse(html.contains("id=\"remeha-overview-chart\""));
+		assertTrue(html.contains("meer dan 1536"));
+		assertEquals(20, view.rows().size());
+		assertTrue(view.nextBefore() != null);
+		var complete = mvc.perform(get(ROOT + "/" + KEY + "/history").session(session)
+				.param("from", NOW.minusSeconds(1534 * 600L + 1).toString()).param("to", NOW.toString()))
+				.andExpect(status().isOk()).andReturn();
+		var full = (RemehaReadingView.History) complete.getModelAndView().getModel().get("history");
+		assertTrue(full.overview().complete());
+		assertEquals(1536, full.overview().rows().size());
+		assertEquals(1536, full.overview().chart().points().size());
+		assertEquals(20, full.rows().size());
+		System.out.println("Full 1536-point overview rendered HTML bytes: " + complete.getResponse().getContentAsByteArray().length);
 	}
 
 	@Test

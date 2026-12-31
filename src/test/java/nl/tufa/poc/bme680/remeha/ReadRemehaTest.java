@@ -29,6 +29,8 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotPage;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotOverview;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaOverviewWindow;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyRepository;
@@ -52,6 +54,7 @@ class ReadRemehaTest {
 		when(settings.current()).thenReturn(RemehaCollectionSettings.defaults());
 		when(snapshots.latest("fixture-source")).thenReturn(Optional.of(snapshot(NOW.minusSeconds(600), "1.5")));
 		when(snapshots.history(any())).thenReturn(new RemehaSnapshotPage(List.of(), null));
+		when(snapshots.overview(any())).thenReturn(new RemehaSnapshotOverview(RemehaSnapshotOverview.Status.COMPLETE, List.of()));
 		when(energy.periods(any(), eq(64))).thenReturn(List.of());
 	}
 
@@ -78,6 +81,11 @@ class ReadRemehaTest {
 		verify(snapshots).history(captured.capture());
 		assertEquals(20, captured.getValue().limit());
 		assertEquals(cursor, captured.getValue().upperExclusive());
+		var overview = ArgumentCaptor.forClass(RemehaOverviewWindow.class);
+		verify(snapshots).overview(overview.capture());
+		assertEquals(history.from(), overview.getValue().from());
+		assertEquals(history.to(), overview.getValue().to());
+		assertEquals("fixture-source", overview.getValue().sourceId());
 		assertThrows(IllegalArgumentException.class, () -> service.history(KEY, "operatingMode", null, null, null, null, null));
 		assertThrows(IllegalArgumentException.class, () -> service.history(KEY, "ROOM_TEMPERATURE", null, null, null, null, null));
 		assertThrows(IllegalArgumentException.class, () -> service.history(KEY, null, null, NOW.minus(Duration.ofDays(32)).toString(), NOW.toString(), null, null));

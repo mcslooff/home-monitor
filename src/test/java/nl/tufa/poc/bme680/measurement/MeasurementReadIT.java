@@ -439,7 +439,9 @@ class MeasurementReadIT {
 	@Order(Integer.MAX_VALUE)
 	void testMillionRowQueryPlansAndBudgets() throws Exception {
 		largeFixture = true;
-		for (int offset = 0; offset < 1_000_000; offset += 1_000) {
+		// Smaller fixture statements share the unchanged two-second SQL deadline.
+		// Keep the full million-row dataset and all read/query budgets unchanged.
+		for (int offset = 0; offset < 1_000_000; offset += 250) {
 			probes.seedBatch(prefix, offset);
 		}
 		long total = 0;

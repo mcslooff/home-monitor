@@ -67,6 +67,28 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(deploy.DeploymentError):
             deploy.recreation_command(original, "new", "image", Path("/fixture"))
 
+    def testMountOrderDoesNotChangeRuntimeButEveryMountFieldStillMatters(self):
+        original = source()
+        original["Mounts"].append({"Source": "/fixture/weather-key", "Destination": "/run/secrets/weather-key",
+                                   "RW": False, "Type": "bind", "Options": ["rbind"], "Propagation": "rprivate"})
+        candidate = copy.deepcopy(original)
+        candidate["Mounts"].reverse()
+        deploy.verify_configuration(original, candidate)
+        for field, value in (("Source", "/fixture/other"), ("Destination", "/run/secrets/other"),
+                             ("RW", True), ("Type", "volume"), ("Options", []), ("Propagation", "shared")):
+            changed = copy.deepcopy(candidate)
+            changed["Mounts"][0][field] = value
+            with self.subTest(field=field), self.assertRaises(deploy.DeploymentError):
+                deploy.verify_configuration(original, changed)
+
+    def testMountDestinationsMustRemainUniqueAndAbsolute(self):
+        original = source()
+        for mount in (copy.deepcopy(original["Mounts"][0]), {"Destination": "relative"}):
+            candidate = copy.deepcopy(original)
+            candidate["Mounts"].append(mount)
+            with self.subTest(mount=mount), self.assertRaises(deploy.DeploymentError):
+                deploy.verify_configuration(original, candidate)
+
     def testSchemaChangesRefusedBeforeCutover(self):
         with tempfile.TemporaryDirectory() as folder:
             old, new = Path(folder) / "old.jar", Path(folder) / "new.jar"

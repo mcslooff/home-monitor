@@ -18,6 +18,8 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaDashboard.Appliance;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaField;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingMetric;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotOverview;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaTimestamp;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.Outcome;
 
@@ -60,9 +62,15 @@ public final class RemehaReadingView {
 	public record Choice(String value, String label) { }
 	public record HistoryContext(String label, List<Choice> choices) { }
 	public record Point(String x, String y, String title) { }
-	public record Chart(List<String> segments, List<Point> points, String minimum, String maximum) { }
+	public record Tick(String position, String label, String anchor) { }
+	public record Chart(List<String> segments, List<Point> points, String minimum, String maximum,
+			List<Tick> timeTicks, List<Tick> valueTicks) { }
+	public record Coverage(String selectedFrom, String selectedTo, String shownFrom, String shownTo,
+			int count, int numericCount) { }
+	public record Overview(boolean complete, String explanation, Chart chart, List<HistoryRow> rows, Coverage coverage) { }
 	public record History(Current current, String key, String name, String metric, String label, String unit,
-			String zone, String from, String to, String nextBefore, List<HistoryRow> rows, Chart chart) { }
+			String zone, String from, String to, String nextBefore, List<HistoryRow> rows, Chart chart,
+			Coverage coverage, Overview overview) { }
 	public record EnergyRow(String providerTime, long revision, String collectedAt, List<String> values) { }
 	public record Energy(Current current, String key, String name, String granularity, String from, String to,
 			String nextAfter, String outcome, String fetchedAt, String nextAt, String responseCount, List<EnergyRow> rows,
@@ -156,21 +164,47 @@ public final class RemehaReadingView {
 	public static History history(ReadRemeha.History history) {
 		String identity = RemehaReadingKey.identity(history.key());
 		String zone = history.zoneKey() == null ? null : RemehaReadingKey.identity(history.zoneKey());
-		var rows = new ArrayList<HistoryRow>();
-		var raw = new ArrayList<Sample>();
-		for (var snapshot : history.page().snapshots()) {
-			var appliance = snapshot.dashboard().appliances().stream().filter(a -> a.applianceId().equals(identity)).findFirst().orElse(null);
-			var field = history.metric().value(appliance, zone);
-			rows.add(new HistoryRow(time(snapshot.dashboard().collectedAt()),
-					appliance == null ? "Niet beschikbaar" : sourceTime(appliance.currentTimestamp()), field(field),
-					appliance == null ? "Apparaat ontbreekt in deze collectie"
-							: zoneName(appliance, history.metric().scope(), zone) + " · Bedrijfsmodus: " + field(appliance.operatingMode())));
-			raw.add(new Sample(snapshot.dashboard().collectedAt(), field.value()));
-		}
+		var data = historyData(history.page().snapshots(), history.metric(), identity, zone);
+		var overview = history.overview();
+		boolean complete = overview != null && overview.status() == RemehaSnapshotOverview.Status.COMPLETE;
+		var full = historyData(complete ? overview.snapshots() : List.of(), history.metric(), identity, zone);
+		String explanation = complete ? "Alle opgeslagen ophaalbeurten in het gekozen venster; geen reductie of gemiddelden."
+				: overview == null ? "Periodeoverzicht niet berekend."
+				: overview.status() == RemehaSnapshotOverview.Status.BYTE_LIMIT
+						? "Geen volledig periodeoverzicht: de snapshots overschrijden het leesbudget van 8 MiB."
+						: "Geen volledig periodeoverzicht: meer dan 1536 ophaalbeurten passen niet binnen het vaste rijbudget.";
 		var latest = current(history.current());
 		return new History(latest, history.key(), deviceName(latest, history.key()), history.metric().name(),
 				history.metric().label(), history.metric().unit(), history.zoneKey(), history.from().toString(), history.to().toString(),
-				history.page().nextBefore() == null ? null : history.page().nextBefore().toString(), List.copyOf(rows), chart(raw));
+				history.page().nextBefore() == null ? null : history.page().nextBefore().toString(), data.rows(),
+				chart(data.samples(), null, null, history.current().staleAfter()),
+				coverage(data, history.from(), history.to()),
+				new Overview(complete, explanation, chart(full.samples(), history.from(), history.to(), history.current().staleAfter()),
+						full.rows(), coverage(full, history.from(), history.to())));
+	}
+
+	private record HistoryData(List<HistoryRow> rows, List<Sample> samples) { }
+
+	private static HistoryData historyData(List<RemehaSnapshot> snapshots, RemehaReadingMetric metric, String identity, String zone) {
+		var rows = new ArrayList<HistoryRow>();
+		var raw = new ArrayList<Sample>();
+		for (var snapshot : snapshots) {
+			var appliance = snapshot.dashboard().appliances().stream().filter(a -> a.applianceId().equals(identity)).findFirst().orElse(null);
+			var field = metric.value(appliance, zone);
+			rows.add(new HistoryRow(time(snapshot.dashboard().collectedAt()),
+					appliance == null ? "Niet beschikbaar" : sourceTime(appliance.currentTimestamp()), field(field),
+					appliance == null ? "Apparaat ontbreekt in deze collectie"
+							: zoneName(appliance, metric.scope(), zone) + " · Bedrijfsmodus: " + field(appliance.operatingMode())));
+			raw.add(new Sample(snapshot.dashboard().collectedAt(), field.value()));
+		}
+		return new HistoryData(List.copyOf(rows), List.copyOf(raw));
+	}
+
+	private static Coverage coverage(HistoryData data, Instant from, Instant to) {
+		return new Coverage(time(from), time(to),
+				data.samples().isEmpty() ? "Geen ophaalbeurten" : time(data.samples().getLast().time()),
+				data.samples().isEmpty() ? "Geen ophaalbeurten" : time(data.samples().getFirst().time()),
+				data.samples().size(), (int) data.samples().stream().filter(s -> s.value() != null).count());
 	}
 
 	public static HistoryContext historyContext(ReadRemeha.Current current, String key, String metricName, String zoneKey) {
@@ -319,32 +353,61 @@ public final class RemehaReadingView {
 	}
 
 	private record Sample(Instant time, BigDecimal value) { }
-	private static Chart chart(List<Sample> input) {
+	private static Chart chart(List<Sample> input, Instant from, Instant to, Duration maximumGap) {
 		var samples = new ArrayList<>(input);
 		Collections.reverse(samples);
 		var numbers = samples.stream().map(Sample::value).filter(java.util.Objects::nonNull).toList();
-		if (numbers.isEmpty()) { return new Chart(List.of(), List.of(), "Niet beschikbaar", "Niet beschikbaar"); }
+		if (numbers.isEmpty()) {
+			return new Chart(List.of(), List.of(), "Niet beschikbaar", "Niet beschikbaar", List.of(), List.of());
+		}
 		var min = numbers.stream().min(BigDecimal::compareTo).orElseThrow();
 		var max = numbers.stream().max(BigDecimal::compareTo).orElseThrow();
-		var span = max.subtract(min);
+		var padding = min.signum() == 0 ? BigDecimal.ONE : min.abs().multiply(new BigDecimal("0.05"));
+		var lower = min.compareTo(max) == 0 ? min.subtract(padding) : min;
+		var upper = min.compareTo(max) == 0 ? max.add(padding) : max;
+		var span = upper.subtract(lower);
 		var points = new ArrayList<Point>();
 		var segments = new ArrayList<String>();
 		var segment = new ArrayList<String>();
-		Instant first = samples.getFirst().time();
-		double seconds = Math.max(1, Duration.between(first, samples.getLast().time()).toNanos() / 1e9);
+		Instant first = from == null ? samples.getFirst().time() : from;
+		Instant last = to == null ? samples.getLast().time() : to;
+		long nanos = Math.max(1, Duration.between(first, last).toNanos());
+		Instant previous = null;
 		for (var sample : samples) {
+			if (previous != null && Duration.between(previous, sample.time()).compareTo(maximumGap) > 0) {
+				if (!segment.isEmpty()) { segments.add(String.join(" ", segment)); segment.clear(); }
+			}
+			previous = sample.time();
 			if (sample.value() == null) {
 				if (!segment.isEmpty()) { segments.add(String.join(" ", segment)); segment.clear(); }
 				continue;
 			}
-			double x = 20 + 760 * (Duration.between(first, sample.time()).toNanos() / 1e9) / seconds;
-			double y = span.signum() == 0 ? 120 : 220 - 200 * sample.value().subtract(min).divide(span, MathContext.DECIMAL64).doubleValue();
+			double x = first.equals(last) ? 435 : 100 + 670 * (double) Duration.between(first, sample.time()).toNanos() / nanos;
+			double y = 230 - 200 * sample.value().subtract(lower).divide(span, MathContext.DECIMAL64).doubleValue();
 			String sx = String.format(Locale.ROOT, "%.2f", x);
 			String sy = String.format(Locale.ROOT, "%.2f", y);
 			segment.add(sx + "," + sy);
-			points.add(new Point(sx, sy, time(sample.time()) + " — " + decimal(sample.value())));
+			points.add(new Point(sx, sy, time(sample.time()) + " — " + decimal(sample.value()) + " · " + sample.time()));
 		}
 		if (!segment.isEmpty()) { segments.add(String.join(" ", segment)); }
-		return new Chart(List.copyOf(segments), List.copyOf(points), decimal(min), decimal(max));
+		var times = new ArrayList<Tick>();
+		var formatter = DateTimeFormatter.ofPattern("dd-MM HH:mm:ss XXX").withZone(ZoneId.of("Europe/Amsterdam"));
+		if (first.equals(last)) {
+			times.add(new Tick("435", formatter.format(first), "middle"));
+		} else {
+			times.add(new Tick("100", formatter.format(first), "start"));
+			times.add(new Tick("435", formatter.format(first.plusNanos(nanos / 2)), "middle"));
+			times.add(new Tick("770", formatter.format(last), "end"));
+		}
+		var values = List.of(new Tick("230", scaleLabel(lower), "end"),
+				new Tick("130", scaleLabel(lower.add(span.divide(BigDecimal.valueOf(2)))), "end"),
+				new Tick("30", scaleLabel(upper), "end"));
+		return new Chart(List.copyOf(segments), List.copyOf(points), decimal(min), decimal(max), List.copyOf(times), values);
+	}
+
+	private static String scaleLabel(BigDecimal value) {
+		var rounded = value.round(new MathContext(5)).stripTrailingZeros();
+		return rounded.precision() - rounded.scale() > 7 || rounded.scale() > 6
+				? rounded.toEngineeringString() : rounded.toPlainString();
 	}
 }
