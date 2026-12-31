@@ -63,6 +63,10 @@ a.reading-tile:hover { border-color: var(--reading-accent, var(--accent)); backg
 .remeha-full-values { margin-top: 1rem; margin-bottom: 0; }
 .remeha-data-details { margin-top: 1.5rem; }
 .remeha-data-details h2 { margin-top: 1.25rem; }
+.remeha-admin .panel > summary { margin-bottom: .5rem; }
+.remeha-admin fieldset { margin-block: 1rem; }
+.remeha-admin fieldset .field { margin-bottom: 1rem; }
+.remeha-admin .remeha-status-refresh { margin-top: 1rem; }
 .calculated-values { border-top: 1px solid var(--border); margin-top: 1.25rem; padding-top: 1rem; }
 .calculated-values dl { margin-block: 1rem; }
 .reading-trend { display: inline-block; margin-inline-start: .5rem; font-weight: 700; }

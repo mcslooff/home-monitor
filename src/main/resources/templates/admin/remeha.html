@@ -3,119 +3,90 @@
 <head th:replace="~{admin/fragments/layout :: head('Remeha instellen')}"></head>
 <body>
 <header th:replace="~{admin/fragments/layout :: navigation('remeha')}"></header>
-<main id="content" tabindex="-1">
-  <section aria-labelledby="page-title">
-    <nav class="breadcrumbs" aria-label="Kruimelpad"><ol>
-      <li><a th:href="@{/admin/ui}">Beheer</a></li><li aria-current="page">Remeha</li>
-    </ol></nav>
-    <h1 id="page-title">Remeha instellen</h1>
-    <p>Valideer je bestaande Remeha Home-account, sla de credentials na succes versleuteld op en geef daarna
-      afzonderlijk toestemming voor periodiek uitlezen. Verwarming bedienen is geen onderdeel van deze koppeling.</p>
-    <p class="notice" th:if="${!collectorAvailable}">De collector staat in dit proces uit.
-      Inschakelen bewaart alleen je toestemming; activering vraagt ook REMEHA_COLLECTION_ENABLED=true.</p>
-    <p th:if="${collectorAvailable}">De collector is beschikbaar. Alleen na afzonderlijk inschakelen worden
-      dashboards begrensd opgehaald; geen automatische wachtwoordlogin.</p>
-    <p id="remeha-feedback" role="status" th:if="${!feedback.isEmpty()}" th:text="${feedback}"></p>
-    <section class="panel" aria-labelledby="remeha-status-title">
-      <h2 id="remeha-status-title">Actuele status</h2>
-      <dl id="remeha-status">
-        <dt>Credentials</dt>
-        <dd th:text="${remeha.configured() ? 'Gevalideerde credentials opgeslagen' : 'Niet ingesteld'}"></dd>
-        <dt>Toestemming voor periodiek uitlezen</dt>
-        <dd th:text="${remeha.enabled() ? 'Ingeschakeld' : 'Uitgeschakeld'}"></dd>
-        <dt>Authenticatie</dt>
-        <dd th:if="${remeha.operationInProgress()}">Validatie of tokenvernieuwing bezig; wacht en vernieuw de status.</dd>
-        <dd th:if="${!remeha.operationInProgress() and remeha.authenticationBlocked()}">Gepauzeerd — expliciete hervalidatie nodig. Een herstart heft dit niet op.</dd>
-        <dd th:if="${!remeha.operationInProgress() and !remeha.authenticationBlocked()}">Geen authenticatiepoging bezig of authenticatieblokkade vastgelegd.</dd>
-        <dt>Laatste geslaagde credentialvalidatie</dt><dd th:text="${validatedAt}"></dd>
-        <dt>Volgende authenticatiepoging vanaf</dt><dd th:text="${nextAttemptAt}"></dd>
-        <dt>Laatste authenticatiefout</dt><dd th:text="${lastFailure}"></dd>
-        <dt>Collectiestatus (niet de apparaatstatus)</dt><dd th:text="${collectionOutcome}"></dd>
-        <dt>Laatste collectiepoging</dt><dd th:text="${collectionAttemptedAt}"></dd>
-        <dt>Laatste geslaagde dashboardcollectie</dt><dd th:text="${collectionSucceededAt}"></dd>
-        <dt>Volgende collectie niet vóór</dt><dd th:text="${collectionNextAttemptAt}"></dd>
-      </dl>
-      <p>Tijden zijn Europe/Amsterdam, inclusief UTC-offset. De validatietijd is geen meet- of collectietijd.
-        Deze succestijd betreft het dashboard; energieperioden hebben een eigen ophaalstatus.
-        Een geslaagde collectie is geen gegarandeerde nieuwe bronmeting. Bij blokkade, uitgeschakelde collector of
-        ontbrekende toestemming is de volgende tijd geen toezegging dat er een verzoek komt.</p>
-      <a class="button" th:href="@{/admin/ui/remeha}">Status vernieuwen</a>
-    </section>
-    <section class="panel" aria-labelledby="remeha-settings-title">
-      <h2 id="remeha-settings-title">Ophaalperioden en verwerkingstijd</h2>
-      <p>Wijzigingen worden zonder herstart gebruikt en veranderen de toestemming niet.
-        Alle intervallen zijn minimumwachttijden; dashboardadmission, backoff en authenticatie kunnen ze verlengen.
-        Per dashboard wordt maximaal één energieverzoek gedaan.</p>
-      <form method="post" th:action="@{/admin/ui/remeha/settings}" data-once="true">
-        <input type="hidden" name="nonce" th:value="${settingsNonce}">
-        <input type="hidden" name="revision" th:value="${collectionSettings.revision()}">
-        <div class="field"><label for="remeha-dashboard-minutes">Dashboardinterval (minuten, standaard 10)</label>
-          <input id="remeha-dashboard-minutes" name="dashboardMinutes" type="number" min="1" max="1440"
-            th:value="${collectionSettings.dashboardMinutes()}" required></div>
-        <div class="field"><label for="remeha-daily-minutes">DAILY — uurgegevens: interval (minuten, standaard 60)</label>
-          <input id="remeha-daily-minutes" name="dailyMinutes" type="number" min="60" max="10080"
-            th:value="${collectionSettings.dailyMinutes()}" required></div>
-        <div class="field"><label for="remeha-monthly-minutes">MONTHLY — daggegevens: interval (minuten, standaard 1440)</label>
-          <input id="remeha-monthly-minutes" name="monthlyMinutes" type="number" min="60" max="43200"
-            th:value="${collectionSettings.monthlyMinutes()}" required></div>
-        <div class="field"><label for="remeha-yearly-minutes">YEARLY — maandgegevens: interval (minuten, standaard 1440)</label>
-          <input id="remeha-yearly-minutes" name="yearlyMinutes" type="number" min="60" max="43200"
-            th:value="${collectionSettings.yearlyMinutes()}" required></div>
-        <div class="field"><label for="remeha-delay-minutes">Verwerkingsmarge Remeha (minuten, standaard 60)</label>
-          <input id="remeha-delay-minutes" name="processingDelayMinutes" type="number" min="60" max="2880"
-            th:value="${collectionSettings.processingDelayMinutes()}" required></div>
-        <div class="field"><label for="remeha-daily-history">Eenmalige DAILY-historie (dagen, maximaal 15)</label>
-          <input id="remeha-daily-history" name="dailyHistoryDays" type="number" min="1" max="15"
-            th:value="${collectionSettings.dailyHistoryDays()}" required></div>
-        <div class="field"><label for="remeha-monthly-history">Eenmalige MONTHLY-historie (maanden, maximaal 18)</label>
-          <input id="remeha-monthly-history" name="monthlyHistoryMonths" type="number" min="1" max="18"
-            th:value="${collectionSettings.monthlyHistoryMonths()}" required></div>
-        <button type="submit">Ophaalperioden opslaan</button>
-      </form>
-      <p>Kalendergrenzen zijn UTC. Historie wordt begrensd opgehaald: één dag, maand of jaar per verzoek.
-        Geslaagde historische blokken worden daarna niet opnieuw opgevraagd. De lopende dag, maand en het lopende
-        jaar blijven veranderlijk. Na afloop volgt nog één afrondende ophaalbeurt ná de verwerkingsmarge.
-        Een geslaagde lege historische response sluit het blok administratief af zonder nulmetingen te maken;
-        mislukte requests schuiven de voortgang niet op. Verhoging van de historie wist geen bestaande voortgang
-        en start geen nieuwe backfill van reeds overgeslagen historie.</p>
-    </section>
-    <section class="panel" aria-labelledby="remeha-credentials-title">
-      <h2 id="remeha-credentials-title" th:text="${remeha.configured() ? 'Credentials vervangen of opnieuw valideren' : 'Credentials valideren'}"></h2>
-      <p>Gebruik de vertrouwde HTTPS-pagina. De externe encryptiesleutel moet vooraf via REMEHA_KEY_FILE zijn ingericht.
-        Het e-mailadres blijft binnen je beheersessie ingevuld, ook na een mislukte validatie.
-        Uitloggen wist dit geheugensteuntje. Wachtwoord en tokens worden nooit teruggetoond.</p>
-      <p>Een mislukte validatie slaat geen nieuwe credentials in de database op en behoudt eventuele eerder gevalideerde credentials.
-        Een geslaagde validatie vervangt deze en zet uitlezen uit. Er is één loginpoging per ingediend formulier,
-        zonder automatische retry. Bij wachttijd moet je later zelf opnieuw kiezen.</p>
-      <form method="post" th:action="@{/admin/ui/remeha/validate}" autocomplete="off" data-once="true" data-sensitive-form>
-        <input type="hidden" name="nonce" th:value="${validationNonce}">
-        <input type="hidden" name="revision" th:value="${remeha.revision()}">
-        <div class="field"><label for="remeha-account">Remeha-account (e-mailadres)</label>
-          <input id="remeha-account" name="account" type="email" autocomplete="off" spellcheck="false"
-            autocapitalize="off" maxlength="254" th:value="${account}" required></div>
-        <div class="field"><label for="remeha-password">Remeha-wachtwoord</label>
-          <input id="remeha-password" name="password" type="password" autocomplete="new-password" maxlength="1024" required></div>
-        <button type="submit" class="primary" th:disabled="${remeha.operationInProgress()}">Valideren en opslaan</button>
-      </form>
-    </section>
-    <section class="panel" aria-labelledby="remeha-enable-title">
-      <h2 id="remeha-enable-title">Afzonderlijk in- of uitschakelen</h2>
-      <p>Inschakelen gebruikt alleen al gevalideerde credentials en start geen login. Een authenticatieblokkade
-        vraagt eerst een geslaagde hervalidatie; uit-/inschakelen omzeilt die blokkade niet.</p>
-      <form method="post" th:action="@{/admin/ui/remeha/enable}" data-once="true">
-        <input type="hidden" name="nonce" th:value="${enableNonce}">
-        <input type="hidden" name="revision" th:value="${remeha.revision()}">
-        <button type="submit" th:disabled="${!remeha.configured() or remeha.enabled() or remeha.authenticationBlocked() or remeha.operationInProgress()}">Uitlezen inschakelen</button>
-      </form>
-      <p>Uitschakelen maakt ook een lopende validatie ongeldig. Een late reactie kan dan geen nieuwe credentials opslaan
-        of uitlezen opnieuw inschakelen.</p>
-      <form method="post" th:action="@{/admin/ui/remeha/disable}" data-once="true">
-        <input type="hidden" name="nonce" th:value="${disableNonce}">
-        <input type="hidden" name="revision" th:value="${remeha.revision()}">
-        <button type="submit">Uitlezen uitschakelen</button>
-      </form>
-    </section>
+<main id="content" class="remeha-admin" tabindex="-1">
+  <nav class="breadcrumbs" aria-label="Kruimelpad"><ol>
+    <li><a th:href="@{/admin/ui}">Beheer</a></li><li aria-current="page">Remeha</li>
+  </ol></nav>
+  <h1>Remeha instellen</h1>
+  <p>Koppel je account en kies afzonderlijk of Home Monitor gegevens mag ophalen. Deze koppeling bedient de verwarming niet.</p>
+  <p id="remeha-feedback" role="status" th:if="${!feedback.isEmpty()}" th:text="${feedback}"></p>
+  <section class="panel" aria-labelledby="remeha-status-title">
+    <h2 id="remeha-status-title" th:text="${adminView.title}"></h2>
+    <p th:text="${adminView.explanation}"></p>
+    <p>Toestemming: <strong th:text="${remeha.enabled() ? 'ingeschakeld' : 'uitgeschakeld'}"></strong>.</p>
+    <form th:if="${adminView.canEnable}" method="post" th:action="@{/admin/ui/remeha/enable}" data-once="true">
+      <input type="hidden" name="nonce" th:value="${enableNonce}">
+      <input type="hidden" name="revision" th:value="${remeha.revision()}">
+      <p>Inschakelen gebruikt het gekoppelde account en doet geen nieuwe aanmeldpoging.</p>
+      <button type="submit" class="primary">Uitlezen inschakelen</button>
+    </form>
+    <th:block th:if="${adminView.disablePrimary}">
+      <div th:replace="~{admin/fragments/remeha :: disable}"></div>
+    </th:block>
+    <a class="button remeha-status-refresh" th:href="@{/admin/ui/remeha}">Status vernieuwen</a>
   </section>
+  <p th:if="${collectionWarning}" class="notice" role="status" th:text="${collectionOutcome}"></p>
+  <aside th:if="${!collectorAvailable}" class="notice" id="remeha-process-warning">
+    <h2>Ophalen staat uit op deze installatie</h2>
+    <p>Je kunt het account koppelen en toestemming bewaren, maar er worden hier nog geen gegevens opgehaald.</p>
+    <details><summary>Configuratiehulp voor de installatie</summary>
+      <p>Laat de beheerder van de installatie <code>REMEHA_COLLECTION_ENABLED=true</code> instellen.
+        Opgeslagen toestemming alleen zet deze processchakelaar niet aan.</p>
+    </details>
+  </aside>
+  <aside th:if="${adminView.keyHelp}" class="notice">
+    <h2>Encryptiesleutel controleren</h2>
+    <p>Laat de externe sleutelconfiguratie via <code>REMEHA_KEY_FILE</code> controleren.
+      De sleutel kan ontbreken, onbruikbaar zijn of niet bij de opgeslagen gegevens passen.
+      Vul hier geen sleutel of tokens in; er is geen onversleutelde terugval.</p>
+  </aside>
+  <section th:if="${adminView.credentialsPrimary}" class="panel">
+    <div th:replace="~{admin/fragments/remeha :: credentials}"></div>
+  </section>
+  <details th:if="${!adminView.credentialsPrimary}" class="panel" id="remeha-account-maintenance"
+           th:open="${adminView.credentialsOpen}">
+    <summary>Account vervangen of opnieuw aanmelden</summary>
+    <div th:replace="~{admin/fragments/remeha :: credentials}"></div>
+  </details>
+  <details class="panel" id="remeha-data-details">
+    <summary>Details over koppeling en ophalen</summary>
+    <dl id="remeha-status">
+      <dt>Accountkoppeling</dt><dd th:text="${remeha.configured() ? 'Gevalideerde credentials opgeslagen' : 'Niet ingesteld'}"></dd>
+      <dt>Authenticatie</dt>
+      <dd th:if="${remeha.operationInProgress()}">Aanmelden of tokenvernieuwing bezig; wacht en vernieuw de status.</dd>
+      <dd th:if="${!remeha.operationInProgress() and remeha.authenticationBlocked()}">Gepauzeerd — expliciete hervalidatie nodig.</dd>
+      <dd th:if="${!remeha.operationInProgress() and !remeha.authenticationBlocked()}">Geen lopende aanmelding of vastgelegde blokkade.</dd>
+      <dt>Laatste geslaagde accountvalidatie</dt><dd th:text="${validatedAt}"></dd>
+      <dt>Volgende authenticatiepoging vanaf</dt><dd th:text="${nextAttemptAt}"></dd>
+      <dt>Laatste authenticatiefout</dt><dd th:text="${lastFailure}"></dd>
+      <dt>Ophaalstatus (niet de apparaatstatus)</dt><dd th:text="${collectionOutcome}"></dd>
+      <dt>Laatste ophaalpoging</dt><dd th:text="${collectionAttemptedAt}"></dd>
+      <dt>Laatste geslaagde dashboardcollectie</dt><dd th:text="${collectionSucceededAt}"></dd>
+      <dt>Volgende ophaalpoging niet vóór</dt><dd th:text="${collectionNextAttemptAt}"></dd>
+    </dl>
+    <p>Tijden zijn Europe/Amsterdam met UTC-offset. Accountvalidatie is geen gegevensmeting.
+      Deze succestijd betreft het dashboard; energieperioden hebben een eigen ophaalstatus.
+      Een geslaagde ophaalbeurt bewijst geen nieuwe bronmeting of gezond apparaat.
+      De geplande tijd garandeert geen verzoek bij een blokkade, ontbrekende toestemming of uitgeschakeld ophalen.</p>
+    <th:block th:if="${!adminView.disablePrimary}">
+      <p>Uitschakelen trekt de toestemming in en maakt eventuele lopende validatie of tokenvernieuwing ongeldig,
+        ook als de toestemming al uit staat.</p>
+      <div th:replace="~{admin/fragments/remeha :: disable}"></div>
+    </th:block>
+  </details>
+  <details class="panel" id="remeha-settings" th:open="${adminView.settingsOpen}">
+    <summary>Geavanceerd: ophaalperioden en historie</summary>
+    <p>Deze instellingen veranderen de toestemming en accountgegevens niet en worden zonder herstart gebruikt.
+      Intervallen zijn minimumwachttijden; wachttijd of een blokkade kan de volgende ophaalbeurt uitstellen.</p>
+    <form th:replace="~{admin/fragments/remeha :: settings}"></form>
+    <details><summary>Betekenis van verwerking en historie</summary>
+      <p>Kalendergrenzen zijn UTC. Per ophaalbeurt voor apparaatwaarden volgt maximaal één energieverzoek.
+        Historie wordt in begrensde dag-, maand- of jaarblokken opgehaald. Geslaagde historische blokken worden niet opnieuw opgevraagd.
+        De lopende dag, maand en het lopende jaar kunnen nog wijzigen; na de verwerkingsmarge volgt een afrondende ophaalbeurt.
+        Een leeg geslaagd antwoord betekent geen nulverbruik. Fouten schuiven de voortgang niet op.
+        Meer historie instellen wist de voortgang niet en haalt eerder overgeslagen historie niet opnieuw op.</p>
+    </details>
+  </details>
 </main>
 </body>
 </html>

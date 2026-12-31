@@ -65,6 +65,7 @@ import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure.Reason;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthStore;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaCollectionSettings;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
+import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaAdminView;
 
 /** Real session/CSRF/controller/storage path; the provider is a local stub, never the Remeha cloud. */
 @Timeout(120)
@@ -241,6 +242,10 @@ class RemehaAdminUiIT {
 		assertTrue(authentication.status().configured());
 		assertFalse(authentication.status().enabled());
 		var savedPage = form(admin);
+		var ready = (RemehaAdminView) savedPage.getModelAndView().getModel().get("adminView");
+		assertEquals("Klaar voor uitlezen", ready.title());
+		assertTrue(ready.canEnable());
+		assertFalse(ready.credentialsOpen());
 		assertSafe(savedPage, admin, output);
 		assertTrue(savedPage.getResponse().getContentAsString().contains("Gevalideerde credentials opgeslagen"));
 		assertTrue(savedPage.getResponse().getContentAsString().contains("Laatste geslaagde dashboardcollectie"));
@@ -271,6 +276,12 @@ class RemehaAdminUiIT {
 		assertEquals(original, context.getBean(RemehaAuthStore.class).read().sealedSecret());
 		assertTrue(authentication.status().enabled());
 		assertEquals(2, provider.calls.get());
+		var replacementFailed = mvc.perform(get(ROOT).param("result", "AUTHENTICATION").session(admin))
+				.andExpect(status().isOk()).andReturn();
+		var failedView = (RemehaAdminView) replacementFailed.getModelAndView().getModel().get("adminView");
+		assertTrue(failedView.credentialsOpen());
+		assertFalse(failedView.canValidate());
+		assertTrue(replacementFailed.getResponse().getContentAsString().contains("gaat uitlezen uit"));
 	}
 
 	@Test
@@ -287,6 +298,9 @@ class RemehaAdminUiIT {
 						.andExpect(header().string("Location", ROOT + "?result=STALE"));
 				var busy = form(admin);
 				assertTrue(((RemehaAuthentication.Status) busy.getModelAndView().getModel().get("remeha")).operationInProgress());
+				var busyView = (RemehaAdminView) busy.getModelAndView().getModel().get("adminView");
+				assertEquals("Aanmelden of vernieuwen bezig", busyView.title());
+				assertTrue(busyView.disablePrimary());
 				assertTrue(busy.getResponse().getContentAsString().contains("tokenvernieuwing bezig"));
 				submit(admin, busy, "validate", "validationNonce")
 						.andExpect(header().string("Location", ROOT + "?result=BUSY"));
@@ -308,6 +322,10 @@ class RemehaAdminUiIT {
 		authentication.authenticationRejected(authentication.status().revision());
 		var page = form(admin);
 		assertTrue(page.getResponse().getContentAsString().contains("Gepauzeerd"));
+		var view = (RemehaAdminView) page.getModelAndView().getModel().get("adminView");
+		assertEquals("Opnieuw aanmelden nodig", view.title());
+		assertTrue(view.credentialsOpen());
+		assertFalse(view.canEnable());
 		submit(admin, page, "enable", "enableNonce")
 				.andExpect(header().string("Location", ROOT + "?result=AUTHENTICATION"));
 		page = form(admin);
@@ -317,6 +335,21 @@ class RemehaAdminUiIT {
 				.andExpect(status().isOk()).andExpect(header().string("HX-Redirect", ROOT + "?result=disable"));
 		assertTrue(authentication.status().authenticationBlocked());
 		assertEquals(1, provider.calls.get());
+	}
+
+	@Test
+	void testFirstSetupPrecedesCollapsedAdvancedSettingsAndProcessWarningDoesNotClaimAvailability() throws Exception {
+		var page = form(login("remeha-ui-admin"));
+		String html = page.getResponse().getContentAsString();
+		var view = (RemehaAdminView) page.getModelAndView().getModel().get("adminView");
+		assertEquals("Nog niet gekoppeld", view.title());
+		assertTrue(view.credentialsPrimary());
+		assertTrue(html.indexOf("id=\"remeha-account\"") < html.indexOf("id=\"remeha-settings\""));
+		assertTrue(html.contains("Ophalen staat uit op deze installatie"));
+		assertFalse(html.contains("id=\"remeha-account-maintenance\""));
+		assertFalse(java.util.regex.Pattern.compile("<details[^>]*\\bopen\\b").matcher(html).find());
+		assertTrue(html.contains("/admin/ui/remeha/disable"), "Disable must still exist in supplementary actions");
+		assertEquals(0, provider.calls.get());
 	}
 
 	private void assertSafe(MvcResult result, MockHttpSession session, CapturedOutput output) throws Exception {
