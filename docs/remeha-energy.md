@@ -1,5 +1,7 @@
 # Herzienbare energieperioden (#150)
 
+Vervolg: [begrijpelijke energiecategorieën, reeksselectie en periodetabel (#169)](remeha-energy-presentation.md).
+
 De nieuwe [instelbare planning en historievoortgang](remeha-scheduling.md)
 vervangt met V18 de hieronder beschreven vaste 900-secondenplanning en het
 terugkerende overlappende lookbackvenster. Opslagsleutels en veilige API-validatie

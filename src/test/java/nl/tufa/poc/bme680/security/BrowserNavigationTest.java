@@ -50,7 +50,7 @@ class BrowserNavigationTest {
 		String remeha = "/dashboard/remeha/YQ/history?selection=ROOM_TEMPERATURE%3AYg&from=2026-10-25T02%3A30"
 				+ "&to=2026-10-25T04%3A00&fromOffset=%2B02%3A00&toOffset=&before=2026-10-25T01%3A00Z";
 		assertEquals(remeha, BrowserNavigation.safeTarget(remeha));
-		String energy = "/dashboard/remeha/YQ/energy?granularity=DAILY&range=7d&fromOffset=&toOffset=";
+		String energy = "/dashboard/remeha/YQ/energy?granularity=DAILY&series=HOT_WATER_DELIVERED&range=7d&fromOffset=&toOffset=";
 		assertEquals(energy, BrowserNavigation.safeTarget(energy));
 		for (String rejected : List.of("https://example.test/dashboard", "//example.test/dashboard",
 				"/dashboard#fragment", "/dashboard/../admin/ui", "/admin/ui/assets/admin.js",

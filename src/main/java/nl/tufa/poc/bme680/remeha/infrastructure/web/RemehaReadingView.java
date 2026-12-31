@@ -71,10 +71,10 @@ public final class RemehaReadingView {
 	public record History(Current current, String key, String name, String metric, String label, String unit,
 			String zone, String from, String to, String nextBefore, List<HistoryRow> rows, Chart chart,
 			Coverage coverage, Overview overview) { }
-	public record EnergyRow(String providerTime, long revision, String collectedAt, List<String> values) { }
+	public record EnergyRow(String providerTime, long revision, String collectedAt, List<String> values, String selectedValue) { }
 	public record Energy(Current current, String key, String name, String granularity, String from, String to,
 			String nextAfter, String outcome, String fetchedAt, String nextAt, String responseCount, List<EnergyRow> rows,
-			String notice) { }
+			String notice, String series, String seriesLabel, String categoryLabel, List<Choice> seriesChoices, RemehaEnergyChart.View chart) { }
 
 	public static Current current(ReadRemeha.Current value) {
 		var snapshot = value.snapshot();
@@ -254,12 +254,17 @@ public final class RemehaReadingView {
 	}
 
 	public static Energy energy(ReadRemeha.Energy energy) {
+		return energy(energy, RemehaEnergySeries.HEATING_CONSUMED);
+	}
+
+	public static Energy energy(ReadRemeha.Energy energy, RemehaEnergySeries series) {
 		var rows = energy.periods().stream().map(stored -> {
 			var sample = stored.sample();
 			var p = sample.period();
 			return new EnergyRow(p.timeStamp().source(), stored.revision(), time(sample.collectedAt()), List.of(
 					exact(p.heatingEnergyConsumed()), exact(p.hotWaterEnergyConsumed()), exact(p.coolingEnergyConsumed()),
-					exact(p.heatingEnergyDelivered()), exact(p.hotWaterEnergyDelivered()), exact(p.coolingEnergyDelivered())));
+					exact(p.heatingEnergyDelivered()), exact(p.hotWaterEnergyDelivered()), exact(p.coolingEnergyDelivered())),
+					exact(series.value(p)));
 		}).toList();
 		var status = energy.status();
 		var latest = current(energy.current());
@@ -273,7 +278,12 @@ public final class RemehaReadingView {
 					case SUCCESS -> "";
 					case EMPTY -> "Remeha gaf bij de laatste energieophaalbeurt geen perioden terug. Dit betekent niet nulverbruik.";
 					default -> "Het ophalen van energiegegevens is niet gelukt. Eerdere opgeslagen perioden blijven zichtbaar.";
-				});
+				}, series.name(), series.label(), switch (energy.granularity()) {
+					case DAILY -> "Uurgegevens (DAILY)";
+					case MONTHLY -> "Daggegevens (MONTHLY)";
+					case YEARLY -> "Maandgegevens (YEARLY)";
+				}, java.util.Arrays.stream(RemehaEnergySeries.values()).map(s -> new Choice(s.name(), s.label())).toList(),
+				RemehaEnergyChart.create(energy.periods(), series));
 	}
 
 	private static String deviceName(Current value, String key) {

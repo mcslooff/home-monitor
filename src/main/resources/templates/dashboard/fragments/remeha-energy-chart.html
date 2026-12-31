@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<figure th:fragment="plot" class="remeha-energy-figure">
+  <p id="remeha-energy-chart-help" class="help">De balken tonen dezelfde reeks en maximaal 64 perioden als de tabel hieronder.
+    Elke providerperiode staat op gelijke afstand: de horizontale as is geen schaal in verstreken tijd.
+    Een kruisje betekent een ontbrekende of lege waarde, niet nul. Een stip op de nullijn betekent werkelijk nul.
+    Volledige originele tijdlabels staan in de tabel. Op smalle schermen kun je de grafiek verschuiven, ook met pijltoetsen na Tab.</p>
+  <div class="chart-scroll" role="region" tabindex="0" aria-label="Energiegrafiek, horizontaal verschuifbaar"
+       aria-describedby="remeha-energy-chart-help">
+    <svg id="remeha-energy-chart" class="remeha-energy-chart" role="img"
+         aria-labelledby="remeha-energy-chart-title" aria-describedby="remeha-energy-chart-description"
+         th:attr="viewBox=${'0 0 ' + energy.chart.width + ' 310'}"
+         th:classappend="${energy.chart.width > 800 ? 'remeha-energy-chart-wide' : ''}">
+      <title id="remeha-energy-chart-title" th:text="${energy.seriesLabel + ' — ' + energy.categoryLabel + ' (kWh)'}"></title>
+      <desc id="remeha-energy-chart-description">Losse opgeslagen providerwaarden, zonder optelling of verbindingslijnen.
+        Ontbrekende providerperioden worden niet verzonnen of met nul aangevuld.</desc>
+      <text x="100" y="18">Energie (kWh)</text>
+      <g th:each="tick : ${energy.chart.values}">
+        <line class="remeha-chart-grid" x1="100" th:attr="x2=${energy.chart.width - 40},y1=${tick.position},y2=${tick.position}"></line>
+        <text x="90" th:attr="y=${tick.position}" text-anchor="end" dominant-baseline="middle" th:text="${tick.label}"></text>
+      </g>
+      <line class="chart-axis" x1="100" y1="30" x2="100" y2="230"></line>
+      <line class="chart-axis" x1="100"
+            th:attr="x2=${energy.chart.width - 40},y1=${energy.chart.baseline},y2=${energy.chart.baseline}"></line>
+      <g th:each="bar : ${energy.chart.bars}">
+        <rect th:if="${bar.available and !bar.zero}" class="remeha-energy-bar" width="12"
+              th:attr="x=${bar.left},y=${bar.y},height=${bar.height}">
+          <title th:text="${bar.title}"></title>
+        </rect>
+        <circle th:if="${bar.zero}" class="chart-point" r="3" th:attr="cx=${bar.x},cy=${energy.chart.baseline}">
+          <title th:text="${bar.title}"></title>
+        </circle>
+        <g th:unless="${bar.available}" class="remeha-energy-missing"
+           th:attr="transform=${'translate(' + bar.x + ' ' + energy.chart.baseline + ')'}">
+          <title th:text="${bar.title}"></title>
+          <path d="M-4 -4 4 4 M-4 4 4 -4"></path>
+        </g>
+      </g>
+      <text th:each="tick : ${energy.chart.labels}" class="remeha-energy-period-label" y="260"
+            th:attr="x=${tick.position},text-anchor=${tick.anchor}"><tspan th:text="${tick.label}"></tspan><tspan dy="18"
+            th:attr="x=${tick.position}" th:text="${tick.detail}"></tspan></text>
+      <text y="302" text-anchor="middle" th:attr="x=${energy.chart.width / 2}">Providerperioden · gelijke afstand, geen lokale kalenderclaim</text>
+    </svg>
+  </div>
+  <figcaption><a href="#remeha-energy-table">Bijbehorende toegankelijke tabel met dezelfde perioden</a>.
+    Niets opgeteld; alleen de laatste opgeslagen revisie per providersleutel.</figcaption>
+</figure>
+</body>
+</html>

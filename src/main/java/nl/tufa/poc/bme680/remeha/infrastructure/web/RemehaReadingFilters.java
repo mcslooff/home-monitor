@@ -24,7 +24,7 @@ public final class RemehaReadingFilters {
 	private RemehaReadingFilters() { }
 
 	public record Preset(String value, String label) { }
-	public record Form(String selection, String metric, String zone, String granularity,
+	public record Form(String selection, String metric, String zone, String granularity, String series,
 			String from, String to, String fromOffset, String toOffset, Instant start, Instant end,
 			String cursor, int maximumDays, List<Preset> presets, Map<String, String> errors) {
 		public boolean valid() { return errors.isEmpty(); }
@@ -43,6 +43,14 @@ public final class RemehaReadingFilters {
 		String metric = "WATER_PRESSURE";
 		String zone = null;
 		String granularity = "DAILY";
+		String series = "HEATING_CONSUMED";
+		if (energy) {
+			try {
+				series = RemehaEnergySeries.valueOf(value(parameters, "series", series)).name();
+			} catch (IllegalArgumentException failure) {
+				errors.put("series", "Kies een geldige energiereeks.");
+			}
+		}
 		try {
 			granularity = Granularity.valueOf(value(parameters, "granularity", "DAILY")).name();
 		} catch (IllegalArgumentException failure) {
@@ -131,7 +139,7 @@ public final class RemehaReadingFilters {
 					case "180d" -> maximum >= 180;
 					default -> maximum >= 730;
 				}).toList();
-		return new Form(metric + (zone == null ? "" : ":" + zone), metric, zone, granularity,
+		return new Form(metric + (zone == null ? "" : ":" + zone), metric, zone, granularity, series,
 				from, to, fromOffset, toOffset, start, end, cursor, maximum, presets, Map.copyOf(errors));
 	}
 

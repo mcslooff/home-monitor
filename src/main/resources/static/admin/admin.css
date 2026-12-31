@@ -84,6 +84,15 @@ a.reading-tile:hover { border-color: var(--reading-accent, var(--accent)); backg
 .remeha-history-figure figcaption { margin-top: .5rem; font-size: .9rem; }
 .remeha-history-figure .history-chart { font-size: 14px; min-width: 50rem; }
 .remeha-chart-grid { stroke: #d7dfe9; stroke-width: 1; }
+.remeha-energy-figure { margin: 1.25rem 0; min-width: 0; }
+.remeha-energy-chart { display: block; width: 100%; min-width: 50rem; font-size: 14px; }
+.remeha-energy-chart-wide { min-width: 90rem; }
+.remeha-energy-bar { fill: #145ac1; }
+.remeha-energy-missing { stroke: #8a5700; stroke-width: 2; }
+.remeha-energy-figure figcaption { margin-top: .5rem; font-size: .9rem; }
+.remeha-energy #remeha-energy-table { table-layout: fixed; }
+.remeha-energy #remeha-energy-table th, .remeha-energy #remeha-energy-table td { overflow-wrap: anywhere; padding: .7rem .5rem; }
+.remeha-energy #remeha-energy-table th:first-child { width: 60%; }
 .chart-range { stroke: #9c2525; stroke-width: 2; }
 #history-view { overflow-wrap: anywhere; min-width: 0; }
 .account-summary { margin-bottom: 1.25rem; }
