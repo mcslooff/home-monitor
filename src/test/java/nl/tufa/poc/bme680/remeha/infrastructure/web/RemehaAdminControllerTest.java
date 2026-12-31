@@ -14,6 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.time.Clock;
+import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +38,8 @@ class RemehaAdminControllerTest {
 	private final RemehaAuthentication authentication = mock(RemehaAuthentication.class);
 	private final RemehaCollector collector = mock(RemehaCollector.class);
 	private final RemehaCollectionSettingsStore settings = mock(RemehaCollectionSettingsStore.class);
-	private final RemehaAdminController controller = new RemehaAdminController(authentication, collector, new AdminFormNonces(), settings);
+	private final RemehaAdminController controller = new RemehaAdminController(authentication, collector, new AdminFormNonces(), settings,
+			Clock.fixed(Instant.parse("2026-12-30T12:00:00Z"), ZoneOffset.UTC));
 	private final MockHttpSession session = new MockHttpSession();
 
 	@BeforeEach
@@ -71,6 +74,21 @@ class RemehaAdminControllerTest {
 		assertTrue(model.get("collectionOutcome").toString().contains("geen nieuwe versheidsclaim"));
 		assertEquals(false, model.get("collectorAvailable"));
 		assertFalse(model.toString().contains("fixture-source"));
+		assertEquals(true, model.get("collectionWarning"));
+	}
+
+	@Test
+	void testAvailableCollectorAndConsentDoNotClaimHealthOrStartAuthenticationOnGet() {
+		when(authentication.status()).thenReturn(new RemehaAuthentication.Status(7, true, true, false,
+				Instant.EPOCH, Instant.parse("2026-12-28T12:00:00Z"), null, false));
+		when(collector.available()).thenReturn(true);
+		var model = page();
+		var view = (RemehaAdminView) model.get("adminView");
+		assertEquals("Uitlezen ingeschakeld", view.title());
+		assertFalse(view.credentialsOpen());
+		assertEquals(true, model.get("collectorAvailable"));
+		verify(authentication, never()).validateAndSave(anyLong(), anyString(), anyString());
+		verify(authentication, never()).setEnabled(anyLong(), anyBoolean());
 	}
 
 	@Test

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="credentials" aria-labelledby="remeha-credentials-title">
+  <h2 id="remeha-credentials-title" th:text="${remeha.configured() ? 'Opnieuw aanmelden of account vervangen' : 'Account koppelen'}"></h2>
+  <p>Gebruik je Remeha Home-account. Elke verzending doet één bewuste aanmeldpoging, zonder automatisch opnieuw te proberen.</p>
+  <p th:if="${remeha.configured()}" class="notice" id="remeha-replacement-warning">
+    Na succesvol opnieuw aanmelden worden de opgeslagen accountgegevens vervangen en <strong>gaat uitlezen uit</strong>.
+    Je moet daarna opnieuw afzonderlijk toestemming geven. Bij een afgewezen aanmelding blijven de oude gegevens en toestemming behouden.
+    Is de opslaguitkomst onzeker, controleer dan eerst de actuele status.
+  </p>
+  <p th:unless="${remeha.configured()}">Na succesvol koppelen staan de accountgegevens versleuteld opgeslagen.
+    Uitlezen blijft uit tot je het zelf inschakelt.</p>
+  <p th:if="${adminView.waiting}">Wacht tot <strong th:text="${nextAttemptAt}"></strong> voordat je opnieuw aanmeldt.
+    Vernieuw daarna de status; er wordt niet automatisch opnieuw geprobeerd.</p>
+  <form method="post" th:action="@{/admin/ui/remeha/validate}" autocomplete="off" data-once="true" data-sensitive-form>
+    <input type="hidden" name="nonce" th:value="${validationNonce}">
+    <input type="hidden" name="revision" th:value="${remeha.revision()}">
+    <fieldset th:disabled="${!adminView.canValidate}">
+      <legend>Remeha-accountgegevens</legend>
+      <div class="field"><label for="remeha-account">Remeha-account (e-mailadres)</label>
+        <input id="remeha-account" name="account" type="email" autocomplete="off" spellcheck="false"
+               autocapitalize="off" maxlength="254" th:value="${account}" required></div>
+      <div class="field"><label for="remeha-password">Remeha-wachtwoord</label>
+        <input id="remeha-password" name="password" type="password" autocomplete="new-password" maxlength="1024" required></div>
+      <button type="submit" class="primary" th:disabled="${!adminView.canValidate}"
+              th:text="${remeha.configured() ? 'Opnieuw aanmelden en opslaan' : 'Account koppelen'}"></button>
+    </fieldset>
+  </form>
+  <p class="help">Alleen dit e-mailadres blijft als geheugensteuntje in je huidige beheersessie staan, tot uitloggen.
+    Wachtwoord en tokens worden nooit teruggetoond. Een nieuw formulier heeft altijd een leeg wachtwoordveld.</p>
+</section>
+<div th:fragment="disable">
+  <p th:if="${remeha.operationInProgress()}">Uitschakelen maakt ook de lopende aanmelding of tokenvernieuwing ongeldig.
+    Een late reactie kan dan geen nieuwe gegevens opslaan of uitlezen inschakelen.</p>
+  <form method="post" th:action="@{/admin/ui/remeha/disable}" data-once="true">
+    <input type="hidden" name="nonce" th:value="${disableNonce}">
+    <input type="hidden" name="revision" th:value="${remeha.revision()}">
+    <button type="submit">Uitlezen uitschakelen</button>
+  </form>
+</div>
+<form th:fragment="settings" method="post" th:action="@{/admin/ui/remeha/settings}" data-once="true">
+  <input type="hidden" name="nonce" th:value="${settingsNonce}">
+  <input type="hidden" name="revision" th:value="${collectionSettings.revision()}">
+  <fieldset>
+    <legend>Hoe vaak gegevens ophalen</legend>
+    <div class="field"><label for="remeha-dashboard-minutes">Apparaatwaarden — interval in minuten (standaard 10)</label>
+      <input id="remeha-dashboard-minutes" name="dashboardMinutes" type="number" min="1" max="1440"
+             th:value="${collectionSettings.dashboardMinutes()}" required></div>
+    <div class="field"><label for="remeha-daily-minutes">DAILY — uurgegevens: interval in minuten (standaard 60)</label>
+      <input id="remeha-daily-minutes" name="dailyMinutes" type="number" min="60" max="10080"
+             th:value="${collectionSettings.dailyMinutes()}" required></div>
+    <div class="field"><label for="remeha-monthly-minutes">MONTHLY — daggegevens: interval in minuten (standaard 1440)</label>
+      <input id="remeha-monthly-minutes" name="monthlyMinutes" type="number" min="60" max="43200"
+             th:value="${collectionSettings.monthlyMinutes()}" required></div>
+    <div class="field"><label for="remeha-yearly-minutes">YEARLY — maandgegevens: interval in minuten (standaard 1440)</label>
+      <input id="remeha-yearly-minutes" name="yearlyMinutes" type="number" min="60" max="43200"
+             th:value="${collectionSettings.yearlyMinutes()}" required></div>
+  </fieldset>
+  <fieldset>
+    <legend>Wachten op verwerking door Remeha</legend>
+    <div class="field"><label for="remeha-delay-minutes">Verwerkingsmarge in minuten (standaard 60)</label>
+      <input id="remeha-delay-minutes" name="processingDelayMinutes" type="number" min="60" max="2880"
+             th:value="${collectionSettings.processingDelayMinutes()}" required></div>
+  </fieldset>
+  <fieldset>
+    <legend>Eerste historische ophaalperiode</legend>
+    <div class="field"><label for="remeha-daily-history">DAILY-historie in dagen (maximaal 15)</label>
+      <input id="remeha-daily-history" name="dailyHistoryDays" type="number" min="1" max="15"
+             th:value="${collectionSettings.dailyHistoryDays()}" required></div>
+    <div class="field"><label for="remeha-monthly-history">MONTHLY-historie in maanden (maximaal 18)</label>
+      <input id="remeha-monthly-history" name="monthlyHistoryMonths" type="number" min="1" max="18"
+             th:value="${collectionSettings.monthlyHistoryMonths()}" required></div>
+  </fieldset>
+  <button type="submit">Ophaalperioden opslaan</button>
+</form>
+</body>
+</html>

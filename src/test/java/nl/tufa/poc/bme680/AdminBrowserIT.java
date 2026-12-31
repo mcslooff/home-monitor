@@ -90,6 +90,7 @@ class AdminBrowserIT {
 							"mqtt.broker.host=127.0.0.1", "mqtt.broker.port=" + port,
 							"mqtt.consumer.enabled=false", "mqtt.producer.enabled=false",
 							"remeha.key-file=",
+							"remeha.collection.enabled=false",
 							"camel.component.paho.broker-url=tcp://127.0.0.1:" + port,
 							"BOOTSTRAP_ADMIN_USERNAME=" + username, "BOOTSTRAP_ADMIN_PASSWORD=" + password)
 							.applyTo(context))
@@ -158,6 +159,13 @@ class AdminBrowserIT {
 					assertRenderedTitlesAndLabels(page);
 					assertEquals("", page.locator("#remeha-account").inputValue());
 					assertEquals("", page.locator("#remeha-password").inputValue());
+					assertNull(page.locator("#remeha-settings").getAttribute("open"));
+					assertRemehaAdminLayout(page, "first-setup", javascript);
+					page.locator("#remeha-settings > summary").focus();
+					page.keyboard().press("Enter");
+					assertTrue(page.locator("#remeha-dashboard-minutes").isVisible());
+					assertTrue(page.locator("#remeha-daily-history").isVisible());
+					page.locator("#remeha-settings > summary").press("Enter");
 					if (javascript) {
 						page.locator("#remeha-account").fill(account);
 						page.locator("#remeha-password").fill(secret);
@@ -175,7 +183,7 @@ class AdminBrowserIT {
 					}
 					page.locator("#remeha-account").fill(account);
 					page.locator("#remeha-password").fill(secret);
-					button(page, "Valideren en opslaan").click();
+					button(page, "Account koppelen").click();
 					page.waitForURL("**/admin/ui/remeha?result=KEY");
 					assertTrue(page.locator("#remeha-feedback").textContent().contains("encryptiesleutel"));
 					assertEquals(account, page.locator("#remeha-account").inputValue());
@@ -190,6 +198,7 @@ class AdminBrowserIT {
 					}
 					assertNull(application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthStore.class)
 							.read().sealedSecret());
+					assertRemehaMaintenanceStates(page, javascript);
 					logout(page);
 					login(page);
 					page.navigate(base + "/admin/ui/remeha");
@@ -197,6 +206,71 @@ class AdminBrowserIT {
 				}
 			}
 		});
+	}
+
+	private void assertRemehaMaintenanceStates(Page page, boolean javascript) throws Exception {
+		assertTrue(database.isDisposable());
+		assertFalse(application.getBean(nl.tufa.poc.bme680.remeha.application.RemehaCollector.class).available());
+		var jdbc = new org.springframework.jdbc.core.JdbcTemplate(database.dataSource());
+		String[] fields = {"revision", "sealed_secret", "enabled", "authentication_blocked", "next_attempt_ms",
+				"validated_at_ms", "lease_owner", "lease_until_ms", "failures", "last_failure"};
+		var before = jdbc.queryForMap("SELECT " + String.join(",", fields) + " FROM remeha_authentication WHERE id=1");
+		try {
+			// Presentation fixtures only: worker disabled, no cloud login or secret decryption.
+			jdbc.update("""
+					UPDATE remeha_authentication SET revision=revision+1,sealed_secret='synthetic-browser-state',
+					enabled=TRUE,authentication_blocked=FALSE,next_attempt_ms=0,lease_owner=NULL,lease_until_ms=0 WHERE id=1
+					""");
+			page.navigate(base + "/admin/ui/remeha");
+			heading(page, "Uitlezen ingeschakeld").waitFor();
+			assertNull(page.locator("#remeha-account-maintenance").getAttribute("open"));
+			assertFalse(page.locator("#remeha-password").isVisible());
+			assertTrue(button(page, "Uitlezen uitschakelen").isVisible());
+			assertRemehaAdminLayout(page, "consent-enabled", javascript);
+			page.locator("#remeha-account-maintenance > summary").focus();
+			page.keyboard().press("Enter");
+			assertTrue(page.locator("#remeha-password").isVisible());
+			assertTrue(page.locator("#remeha-replacement-warning").innerText().contains("gaat uitlezen uit"));
+			assertEquals("", page.locator("#remeha-password").inputValue());
+			jdbc.update("UPDATE remeha_authentication SET enabled=FALSE,revision=revision+1 WHERE id=1");
+			page.reload();
+			heading(page, "Klaar voor uitlezen").waitFor();
+			assertTrue(button(page, "Uitlezen inschakelen").isVisible());
+			jdbc.update("""
+					UPDATE remeha_authentication SET authentication_blocked=TRUE,next_attempt_ms=?,revision=revision+1 WHERE id=1
+					""", Instant.now().plusSeconds(120).toEpochMilli());
+			page.reload();
+			heading(page, "Opnieuw aanmelden nodig").waitFor();
+			assertTrue(page.locator("#remeha-account-maintenance").getAttribute("open") != null);
+			assertTrue(button(page, "Opnieuw aanmelden en opslaan").isDisabled());
+			assertTrue(page.content().contains("Uit- en inschakelen"));
+			assertRemehaAdminLayout(page, "blocked", javascript);
+			jdbc.update("""
+					UPDATE remeha_authentication SET lease_owner='synthetic-browser-state',lease_until_ms=?,revision=revision+1 WHERE id=1
+					""", Instant.now().plusSeconds(120).toEpochMilli());
+			page.reload();
+			heading(page, "Aanmelden of vernieuwen bezig").waitFor();
+			assertTrue(button(page, "Uitlezen uitschakelen").isVisible());
+			assertFalse(button(page, "Uitlezen uitschakelen").isDisabled());
+			assertRemehaAdminLayout(page, "busy-consent-off", javascript);
+		} finally {
+			String assignments = java.util.Arrays.stream(fields).map(field -> field + "=?")
+					.collect(java.util.stream.Collectors.joining(","));
+			jdbc.update("UPDATE remeha_authentication SET " + assignments + " WHERE id=1",
+					java.util.Arrays.stream(fields).map(before::get).toArray());
+		}
+	}
+
+	private void assertRemehaAdminLayout(Page page, String state, boolean javascript) throws Exception {
+		var directory = java.nio.file.Path.of("target/ui-review/remeha168");
+		java.nio.file.Files.createDirectories(directory);
+		for (int width : new int[]{1440, 390, 320}) {
+			page.setViewportSize(width, 900);
+			assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+			assertRenderedTitlesAndLabels(page);
+			page.screenshot(new Page.ScreenshotOptions().setFullPage(true).setPath(
+					directory.resolve(state + "-" + width + (javascript ? "-js.png" : "-nojs.png"))));
+		}
 	}
 
 	@Test

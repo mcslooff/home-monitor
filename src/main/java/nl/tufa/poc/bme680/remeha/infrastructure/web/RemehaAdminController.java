@@ -1,6 +1,7 @@
 package nl.tufa.poc.bme680.remeha.infrastructure.web;
 
 import java.time.Instant;
+import java.time.Clock;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
@@ -39,6 +40,7 @@ public class RemehaAdminController {
 	private final RemehaCollector collector;
 	private final AdminFormNonces nonces;
 	private final RemehaCollectionSettingsStore settings;
+	private final Clock clock;
 
 	@GetMapping
 	public String page(@RequestParam(defaultValue = "") String result, Model model,
@@ -46,8 +48,13 @@ public class RemehaAdminController {
 		response.setHeader("Cache-Control", "no-store");
 		var status = authentication.status();
 		model.addAttribute("remeha", status);
+		model.addAttribute("adminView", RemehaAdminView.of(status, clock.instant(), result));
 		var collection = collector.status();
 		model.addAttribute("collectorAvailable", collector.available());
+		model.addAttribute("collectionWarning", switch (collection.outcome()) {
+			case AUTHENTICATION, RATE_LIMIT, REMOTE, TRANSPORT, RESPONSE, STORAGE -> true;
+			default -> false;
+		});
 		model.addAttribute("collectionOutcome", collectionMessage(collection.outcome()));
 		model.addAttribute("collectionAttemptedAt", time(collection.attemptedAt()));
 		model.addAttribute("collectionSucceededAt", time(collection.succeededAt()));
@@ -163,8 +170,8 @@ public class RemehaAdminController {
 
 	private String message(String code) {
 		return switch (code) {
-			case "settings" -> "De ophaalperioden zijn opgeslagen. Toestemming en credentials zijn niet gewijzigd.";
-			case "validate" -> "De credentials zijn gevalideerd en opgeslagen. Uitlezen staat uit; schakel dit afzonderlijk in.";
+			case "settings" -> "De ophaalperioden zijn opgeslagen. Toestemming en accountgegevens zijn niet gewijzigd.";
+			case "validate" -> "Het account is gekoppeld en veilig opgeslagen. Uitlezen staat uit; schakel dit afzonderlijk in.";
 			case "enable" -> "Toestemming voor periodiek uitlezen is ingeschakeld. Bekijk hieronder de actuele stand.";
 			case "disable" -> "Uitlezen is uitgeschakeld. Een late validatie- of refreshreactie kan dit niet opnieuw inschakelen.";
 			case "INPUT" -> "Controleer de ingevoerde waarden en toegestane grenzen. Open bij een ongeldig formulier de pagina opnieuw.";

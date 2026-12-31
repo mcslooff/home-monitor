@@ -1,5 +1,9 @@
 # Remeha-beheerinterface (#141)
 
+Vervolg: [taakgerichte ordening van koppelen, uitlezen en herstellen (#168)](remeha-admin-flow.md).
+De onderstaande basiscontracten blijven gelden; de schermindeling en
+actielabels zijn in die vervolgstap vereenvoudigd.
+
 Vervolg: [opgeslagen Remeha-waarden en historie (#151)](remeha-presentation.md)
 zijn een afzonderlijke USER-weergave. Beheer en uitleestoestemming blijven
 ADMIN-only; de leesweergave start geen providerrequests.
