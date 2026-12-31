@@ -88,13 +88,23 @@ def recreation_command(source, candidate, image, env_file):
     return command
 
 
+def ordered_mounts(mounts):
+    destinations = [mount.get("Destination") for mount in mounts]
+    require(all(isinstance(destination, str) and destination.startswith("/") for destination in destinations)
+            and len(destinations) == len(set(destinations)),
+            "Mount destinations must be unique absolute paths.")
+    # Inspect may reorder disjoint mounts after container creation/restart.
+    # Preserve the complete mount dictionaries: only array ordering is irrelevant.
+    return sorted(mounts, key=lambda mount: mount["Destination"])
+
+
 def verify_configuration(source, candidate):
     differences = ["Config." + f for f in CONFIG_FIELDS if source["Config"].get(f) != candidate["Config"].get(f)]
     differences += ["HostConfig." + f for f in HOST_FIELDS
                     if source["HostConfig"].get(f) != candidate["HostConfig"].get(f)]
     if sorted(source["Config"]["Env"]) != sorted(candidate["Config"]["Env"]):
         differences.append("Env")
-    if source["Mounts"] != candidate["Mounts"]:
+    if ordered_mounts(source["Mounts"]) != ordered_mounts(candidate["Mounts"]):
         differences.append("Mounts")
     require(not differences, "Candidate runtime differs: " + ", ".join(differences))
 

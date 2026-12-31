@@ -47,7 +47,7 @@ public class RemehaReadController {
 				? readings.history(current, key, filters.metric(), filters.zone(),
 						filters.start().toString(), filters.end().toString(), null, filters.cursor())
 				: new ReadRemeha.History(current, key, RemehaReadingMetric.valueOf(filters.metric()), filters.zone(),
-						current.renderedAt(), current.renderedAt(), new RemehaSnapshotPage(List.of(), null));
+						current.renderedAt(), current.renderedAt(), new RemehaSnapshotPage(List.of(), null), null);
 		if (!filters.valid()) response.setStatus(400);
 		model.addAttribute("filters", filters);
 		model.addAttribute("history", RemehaReadingView.history(history));

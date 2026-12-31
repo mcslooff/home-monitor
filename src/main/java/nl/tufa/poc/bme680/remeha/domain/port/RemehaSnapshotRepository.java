@@ -5,6 +5,8 @@ import java.util.Optional;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotPage;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaOverviewWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotOverview;
 
 public interface RemehaSnapshotRepository {
 	enum StoreResult { STORED, REPLAY }
@@ -16,4 +18,7 @@ public interface RemehaSnapshotRepository {
 	Optional<RemehaSnapshot> latest(String sourceId);
 
 	RemehaSnapshotPage history(RemehaSnapshotWindow window);
+
+	/** All snapshots in the selected window within fixed budgets, or an explicit refusal without payload reads. */
+	RemehaSnapshotOverview overview(RemehaOverviewWindow window);
 }

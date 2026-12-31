@@ -20,6 +20,9 @@ import lombok.RequiredArgsConstructor;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotPage;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaOverviewWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotOverview;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotOverview.Status;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotFailure.Reason;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository;
@@ -99,6 +102,57 @@ public class JdbcRemehaSnapshotRepository implements RemehaSnapshotRepository {
 	@Override
 	public RemehaSnapshotPage history(RemehaSnapshotWindow window) {
 		return read(() -> page(window));
+	}
+
+	@Override
+	public RemehaSnapshotOverview overview(RemehaOverviewWindow window) {
+		return read(() -> {
+			var from = window.from();
+			var to = window.to();
+			// Metadata first, in the same repeatable-read transaction as the payload batch.
+			var headers = jdbc.query("""
+					SELECT collected_second,collected_nano,payload_bytes FROM remeha_dashboard_snapshot
+					WHERE source_id=?
+					AND (collected_second>? OR (collected_second=? AND collected_nano>=?))
+					AND (collected_second<? OR (collected_second=? AND collected_nano<?))
+					ORDER BY collected_second DESC,collected_nano DESC LIMIT ?
+					""", (r, i) -> new Header(Instant.ofEpochSecond(r.getLong(1), r.getInt(2)), r.getInt(3)),
+					source(window.sourceId()), from.getEpochSecond(), from.getEpochSecond(), from.getNano(),
+					to.getEpochSecond(), to.getEpochSecond(), to.getNano(), RemehaOverviewWindow.MAX_SNAPSHOTS + 1);
+			if (headers.size() > RemehaOverviewWindow.MAX_SNAPSHOTS) {
+				return new RemehaSnapshotOverview(Status.ROW_LIMIT, List.of());
+			}
+			long bytes = 0;
+			for (var header : headers) {
+				if (header.bytes() < 2 || header.bytes() > RemehaSnapshotCodec.MAX_BYTES) {
+					throw new RemehaSnapshotFailure(Reason.CORRUPT);
+				}
+				bytes += header.bytes();
+			}
+			if (bytes > RemehaOverviewWindow.MAX_BYTES) {
+				return new RemehaSnapshotOverview(Status.BYTE_LIMIT, List.of());
+			}
+			if (headers.isEmpty()) return new RemehaSnapshotOverview(Status.COMPLETE, List.of());
+			var rows = jdbc.query("""
+					SELECT collected_second,collected_nano,encoding_version,payload FROM remeha_dashboard_snapshot
+					WHERE source_id=?
+					AND (collected_second>? OR (collected_second=? AND collected_nano>=?))
+					AND (collected_second<? OR (collected_second=? AND collected_nano<?))
+					ORDER BY collected_second DESC,collected_nano DESC LIMIT ?
+					""", (r, i) -> {
+						byte[] payload = r.getBytes(4);
+						var at = Instant.ofEpochSecond(r.getLong(1), r.getInt(2));
+						if (i >= headers.size() || payload == null || payload.length != headers.get(i).bytes()
+								|| !at.equals(headers.get(i).collected())) {
+							throw new RemehaSnapshotFailure(Reason.CORRUPT);
+						}
+						return codec.decode(window.sourceId(), at, r.getInt(3), payload);
+					},
+					source(window.sourceId()), from.getEpochSecond(), from.getEpochSecond(), from.getNano(),
+					to.getEpochSecond(), to.getEpochSecond(), to.getNano(), RemehaOverviewWindow.MAX_SNAPSHOTS);
+			if (rows.size() != headers.size()) throw new RemehaSnapshotFailure(Reason.CORRUPT);
+			return new RemehaSnapshotOverview(Status.COMPLETE, rows);
+		});
 	}
 
 	private RemehaSnapshotPage page(RemehaSnapshotWindow window) {

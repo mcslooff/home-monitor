@@ -17,6 +17,8 @@ import nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingMetric;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotPage;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaOverviewWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotOverview;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionSettingsStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaEnergyRepository;
@@ -36,7 +38,7 @@ public final class ReadRemeha {
 	public record Current(RemehaCollectionStore.Status status, RemehaSnapshot snapshot, Instant renderedAt,
 			Duration staleAfter, boolean processAvailable) { }
 	public record History(Current current, String key, RemehaReadingMetric metric, String zoneKey,
-			Instant from, Instant to, RemehaSnapshotPage page) { }
+			Instant from, Instant to, RemehaSnapshotPage page, RemehaSnapshotOverview overview) { }
 	public record Energy(Current current, String key, Granularity granularity, Instant from, Instant to,
 			List<RemehaEnergyRepository.Stored> periods, RemehaEnergyRepository.PollStatus status, Instant nextAfter) {
 		public Energy { periods = List.copyOf(periods); }
@@ -78,7 +80,8 @@ public final class ReadRemeha {
 		var window = window(from, to, range, 1, HISTORY_MAXIMUM_DAYS);
 		var cursor = before == null ? null : boundary(before);
 		var page = snapshots.history(new RemehaSnapshotWindow(current.status().sourceId(), window[0], window[1], cursor, 20));
-		return new History(current, key, metric, zoneKey, window[0], window[1], page);
+		var overview = snapshots.overview(new RemehaOverviewWindow(current.status().sourceId(), window[0], window[1]));
+		return new History(current, key, metric, zoneKey, window[0], window[1], page, overview);
 	}
 
 	public Energy energy(String key, String granularityName, String from, String to, String after) {

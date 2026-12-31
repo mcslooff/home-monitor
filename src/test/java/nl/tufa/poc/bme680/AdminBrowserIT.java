@@ -262,7 +262,7 @@ class AdminBrowserIT {
 			credentials.add(password);
 			application.getBean(UserAdministrationService.class).create(name, password, true, Set.of(Role.USER));
 			var source = application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionStore.class).status().sourceId();
-			var dashboard = new nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaResponseReader().dashboard("""
+			String fixture = """
 					{"appliances":[{"applianceId":"browser-fixture","houseName":"Browser Remeha fixture",
 					"waterPressure":1.75,"applianceOnline":false,"operatingMode":"heating",
 					"climateZones":[{"climateZoneId":"living","applianceId":"browser-fixture","name":"Woonkamer",
@@ -270,9 +270,17 @@ class AdminBrowserIT {
 					 {"climateZoneId":"bedroom","applianceId":"browser-fixture","name":"Slaapkamer","setPoint":18}],
 					"hotWaterZones":[{"hotWaterZoneId":"water","applianceId":"browser-fixture","name":"Boiler",
 					  "dhwTemperature":null,"targetSetpoint":60}]}]}
-					""".getBytes(java.nio.charset.StandardCharsets.UTF_8), java.time.Instant.now().minusSeconds(60));
-			application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository.class)
-					.store(new nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot(source, dashboard));
+					""";
+			var reader = new nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaResponseReader();
+			var snapshotStore = application.getBean(nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository.class);
+			var sampledAt = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).minusSeconds(60);
+			for (int i = 23; i >= 0; i--) {
+				String json = fixture.replace("\"waterPressure\":1.75", "\"waterPressure\":" + (i == 9 ? "null" : i == 21 ? "4.5" : "1.75"))
+						.replace("\"setPoint\":18", "\"setPoint\":" + (i == 21 ? "23" : "18"));
+				var at = sampledAt.minusSeconds(i * 600L + (i >= 12 ? 2400 : 0));
+				snapshotStore.store(new nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshot(source,
+						reader.dashboard(json.getBytes(java.nio.charset.StandardCharsets.UTF_8), at)));
+			}
 			for (boolean javascript : new boolean[]{true, false}) {
 				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
 						var coverage = BrowserJavascriptCoverage.capture(context)) {
@@ -299,14 +307,23 @@ class AdminBrowserIT {
 					assertRemehaLayout(page, "detail", javascript);
 					page.locator(".remeha-key-values a").filter(new Locator.FilterOptions().setHasText("Waterdruk")).click();
 					heading(page, "Remeha — numerieke historie").waitFor();
-					assertEquals(1, page.locator("#remeha-history-table tbody tr").count());
-					assertEquals(1, page.locator("svg.history-chart circle").count());
+					assertEquals(20, page.locator("#remeha-history-table tbody tr").count());
+					assertEquals(23, page.locator("svg.history-chart circle").count());
 					assertRenderedTitlesAndLabels(page);
+					assertKeyboardChartScroll(page);
+					page.locator("#remeha-overview-points summary").click();
+					assertTrue(page.locator("#remeha-overview-table").isVisible());
+					assertEquals(24, page.locator("#remeha-overview-table tbody tr").count());
+					page.locator("#remeha-overview-points summary").click();
 					String bedroom = "SET_POINT:" + nl.tufa.poc.bme680.remeha.domain.model.RemehaReadingKey.of("bedroom");
 					page.locator("#remeha-metric").selectOption(bedroom);
 					button(page, "Laatste 7 dagen").click();
 					assertTrue(page.content().contains("Klimaatzone · Slaapkamer"));
 					assertEquals(bedroom, page.locator("#remeha-metric").inputValue());
+					var localTime = java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME.withZone(java.time.ZoneId.of("Europe/Amsterdam"));
+					page.locator("#remeha-history-from").fill(localTime.format(sampledAt.minusSeconds(6 * 3600)));
+					page.locator("#remeha-history-to").fill(localTime.format(sampledAt.plusSeconds(60)));
+					button(page, "Gekozen datums tonen").click();
 					assertRemehaLayout(page, "history", javascript);
 					page.locator("#remeha-history-from").fill("2026-03-29T02:30");
 					page.locator("#remeha-history-to").fill("2026-03-30T00:00");
@@ -363,7 +380,8 @@ class AdminBrowserIT {
 
 	private void assertRemehaLayout(Page page, String screen, boolean javascript) throws Exception {
 		var directory = java.nio.file.Path.of("target/ui-review",
-				screen.equals("overview") || screen.equals("detail") ? "remeha165" : "remeha166");
+				screen.equals("overview") || screen.equals("detail") ? "remeha165"
+						: screen.equals("history") ? "remeha167" : "remeha166");
 		java.nio.file.Files.createDirectories(directory);
 		for (int width : new int[]{1440, 390, 320}) {
 			page.setViewportSize(width, 900);

@@ -75,6 +75,11 @@ a.reading-tile:hover { border-color: var(--reading-accent, var(--accent)); backg
 .chart-axis { stroke: #526277; stroke-width: 1; }
 .chart-line { fill: none; stroke: #145ac1; stroke-width: 2; }
 .chart-point { fill: #145ac1; }
+.remeha-history-figure { margin: 1.25rem 0; min-width: 0; }
+.remeha-history-figure .chart-scroll { margin-top: .75rem; }
+.remeha-history-figure figcaption { margin-top: .5rem; font-size: .9rem; }
+.remeha-history-figure .history-chart { font-size: 14px; min-width: 50rem; }
+.remeha-chart-grid { stroke: #d7dfe9; stroke-width: 1; }
 .chart-range { stroke: #9c2525; stroke-width: 2; }
 #history-view { overflow-wrap: anywhere; min-width: 0; }
 .account-summary { margin-bottom: 1.25rem; }

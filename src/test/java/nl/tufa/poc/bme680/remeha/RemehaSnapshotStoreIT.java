@@ -41,6 +41,8 @@ import nl.tufa.poc.bme680.DatabaseFixture;
 import nl.tufa.poc.bme680.DatabaseFixtureExtension;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaField.Presence;
 import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaOverviewWindow;
+import nl.tufa.poc.bme680.remeha.domain.model.RemehaSnapshotOverview.Status;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotFailure.Reason;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository.StoreResult;
@@ -200,6 +202,12 @@ class RemehaSnapshotStoreIT {
 				window.from().getEpochSecond(), window.from().getEpochSecond(), window.from().getNano(),
 				window.to().getEpochSecond(), window.to().getEpochSecond(), window.to().getNano());
 		assertEquals("PRIMARY", plan.getFirst().get("key"));
+		jdbc.queries.set(0);
+		var overview = repository.overview(new RemehaOverviewWindow(window.sourceId(), window.from(), window.to()));
+		assertEquals(Status.COMPLETE, overview.status());
+		assertEquals(List.of(NOW.plusNanos(3), NOW.plusNanos(2), NOW.plusNanos(1)),
+				overview.snapshots().stream().map(s -> s.dashboard().collectedAt()).toList());
+		assertEquals(2, jdbc.queries.get());
 	}
 
 	@Test
@@ -222,6 +230,32 @@ class RemehaSnapshotStoreIT {
 		assertTrue(page.snapshots().size() < 10);
 		long rowBytes = jdbc.queryForObject("SELECT MAX(payload_bytes) FROM remeha_dashboard_snapshot", Long.class);
 		assertTrue(rowBytes * page.snapshots().size() <= JdbcRemehaSnapshotRepository.MAX_PAGE_BYTES);
+		jdbc.queries.set(0);
+		var overview = repository.overview(new RemehaOverviewWindow("fixture-source", NOW, NOW.plusSeconds(20)));
+		assertEquals(Status.BYTE_LIMIT, overview.status());
+		assertTrue(overview.snapshots().isEmpty());
+		assertEquals(1, jdbc.queries.get(), "An over-budget overview must not read any payload batch");
+	}
+
+	@Test
+	void testOverviewAtRowBudgetIsCompleteAndOneMoreRowRefusesBeforePayloadReads() {
+		for (int i = 0; i < RemehaOverviewWindow.MAX_SNAPSHOTS; i++) {
+			repository.store(RemehaSnapshotFixtures.json("{\"appliances\":[{\"applianceId\":\"fixture\",\"waterPressure\":1.8}]}",
+					NOW.plusSeconds(i)));
+		}
+		var window = new RemehaOverviewWindow("fixture-source", NOW, NOW.plusSeconds(2000));
+		jdbc.queries.set(0);
+		long started = System.nanoTime();
+		var overview = repository.overview(window);
+		System.out.println("Exact 1536-snapshot overview read ms: " + (System.nanoTime() - started) / 1_000_000);
+		assertEquals(Status.COMPLETE, overview.status());
+		assertEquals(RemehaOverviewWindow.MAX_SNAPSHOTS, overview.snapshots().size());
+		assertEquals(2, jdbc.queries.get());
+		repository.store(RemehaSnapshotFixtures.json("{\"appliances\":[]}", NOW.plusSeconds(1536)));
+		jdbc.queries.set(0);
+		assertEquals(Status.ROW_LIMIT, repository.overview(window).status());
+		assertEquals(1, jdbc.queries.get());
+		assertEquals(Status.COMPLETE, repository.overview(new RemehaOverviewWindow("other-source", window.from(), window.to())).status());
 	}
 
 	@Test

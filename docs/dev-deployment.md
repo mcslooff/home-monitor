@@ -54,6 +54,9 @@ Er wordt geen globale trust geïnstalleerd of private TLS-sleutel gelezen.
 4. Maak een **gestopte** kandidaat met de oorspronkelijke expliciete
    creatieopties en een exacte environmentkopie. Vergelijk gebruiker,
    usernamespace/ID-mapping, hostnetwerk, mounts, command, limieten en policies.
+   Mounts worden op unieke absolute bestemming vergeleken: de arrayvolgorde
+   in inspectie-uitvoer kan verschillen. Alle velden per mount, inclusief
+   bron, read-only-status, opties en propagation, moeten exact overeenkomen.
    Gebruik niet blind `podman container clone`: eerdere praktijkproeven lieten
    daarbij afwijkende image-user/netwerkdefaults zien.
 5. Weiger omschakeling zolang een Remeha-validatielease actief is. Stop daarna

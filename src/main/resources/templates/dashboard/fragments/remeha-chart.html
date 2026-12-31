@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<figure th:fragment="plot(chart, id, unit, tableId)" class="remeha-history-figure">
+  <p th:id="${id + '-help'}" class="help">Tijdas: ophaaltijd in Europe/Amsterdam, niet de bronmeettijd.
+    Op smalle schermen kun je de grafiek horizontaal verschuiven, ook met de pijltoetsen na Tab.</p>
+  <div class="chart-scroll" role="region" tabindex="0" aria-label="Historiegrafiek, horizontaal verschuifbaar"
+       th:attr="aria-describedby=${id + '-help'}">
+    <svg class="history-chart" viewBox="0 0 800 310" role="img"
+         th:id="${id}" th:attr="aria-labelledby=${id + '-title'},aria-describedby=${id + '-description'}">
+      <title th:id="${id + '-title'}" th:text="${history.label + ' per ophaaltijd (' + unit + ')'}"></title>
+      <desc th:id="${id + '-description'}">Exacte opgeslagen numerieke punten. Ontbrekende waarden blijven gaten.
+        De bijbehorende tabel bevat dezelfde ophaalbeurten, inclusief ontbrekende waarden.</desc>
+      <text x="100" y="18" th:text="${'Waarde (' + unit + ')'}"></text>
+      <g th:each="tick : ${chart.valueTicks}">
+        <line class="remeha-chart-grid" x1="100" x2="770" th:attr="y1=${tick.position},y2=${tick.position}"></line>
+        <text x="90" th:attr="y=${tick.position}" text-anchor="end" dominant-baseline="middle" th:text="${tick.label}"></text>
+      </g>
+      <line class="chart-axis" x1="100" y1="30" x2="100" y2="230"></line>
+      <line class="chart-axis" x1="100" y1="230" x2="770" y2="230"></line>
+      <polyline th:each="segment : ${chart.segments}" class="chart-line" th:attr="points=${segment}"></polyline>
+      <circle th:each="point : ${chart.points}" class="chart-point" th:attr="cx=${point.x},cy=${point.y}" r="3">
+        <title th:text="${point.title}"></title>
+      </circle>
+      <g th:each="tick : ${chart.timeTicks}">
+        <line class="chart-axis" y1="230" y2="237" th:attr="x1=${tick.position},x2=${tick.position}"></line>
+        <text y="258" th:attr="x=${tick.position},text-anchor=${tick.anchor}" th:text="${tick.label}"></text>
+      </g>
+      <text x="435" y="290" text-anchor="middle">Ophaaltijd · datum, tijd en UTC-offset</text>
+    </svg>
+  </div>
+  <figcaption>Oudste links, nieuwste rechts. Exacte waarden en ontbrekende velden staan in de
+    <a th:href="${'#' + tableId}">bijbehorende tabel</a>.</figcaption>
+</figure>
+<dl th:fragment="coverage(value)">
+  <dt>Gekozen venster</dt><dd th:text="${value.selectedFrom + ' (inclusief) tot ' + value.selectedTo + ' (exclusief)'}"></dd>
+  <dt>Opgeslagen ophaaltijden in deze dataset</dt><dd th:text="${value.shownFrom + ' tot ' + value.shownTo}"></dd>
+  <dt>Aantal</dt><dd th:text="${value.count + ' ophaalbeurten, waarvan ' + value.numericCount + ' met een numerieke waarde'}"></dd>
+</dl>
+<div th:fragment="table(rows, id, caption)" class="table-wrap">
+  <table th:id="${id}" tabindex="-1">
+    <caption th:text="${caption}"></caption>
+    <thead><tr><th scope="col">Ophaaltijd</th><th scope="col">Brontijd</th><th scope="col">Waarde</th><th scope="col">Context</th></tr></thead>
+    <tbody><tr th:each="row : ${rows}"><td th:text="${row.collectedAt}"></td><td th:text="${row.sourceTime}"></td>
+      <td th:text="${row.value}"></td><td th:text="${row.context}"></td></tr></tbody>
+  </table>
+</div>
+</body>
+</html>
