@@ -122,6 +122,20 @@ class RemehaReadingFiltersTest {
 		assertFalse(RemehaReadingFilters.parse(duplicate, NOW, false).valid());
 	}
 
+	@Test
+	void testEnergySeriesSelectionUsesAnExplicitAllowlistAndKeepsTheSameWindow() {
+		var defaults = parse(true);
+		assertEquals("HEATING_CONSUMED", defaults.series());
+		for (var series : nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaEnergySeries.values()) {
+			var selected = parse(true, "series", series.name(), "from", defaults.from(), "to", defaults.to());
+			assertTrue(selected.valid());
+			assertEquals(series.name(), selected.series());
+			assertEquals(defaults.start(), selected.start());
+			assertEquals(defaults.end(), selected.end());
+		}
+		assertTrue(parse(true, "series", "unsupported").errors().containsKey("series"));
+	}
+
 	private RemehaReadingFilters.Form parse(boolean energy, String... values) {
 		var parameters = new HashMap<String, String[]>();
 		for (int i = 0; i < values.length; i += 2) parameters.put(values[i], new String[]{values[i + 1]});

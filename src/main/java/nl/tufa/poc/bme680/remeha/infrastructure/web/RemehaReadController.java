@@ -67,7 +67,7 @@ public class RemehaReadController {
 						current.renderedAt(), current.renderedAt(), List.of(), null, null);
 		if (!filters.valid()) response.setStatus(400);
 		model.addAttribute("filters", filters);
-		model.addAttribute("energy", RemehaReadingView.energy(energy));
+		model.addAttribute("energy", RemehaReadingView.energy(energy, RemehaEnergySeries.valueOf(filters.series())));
 		model.addAttribute("remehaView", RemehaReadingView.current(energy.current()));
 		return "dashboard/remeha-energy";
 	}

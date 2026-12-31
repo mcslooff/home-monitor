@@ -3,6 +3,7 @@ package nl.tufa.poc.bme680.remeha;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,6 +72,7 @@ import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotRepository;
 import nl.tufa.poc.bme680.remeha.infrastructure.api.RemehaResponseReader;
 import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaReadingView;
 import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaReadingFilters;
+import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaEnergySeries;
 
 /** Real session/security/template/storage path, with no possible provider calls. */
 @Timeout(120)
@@ -290,7 +293,8 @@ class RemehaReadUiIT {
 		var store = context.getBean(RemehaCollectionStore.class);
 		for (int batch = 0; batch < 2; batch++) {
 			String periods = java.util.stream.IntStream.range(batch * 64, Math.min(65, (batch + 1) * 64))
-					.mapToObj(i -> "{\"timeStamp\":\"" + NOW.minusSeconds((70L - i) * 3600) + "\",\"heatingEnergyConsumed\":1}")
+					.mapToObj(i -> "{\"timeStamp\":\"" + NOW.minusSeconds((70L - i) * 3600)
+							+ "\",\"heatingEnergyConsumed\":1,\"heatingEnergyDelivered\":2}")
 					.collect(java.util.stream.Collectors.joining(","));
 			var response = reader.energy(("{\"data\":[" + periods + "]}").getBytes(StandardCharsets.UTF_8));
 			var at = NOW.minusSeconds(3600).plusSeconds(batch * 100L);
@@ -299,19 +303,23 @@ class RemehaReadUiIT {
 					new RemehaEnergyAttempt(request, at, response, null, null), at, Duration.ofSeconds(60)));
 		}
 		var session = login("read-user");
-		var first = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("granularity", "DAILY").param("range", "7d"))
+		var first = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("granularity", "DAILY")
+				.param("series", "HEATING_DELIVERED").param("range", "7d"))
 				.andExpect(status().isOk()).andReturn();
 		var page = (RemehaReadingView.Energy) first.getModelAndView().getModel().get("energy");
 		assertEquals(64, page.rows().size());
+		assertEquals(64, page.chart().numericCount());
+		assertTrue(first.getResponse().getContentAsString().contains("remeha-energy-chart-wide"));
 		assertTrue(page.nextAfter() != null);
-		assertTrue(first.getResponse().getContentAsString().contains("granularity=DAILY&amp;from="));
+		assertTrue(first.getResponse().getContentAsString().contains("granularity=DAILY&amp;series=HEATING_DELIVERED&amp;from="));
 		var next = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("granularity", page.granularity())
-				.param("from", page.from()).param("to", page.to()).param("after", page.nextAfter()))
+				.param("series", page.series()).param("from", page.from()).param("to", page.to()).param("after", page.nextAfter()))
 				.andExpect(status().isOk()).andReturn();
 		var second = (RemehaReadingView.Energy) next.getModelAndView().getModel().get("energy");
 		assertEquals(1, second.rows().size());
 		assertEquals(page.from(), second.from());
 		assertEquals(page.to(), second.to());
+		assertEquals(page.series(), second.series());
 		assertFalse(page.rows().getLast().providerTime().equals(second.rows().getFirst().providerTime()));
 	}
 
@@ -354,6 +362,8 @@ class RemehaReadUiIT {
 		assertEquals(1, view.rows().size());
 		assertEquals(2, view.rows().getFirst().revision());
 		assertEquals("2.5", view.rows().getFirst().values().getFirst());
+		assertEquals("2.5", view.rows().getFirst().selectedValue());
+		assertEquals("Uurgegevens (DAILY)", view.categoryLabel());
 		assertEquals("Geen waarde (null)", view.rows().getFirst().values().get(1));
 		assertEquals("Laatste keer ophalen geslaagd.", view.current().collectionState());
 		assertTrue(result.getResponse().getContentAsString().indexOf("id=\"remeha-energy-notice\"")
@@ -431,11 +441,145 @@ class RemehaReadUiIT {
 		assertFalse(stale.contains("1.8"));
 	}
 
+	@Test
+	void testEnergySeriesErrorsAreLocalAndAllSeriesRemainSelectableWithoutNewProviderReads() throws Exception {
+		storeEnergy(NOW.minusSeconds(3600), "0");
+		var session = login("read-user");
+		for (var series : RemehaEnergySeries.values()) {
+			var page = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("series", series.name()))
+					.andExpect(status().isOk()).andReturn();
+			var view = (RemehaReadingView.Energy) page.getModelAndView().getModel().get("energy");
+			assertEquals(series.name(), view.series());
+			assertEquals(series == RemehaEnergySeries.HEATING_CONSUMED ? "0"
+					: series == RemehaEnergySeries.HOT_WATER_CONSUMED ? "Geen waarde (null)" : "Niet aangeleverd",
+					view.rows().getFirst().selectedValue());
+			assertTrue(page.getResponse().getContentAsString().contains("id=\"remeha-energy-metadata\""));
+		}
+		var invalid = mvc.perform(get(ROOT + "/" + KEY + "/energy").session(session).param("series", "unsupported")
+				.param("granularity", "MONTHLY")).andExpect(status().isBadRequest()).andReturn();
+		String html = invalid.getResponse().getContentAsString();
+		assertTrue(html.contains("id=\"remeha-error-series\""));
+		assertFalse(html.contains("unsupported"));
+		assertFalse(html.contains("id=\"remeha-energy-table\""));
+		assertEquals("MONTHLY", ((RemehaReadingFilters.Form) invalid.getModelAndView().getModel().get("filters")).granularity());
+	}
+
+	@Test
+	void testCompactEnergyTableChartAndMetadataWorkInBrowserWithoutCloudOrJavascriptDependency() throws Exception {
+		storeEnergyData(NOW.minusSeconds(3600), Granularity.DAILY, """
+				[{"timeStamp":"2026-12-29T00:00:00Z","heatingEnergyConsumed":1.25,"heatingEnergyDelivered":2.5},
+				{"timeStamp":"2026-12-29T01:00:00Z","heatingEnergyConsumed":0,"heatingEnergyDelivered":0},
+				{"timeStamp":"2026-12-29T02:00:00Z","heatingEnergyConsumed":null,"heatingEnergyDelivered":null},
+				{"timeStamp":"2026-12-29T03:00:00Z"},
+				{"timeStamp":"2026-12-29T04:00:00Z","heatingEnergyConsumed":3.141592653589793238462643383279,"heatingEnergyDelivered":6.25}]
+				""");
+		storeEnergyData(NOW.minusSeconds(3500), Granularity.MONTHLY, """
+				[{"timeStamp":"2026-12-27T00:00:00Z","heatingEnergyConsumed":1},
+				{"timeStamp":"2026-12-28T00:00:00Z","heatingEnergyConsumed":2},
+				{"timeStamp":"2026-12-29T00:00:00Z","heatingEnergyConsumed":3}]
+				""");
+		storeEnergyData(NOW.minusSeconds(3400), Granularity.YEARLY, """
+				[{"timeStamp":"2026-10-01T00:00:00Z","heatingEnergyConsumed":10},
+				{"timeStamp":"2026-11-01T00:00:00Z","heatingEnergyConsumed":20},
+				{"timeStamp":"2026-12-01T00:00:00Z","heatingEnergyConsumed":30}]
+				""");
+		snapshots.store(new RemehaSnapshot(SOURCE, reader.dashboard("""
+				{"appliances":[{"applianceId":"fixture-a","houseName":"Energievoorbeeld","capabilityEnergyConsumption":true}]}
+				""".getBytes(StandardCharsets.UTF_8), NOW.minusSeconds(1))));
+		String base = "http://127.0.0.1:" + ((org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext) context)
+				.getWebServer().getPort();
+		try (var playwright = com.microsoft.playwright.Playwright.create(new com.microsoft.playwright.Playwright.CreateOptions()
+				.setEnv(java.util.Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1", "DEBUG", "", "PWDEBUG", "0")));
+				var browser = playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true))) {
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var browserContext = browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = browserContext.newPage();
+					String target = base + ROOT + "/" + KEY + "/energy";
+					browserLogin(page, target);
+					assertEquals("HEATING_CONSUMED", page.locator("#remeha-series").inputValue());
+					assertEquals(2, page.locator("#remeha-energy-table thead th").count());
+					assertEquals(5, page.locator("#remeha-energy-table tbody tr").count());
+					assertEquals(2, page.locator("#remeha-energy-chart rect").count());
+					assertEquals(1, page.locator("#remeha-energy-chart circle").count());
+					assertEquals(2, page.locator("#remeha-energy-chart .remeha-energy-missing").count());
+					assertNull(page.locator("#remeha-energy-metadata").getAttribute("open"));
+					energyScreenshots(page, "hourly-consumed", javascript);
+					var scroll = page.locator(".remeha-energy-figure .chart-scroll");
+					scroll.focus();
+					scroll.press("ArrowRight");
+					page.waitForCondition(() -> ((Number) scroll.evaluate("element => element.scrollLeft")).doubleValue() > 0);
+					page.locator("#remeha-energy-metadata > summary").focus();
+					page.keyboard().press("Enter");
+					assertTrue(page.locator("#remeha-energy-metadata table").isVisible());
+					page.locator("#remeha-series").selectOption("HEATING_DELIVERED");
+					browserButton(page, "Gekozen datums tonen").click();
+					assertEquals("2.5", page.locator("#remeha-energy-table tbody tr").first().locator("td").innerText());
+					String selectedFrom = page.locator("#remeha-energy-from").inputValue();
+					String selectedTo = page.locator("#remeha-energy-to").inputValue();
+					target = page.url();
+					browserButton(page, "Afmelden").click();
+					browserLogin(page, target);
+					assertEquals("HEATING_DELIVERED", page.locator("#remeha-series").inputValue());
+					assertEquals(selectedFrom, page.locator("#remeha-energy-from").inputValue());
+					assertEquals(selectedTo, page.locator("#remeha-energy-to").inputValue());
+					page.locator("#remeha-series").selectOption("HEATING_CONSUMED");
+					page.locator("#remeha-granularity").selectOption("MONTHLY");
+					browserButton(page, "Gekozen datums tonen").click();
+					browserButton(page, "Laatste 31 dagen").click();
+					assertEquals(3, page.locator("#remeha-energy-table tbody tr").count());
+					energyScreenshots(page, "daily", javascript);
+					page.locator("#remeha-granularity").selectOption("YEARLY");
+					browserButton(page, "Gekozen datums tonen").click();
+					browserButton(page, "Laatste 730 dagen").click();
+					assertEquals(3, page.locator("#remeha-energy-table tbody tr").count());
+					energyScreenshots(page, "monthly", javascript);
+				}
+			}
+		}
+	}
+
+	private void browserLogin(com.microsoft.playwright.Page page, String target) {
+		page.navigate(target);
+		page.locator("#username").fill("read-user");
+		page.locator("#password").fill(PASSWORD);
+		browserButton(page, "Aanmelden").click();
+		page.locator("#remeha-granularity").waitFor();
+	}
+
+	private com.microsoft.playwright.Locator browserButton(com.microsoft.playwright.Page page, String name) {
+		return page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
+				new com.microsoft.playwright.Page.GetByRoleOptions().setName(name).setExact(true));
+	}
+
+	private void energyScreenshots(com.microsoft.playwright.Page page, String name, boolean javascript) throws Exception {
+		var directory = Path.of("target/ui-review/remeha169");
+		java.nio.file.Files.createDirectories(directory);
+		for (int width : new int[]{1440, 390, 320}) {
+			page.setViewportSize(width, 900);
+			assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+			assertEquals(true, page.locator("#remeha-energy-table").evaluate("element => element.scrollWidth <= element.clientWidth"));
+			assertEquals(true, page.locator("#remeha-energy-chart").evaluate("element => element.getBoundingClientRect().width >= 800"));
+			assertNull(page.locator("#remeha-energy-chart").getAttribute("style"));
+			assertEquals(true, page.locator("#remeha-energy-chart").evaluate("""
+					chart => {
+					  const labels = [...chart.querySelectorAll('.remeha-energy-period-label')].map(label => label.getBBox());
+					  return labels.every((box, i) => i === 0 || labels[i - 1].x + labels[i - 1].width + 4 <= box.x);
+					}
+					"""), "Provider timestamp labels must not overlap");
+			page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true).setPath(
+					directory.resolve(name + "-" + width + (javascript ? "-js.png" : "-nojs.png"))));
+		}
+	}
+
 	private void storeEnergy(Instant at, String value) {
+		storeEnergyData(at, Granularity.DAILY, "[{\"timeStamp\":\"2026-12-29T00:00:00Z\","
+				+ "\"heatingEnergyConsumed\":" + value + ",\"hotWaterEnergyConsumed\":null}]");
+	}
+
+	private void storeEnergyData(Instant at, Granularity granularity, String data) {
 		var store = context.getBean(RemehaCollectionStore.class);
-		var request = RemehaEnergyRequest.recent(SOURCE, "fixture-a", Granularity.DAILY, NOW);
-		var response = reader.energy(("{\"data\":[{\"timeStamp\":\"2026-12-29T00:00:00Z\","
-				+ "\"heatingEnergyConsumed\":" + value + ",\"hotWaterEnergyConsumed\":null}]}").getBytes(StandardCharsets.UTF_8));
+		var request = RemehaEnergyRequest.recent(SOURCE, "fixture-a", granularity, NOW);
+		var response = reader.energy(("{\"data\":" + data + "}").getBytes(StandardCharsets.UTF_8));
 		var claim = store.claim(at).orElseThrow();
 		assertTrue(store.succeededWithEnergy(claim, 7, snapshot(at, "1.8"),
 				new RemehaEnergyAttempt(request, at, response, null, null), at, Duration.ofSeconds(60)));
