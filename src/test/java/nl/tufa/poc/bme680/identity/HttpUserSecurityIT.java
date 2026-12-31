@@ -1023,7 +1023,7 @@ class HttpUserSecurityIT {
 						.andExpect(header().string("Vary", "HX-Request")).andReturn().getResponse();
 				assertEquals(!htmx, response.getContentAsString().contains("<html"));
 				if (reader) {
-					assertTrue(response.getContentAsString().contains("Meetdashboard"));
+					assertTrue(response.getContentAsString().contains("Dashboard"));
 					assertFalse(response.getContentAsString().contains(password));
 					assertFalse(response.getContentAsString().contains("{bcrypt}"));
 				}
@@ -1218,7 +1218,7 @@ class HttpUserSecurityIT {
 			var live = mvc.perform(get("/dashboard").param("after", prefix + "budget").session(session)
 							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn();
 			assertEquals(100, ((List<?>) live.getModelAndView().getModel().get("readings")).size());
-			evidence.put(mode + "Live", java.util.Map.of("sources", 100, "valuesPerSource", 14,
+			evidence.put(mode + "Live", java.util.Map.of("sources", 100, "valuesPerSource", 6,
 					"bytes", live.getResponse().getContentAsByteArray().length));
 			for (String kind : List.of("history", "periods")) {
 				var request = get("/dashboard/sources/" + source + "/" + kind).session(session)
@@ -1526,7 +1526,7 @@ class HttpUserSecurityIT {
 			assertTrue(html.contains("after=" + prefix + "live099"));
 			assertFalse(html.contains(prefix + "live100"));
 			assertFalse(html.contains("Backlog"));
-			assertTrue(html.contains("21.12"));
+			assertTrue(html.contains("21,12"));
 			assertTrue(html.contains("kΩ"));
 			assertFalse(html.contains("Laatste geslaagde dashboardverversing:"));
 			assertFalse(html.contains("Live betekent opnieuw lezen"));
@@ -1543,7 +1543,7 @@ class HttpUserSecurityIT {
 				.andExpect(status().isOk()).andReturn();
 		assertTrue(second.getResponse().getContentAsString().contains(prefix + "live100"));
 		mvc.perform(get("/dashboard").param("after", "z".repeat(64)).session(session))
-				.andExpect(status().isOk()).andExpect(content().string(containsString("Nog geen meetgegevens")))
+				.andExpect(status().isOk()).andExpect(content().string(containsString("Op deze pagina zijn geen sensoren meer")))
 				.andExpect(content().string(containsString("data-live-success")));
 		String futureId = prefix + "future";
 		var futureTime = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusSeconds(60);
@@ -1685,13 +1685,24 @@ class HttpUserSecurityIT {
 				assertEquals("20.94", view.calculated().get(5).value());
 				assertEquals("49.42", view.calculated().get(7).value());
 				String html = result.getResponse().getContentAsString();
-				assertTrue(html.contains("<dt>Humidex</dt>"));
-				assertFalse(html.contains("Humidex (index)"));
-				assertTrue(html.contains("class=\"unit\"> index</span>"));
-				assertTrue(html.contains("class=\"unit\"> kJ/kg droge lucht</span>"));
-				assertTrue(html.contains("g/m³"));
-				assertTrue(html.contains("WBGT-schaduwschatting"));
-				assertTrue(html.contains("Gecompenseerde gasweerstand"));
+				if (path.startsWith("/dashboard/sources/")) {
+					assertTrue(html.contains("<dt>Humidex</dt>"));
+					assertFalse(html.contains("Humidex (index)"));
+					assertTrue(html.contains("class=\"unit\"> index</span>"));
+					assertTrue(html.contains("class=\"unit\"> kJ/kg droge lucht</span>"));
+					assertTrue(html.contains("g/m³"));
+					assertTrue(html.contains("WBGT-schaduwschatting"));
+					assertTrue(html.contains("Gecompenseerde gasweerstand"));
+				} else {
+					var groups = (List<?>) result.getModelAndView().getModel().get("sensorTiles");
+					var tiles = groups.stream().map(nl.tufa.poc.bme680.dashboard.infrastructure.web.DashboardTileView.Group.class::cast)
+							.filter(group -> group.id().equals("source-" + id)).findFirst().orElseThrow().tiles();
+					assertEquals(6, tiles.size());
+					assertEquals(view.calculated().get(1).value().replace('.', ','), tiles.getLast().value());
+					assertEquals("/dashboard/sources/" + id, tiles.getLast().path());
+					assertFalse(html.contains("<dt>Humidex</dt>"));
+					assertTrue(html.contains("Alle waarden en historie"));
+				}
 				assertEquals("kΩ", view.calculated().get(8).unit());
 				assertEquals(nl.tufa.poc.bme680.measurement.domain.model.AirProperties.from(row).stored()
 						.compensatedGasResistance().setScale(2, java.math.RoundingMode.HALF_EVEN).toPlainString(),

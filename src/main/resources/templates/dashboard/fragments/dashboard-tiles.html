@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<svg th:fragment="icon(name)" class="dashboard-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" th:switch="${name}">
+  <g th:case="'sensor'"><rect x="7" y="7" width="10" height="10" rx="3"></rect><path d="M10 3v4m4-4v4M10 17v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4"></path><circle cx="12" cy="12" r="1.5"></circle></g>
+  <g th:case="'weather'"><path d="M12 3V1M5.6 5.6 4 4M3 10H1m17-4 2-2"></path><path d="M7 12a5 5 0 1 1 8-5M8 20a4 4 0 1 1 .5-8A5.5 5.5 0 1 1 18 20Z"></path></g>
+  <g th:case="'drop'"><path d="M12 3C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-12ZM8 15a4 4 0 0 0 4 4"></path></g>
+  <g th:case="'dew'"><path d="M12 3c-2 3-7 8-7 12a7 7 0 0 0 14 0c0-4-5-9-7-12ZM8 14l3 3 5-6"></path></g>
+  <g th:case="'gauge'"><path d="M4 19a10 10 0 1 1 16 0Zm8-6 4-5M6 13H5m14 0h-1M12 4v1"></path><circle cx="12" cy="13" r="1.5"></circle></g>
+  <g th:case="'air'"><path d="M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6a3 3 0 1 1-3 3"></path></g>
+  <g th:case="'battery'"><rect x="2" y="7" width="17" height="10" rx="2"></rect><path d="M22 10v4M6 10v4m4-4v4m4-4v4"></path></g>
+  <g th:case="'compass'"><circle cx="12" cy="12" r="9"></circle><path d="m15 7-1 7-5 3 1-7Z"></path></g>
+  <g th:case="'rain'"><path d="M5 14a4 4 0 1 1 1-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 2 9M7 17l-1 3m6-3-1 3m6-3-1 3"></path></g>
+  <g th:case="'target'"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3"></circle><path d="M12 1v3m0 16v3M1 12h3m16 0h3"></path></g>
+  <g th:case="'water'"><path d="M4 9h15v5h-5m-8-5V5h6M9 2v6m-3-6h6M18 17c0 1.5-2 3-2 4a2 2 0 0 0 4 0c0-1-2-2.5-2-4Z"></path></g>
+  <g th:case="'radiator'"><rect x="5" y="5" width="4" height="14" rx="2"></rect><rect x="10" y="5" width="4" height="14" rx="2"></rect><rect x="15" y="5" width="4" height="14" rx="2"></rect><path d="M2 9h3m14 6h3M7 19v2m10-2v2"></path></g>
+  <g th:case="'flame'"><path d="M12 2c1 5 6 6 6 12a7 7 0 1 1-13-3c1 1 2 2 3 2-1-5 2-7 4-11Z"></path></g>
+  <g th:case="'refresh'"><path d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"></path></g>
+  <g th:case="*"><path d="M9 14.5V5a3 3 0 0 1 6 0v9.5a5 5 0 1 1-6 0ZM12 8v9"></path><circle cx="12" cy="18" r="1.5"></circle></g>
+</svg>
+<div th:fragment="tiles(tiles, id)" class="dashboard-tiles">
+  <a th:each="tile : ${tiles}" class="dashboard-tile" th:id="${id + '-' + tile.key}" th:href="@{${tile.path}}">
+    <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: icon(${tile.icon})}"></th:block>
+    <span class="dashboard-tile-label" th:text="${tile.label}"></span>
+    <span class="dashboard-reading" th:classappend="${!tile.numeric ? 'dashboard-text-reading' : ''}">
+      <span th:text="${tile.value}"></span><span class="dashboard-unit" th:if="${!#strings.isEmpty(tile.unit)}" th:text="${tile.unit}"></span>
+    </span>
+    <span th:unless="${tile.available}" class="dashboard-unavailable">Niet beschikbaar</span>
+    <span th:if="${!#strings.isEmpty(tile.note)}" class="dashboard-tile-note" th:text="${tile.note}"></span>
+  </a>
+</div>
+<article th:fragment="group(group, type)" class="dashboard-source" th:classappend="${type}" th:id="${group.id}">
+  <header class="dashboard-source-header">
+    <span class="dashboard-source-icon"><th:block th:replace="~{dashboard/fragments/dashboard-tiles :: icon(${type == 'remeha' ? 'flame' : type})}"></th:block></span>
+    <div><h2 th:text="${group.label}"></h2>
+      <p class="dashboard-source-time" th:if="${group.timestamp != null}">
+        <span th:text="${group.timeLabel}"></span>
+        <time data-local-time th:datetime="${group.timestamp}" th:text="${group.fallbackTime}"></time>
+        <span data-time-fallback>UTC (tijdsfallback)</span>
+      </p>
+      <p class="dashboard-source-time" th:unless="${group.timestamp != null}">Geen meettijd beschikbaar</p>
+    </div>
+  </header>
+  <p th:if="${group.warning != null}" class="dashboard-warning" th:text="${group.warning}"></p>
+  <p th:if="${group.empty != null}" class="dashboard-empty" th:text="${group.empty}"></p>
+  <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: tiles(${group.tiles}, ${group.id})}"></th:block>
+  <section class="dashboard-zone" th:each="zone : ${group.subgroups}" th:attr="aria-labelledby=${zone.id + '-title'}">
+    <h3 th:id="${zone.id + '-title'}" th:text="${zone.label}"></h3>
+    <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: tiles(${zone.tiles}, ${zone.id})}"></th:block>
+  </section>
+  <footer class="dashboard-source-footer"><a th:id="${group.id + '-details'}" th:href="@{${group.path}}" th:text="${group.linkLabel + ' →'}"></a></footer>
+</article>
+<th:block th:fragment="overview">
+  <nav class="dashboard-jumps" aria-label="Ga naar bron">
+    <a href="#sensor-section">Sensor</a>
+    <a th:if="${after == null}" href="#weather-section">KNMI</a>
+    <a th:if="${after == null}" href="#remeha-section">Remeha</a>
+  </nav>
+  <section id="sensor-section" aria-label="Sensoren">
+    <p th:if="${sensorWarning != null}" class="dashboard-warning" th:text="${sensorWarning}"></p>
+    <p th:if="${sensorTiles.isEmpty() and sensorWarning == null}" class="dashboard-empty"
+       th:text="${after == null ? 'Nog geen opgeslagen sensormetingen.' : 'Op deze pagina zijn geen sensoren meer. Ga terug naar het begin.'}"></p>
+    <th:block th:each="group : ${sensorTiles}"><th:block th:replace="~{dashboard/fragments/dashboard-tiles :: group(${group}, 'sensor')}"></th:block></th:block>
+    <p class="help">Sensoroverzicht: maximaal 100 bronnen per pagina.</p>
+  </section>
+  <th:block th:if="${after == null}">
+    <section id="weather-section" aria-label="Afzonderlijke KNMI-bron">
+      <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: group(${weatherTiles}, 'weather')}"></th:block>
+      <p class="dashboard-attribution">Bron: KNMI · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>
+    </section>
+    <section id="remeha-section" aria-label="Remeha">
+      <p th:if="${remehaTiles.warning != null}" class="dashboard-warning" th:text="${remehaTiles.warning}"></p>
+      <div th:if="${remehaTiles.groups.isEmpty()}" class="dashboard-empty">
+        <h2>Remeha</h2><p th:if="${remehaTiles.empty != null}" th:text="${remehaTiles.empty}"></p>
+        <a th:href="@{/dashboard/remeha}">Opgeslagen brongegevens</a>
+        <p th:if="${canManage}"><a th:href="@{/admin/ui/remeha}">Remeha instellen</a></p>
+      </div>
+      <th:block th:each="group : ${remehaTiles.groups}"><th:block th:replace="~{dashboard/fragments/dashboard-tiles :: group(${group}, 'remeha')}"></th:block></th:block>
+    </section>
+  </th:block>
+  <p th:if="${after != null}" class="help">Vervolgpagina met sensoren. KNMI en Remeha staan op de <a th:href="@{/dashboard}">eerste overzichtspagina</a>.</p>
+</th:block>
+</body>
+</html>

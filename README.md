@@ -111,6 +111,8 @@ ADMIN alleen geeft geen meettoegang; USER+ADMIN kan beide interfaces gebruiken.
 Het [live bronoverzicht uit #64](docs/dashboard-live.md) toont laatste meetwaarden,
 meet-/ontvangsttijden, ouderdom/stale en klokafwijking. Eén begrensde pollingloop
 per zichtbare pagina; zonder JavaScript handmatig verversen.
+[#170](docs/dashboard-tiles.md) werkt aan één gezamenlijk tegeloverzicht
+voor Sensor, KNMI en Remeha, met behoud van de bestaande brondetails.
 [Historie en periodeoverzichten uit #65](docs/dashboard-history.md) bieden
 begrensde SVG-grafieken, rapportagevensters, meetwaardefilters en zeven
 aggregatieniveaus. De losse meettabel is op verzoek verwijderd.

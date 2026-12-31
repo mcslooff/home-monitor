@@ -299,7 +299,7 @@ class AdminBrowserIT {
 						page.locator("#username").fill(name);
 						page.locator("#password").fill(secret);
 						button(page, "Aanmelden").click();
-						heading(page, reader ? "Meetdashboard" : "Beheeroverzicht").waitFor();
+						heading(page, reader ? "Dashboard" : "Beheeroverzicht").waitFor();
 						var navigation = page.getByRole(AriaRole.NAVIGATION,
 								new Page.GetByRoleOptions().setName("Hoofdnavigatie").setExact(true));
 						assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
@@ -309,7 +309,7 @@ class AdminBrowserIT {
 							assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
 							assertEquals(1, page.locator("nav[aria-label='Beheer']").count());
 							link(page, "Meetdashboard").click();
-							heading(page, "Meetdashboard").waitFor();
+							heading(page, "Dashboard").waitFor();
 							assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
 							page.navigate(base + "/dashboard/weather");
 							assertEquals("page", navigation.getByRole(AriaRole.LINK,
@@ -363,7 +363,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(password);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					link(page, "Remeha").click();
 					heading(page, "Remeha — opgeslagen gegevens").waitFor();
 					assertEquals(2, page.locator(".remeha-zone").filter(new Locator.FilterOptions().setHasText("Klimaatzone")).count());
@@ -585,7 +585,7 @@ class AdminBrowserIT {
 						page.locator("#username").fill(name);
 						page.locator("#password").fill(secret);
 						button(page, "Aanmelden").click();
-						heading(page, "Meetdashboard").waitFor();
+						heading(page, "Dashboard").waitFor();
 						assertEquals(1, page.locator("[aria-label='Afzonderlijke KNMI-bron']").count());
 						assertFalse(page.content().contains("Geen lokale sensormeting of gebiedsgemiddelde"));
 						assertFalse(page.content().contains("verbindingsstatus of kwaliteitskeurmerk"));
@@ -658,7 +658,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					page.navigate(base + "/dashboard/sources/" + id);
 					heading(page, "Initial_reading").waitFor();
 					assertTrue(page.content().contains("Verouderde meting"));
@@ -948,7 +948,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					page.navigate(base + "/dashboard/sources/" + id);
 					link(page, "Historische meetgegevens").click();
 					heading(page, "Historische meetgegevens").waitFor();
@@ -1053,7 +1053,7 @@ class AdminBrowserIT {
 					heading(page, "Controleer je invoer").waitFor();
 					assertEquals(0, page.locator("svg").count());
 					link(page, "Terug naar dashboard").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					button(page, "Afmelden").click();
 					heading(page, "Aanmelden").waitFor();
 				}
@@ -1081,7 +1081,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					var mixed = mixedWindowRequests(page);
 					for (String preset : List.of("1h", "24h", "7d", "30d")) {
 						page.navigate(base + "/dashboard/sources/" + source + "/history");
@@ -1194,7 +1194,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					var mixed = mixedWindowRequests(page);
 					page.navigate(base + "/dashboard/weather/history?range=4d");
 					var bounds = windowBounds(page, "weather");
@@ -1252,7 +1252,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					page.navigate(base + "/dashboard/sources/" + source + "/periods?range=24h&period=hour");
 					var bounds = windowBounds(page, "history");
 					page.locator("[data-window-details] summary").click();
@@ -1306,7 +1306,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					page.navigate(base + "/dashboard/weather/history?range=4d");
 					var bounds = windowBounds(page, "weather");
 					page.locator("[data-window-details] summary").click();
@@ -1564,7 +1564,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "page");
 					assertEquals(0, page.locator("nav[aria-label='Meetgegevens'] [aria-current]").count());
 					assertEquals(0, link(page, "Beheer").count());
@@ -1706,7 +1706,7 @@ class AdminBrowserIT {
 					page.locator("#username").fill(name);
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					var root = context.cookies().stream().filter(cookie -> cookie.name.equals("JSESSIONID")).findFirst().orElseThrow();
 					assertTrue(root.path.equals("/") && root.httpOnly && root.sameSite == SameSiteAttribute.LAX,
 							"Shared session cookie must have the reviewed attributes");
@@ -1720,7 +1720,7 @@ class AdminBrowserIT {
 					link(page, "Beheer").click();
 					heading(page, "Beheeroverzicht").waitFor();
 					link(page, "Meetdashboard").click();
-					heading(page, "Meetdashboard").waitFor();
+					heading(page, "Dashboard").waitFor();
 					button(page, "Afmelden").click();
 					heading(page, "Aanmelden").waitFor();
 					page.navigate(base + "/admin/ui");

@@ -1,5 +1,10 @@
 # Actuele bronwaarden en begrensde verversing (#64)
 
+Vervolg in uitvoering: [gezamenlijk tegeldashboard voor Sensor, KNMI en
+Remeha (#170)](dashboard-tiles.md). Dat document beschrijft de nieuwe
+overzichtsselectie en browserlokale groepstijden; onderstaande afspraken
+blijven de historische basis en de basis voor het volledige sensordetail.
+
 Onderdeel van [roadmap 4](https://github.com/mcslooff/home-monitor/issues/59),
 na de [USER-/sessiebasis uit #63](dashboard-security.md). De afspraken uit het
 [dashboardcontract](dashboard-contract.md) blijven leidend. Alleen actieve USER;

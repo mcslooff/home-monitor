@@ -14,6 +14,21 @@
     let focused = null;
     let previous = null;
 
+    // Keep absolute source timestamps intact; only their visible label uses the browser's zone.
+    function localTimes() {
+        const formatter = new Intl.DateTimeFormat("nl-NL", {
+            day: "2-digit", month: "2-digit", year: "numeric",
+            hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+        });
+        values.querySelectorAll("time[data-local-time]").forEach(time => {
+            const date = new Date(time.dateTime);
+            if (!Number.isFinite(date.getTime())) return;
+            time.textContent = formatter.format(date).replace(",", "");
+            const fallback = time.parentElement.querySelector("[data-time-fallback]");
+            if (fallback) fallback.hidden = true;
+        });
+    }
+
     // Compare the displayed decimal precision exactly, including large compensated gas values.
     function decimal(value) {
         if (!/^-?\d+(\.\d{1,6})?$/.test(value || "")) return null;
@@ -105,6 +120,7 @@
 
     view.addEventListener("htmx:after:swap", event => {
         if (event.detail.ctx !== active) return;
+        localTimes();
         showTrends();
         if (focused && document.activeElement === document.body) {
             (document.getElementById(focused) || document.getElementById("live-refresh"))?.focus();
@@ -155,5 +171,6 @@
         window.htmx.trigger(view, "htmx:abort");
     });
     status.textContent = "Automatisch verversen: 10 s na ieder afgerond verzoek.";
+    localTimes();
     schedule(10000);
 })();

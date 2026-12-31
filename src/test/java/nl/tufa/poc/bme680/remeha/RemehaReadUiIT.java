@@ -538,6 +538,121 @@ class RemehaReadUiIT {
 		}
 	}
 
+	@Test
+	void testUnifiedDashboardKeepsSourcesSeparateAndReadsRemehaOnlyOnTheFirstSensorPage() throws Exception {
+		var session = login("read-user");
+		var response = mvc.perform(get("/dashboard").session(session)).andExpect(status().isOk())
+				.andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn();
+		String html = response.getResponse().getContentAsString();
+		assertTrue(html.contains("id=\"sensor-section\""));
+		assertTrue(html.contains("id=\"weather-section\""));
+		assertTrue(html.contains("id=\"remeha-section\""));
+		assertTrue(html.contains("data-local-time"));
+		assertTrue(html.contains("UTC (tijdsfallback)"));
+		assertFalse(html.contains("synthetic-private-ciphertext"));
+		assertFalse(html.contains("<img src=x"));
+		assertTrue(html.contains("room") || html.contains("ROOM_TEMPERATURE"));
+		String next = mvc.perform(get("/dashboard").session(session).param("after", "A")).andExpect(status().isOk())
+				.andReturn().getResponse().getContentAsString();
+		assertFalse(next.contains("id=\"weather-section\""));
+		assertFalse(next.contains("id=\"remeha-section\""));
+		for (String name : java.util.List.of("read-admin", "read-sensor")) {
+			mvc.perform(get("/dashboard").session(login(name))).andExpect(status().isForbidden());
+		}
+	}
+
+	@Test
+	@Timeout(180)
+	void testUnifiedDashboardBrowserTilesLocalTimesAndRefreshWithAndWithoutJavascript() throws Exception {
+		var measurements = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
+		var sensor = new nl.tufa.poc.bme680.measurement.domain.model.Measurement("tile-sensor-a", "Woonkamer",
+				NOW.minusSeconds(30), NOW, new java.math.BigDecimal("21.4"), new java.math.BigDecimal("48"),
+				new java.math.BigDecimal("1018"), new java.math.BigDecimal("142"), new java.math.BigDecimal("3.31"),
+				nl.tufa.poc.bme680.measurement.domain.model.AirProperties.builder().version(1).dewPoint(java.math.BigDecimal.TEN).build());
+		measurements.store(sensor);
+		measurements.store(sensor.toBuilder().deviceId("tile-sensor-b").stationName("Lange_sensornaam_voor_de_bovenverdieping")
+				.measuredAt(Instant.parse("2026-10-25T00:30:00Z"))
+				.gasResistance(new java.math.BigDecimal("99999999999999")).calculated(null).build());
+		measurements.store(sensor.toBuilder().deviceId("tile-sensor-c").stationName("Sensor_bij_wintertijd")
+				.measuredAt(Instant.parse("2026-10-25T01:30:00Z")).build());
+		context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class)
+				.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(NOW.minusSeconds(600)).observation());
+		snapshots.store(new RemehaSnapshot(SOURCE, reader.dashboard("""
+				{"appliances":[{"applianceId":"fixture-a","houseName":"Verwarming","waterPressure":1.8,"operatingMode":"Heating",
+				 "climateZones":[
+				  {"climateZoneId":"zone-b","applianceId":"fixture-a","name":"Slaapkamer","roomTemperature":null,"setPoint":18,"activeComfortDemand":"none"},
+				  {"climateZoneId":"zone-a","applianceId":"fixture-a","name":"Woonkamer","roomTemperature":21.2,"setPoint":21.5,"activeComfortDemand":"heating"}],
+				 "hotWaterZones":[{"hotWaterZoneId":"water","applianceId":"fixture-a","name":"Boiler","dhwTemperature":54}]}]}
+				""".getBytes(StandardCharsets.UTF_8), NOW.minusSeconds(1))));
+		jdbc.update("UPDATE remeha_collection SET outcome='DISABLED' WHERE id=1");
+		String base = "http://127.0.0.1:" + ((org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext) context)
+				.getWebServer().getPort();
+		try (var playwright = com.microsoft.playwright.Playwright.create(new com.microsoft.playwright.Playwright.CreateOptions()
+				.setEnv(java.util.Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1", "DEBUG", "", "PWDEBUG", "0")));
+				var browser = playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true))) {
+			for (String zone : java.util.List.of("Europe/Amsterdam", "America/New_York", "Pacific/Auckland", "nojs")) {
+				boolean javascript = !zone.equals("nojs");
+				try (var browserContext = browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions()
+						.setJavaScriptEnabled(javascript).setTimezoneId(javascript ? zone : "America/New_York"))) {
+					var page = browserContext.newPage();
+					page.navigate(base + "/dashboard");
+					page.locator("#username").fill("read-user");
+					page.locator("#password").fill(PASSWORD);
+					browserButton(page, "Aanmelden").click();
+					page.locator("#source-tile-sensor-a").waitFor();
+					var time = page.locator("#source-tile-sensor-a time");
+					assertEquals(sensor.measuredAt().toString(), time.getAttribute("datetime"));
+					assertEquals(6, page.locator("#source-tile-sensor-a .dashboard-tile").count());
+					assertEquals(6, page.locator("#weather-station .dashboard-tile").count());
+					assertEquals(3, page.locator("#remeha-section .dashboard-zone").count());
+					assertEquals(9, page.locator("#remeha-section .dashboard-tile").count());
+					assertTrue(page.locator("#remeha-section .dashboard-warning").isVisible());
+					if (javascript) {
+						String expected = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss")
+								.withZone(java.time.ZoneId.of(zone)).format(sensor.measuredAt());
+						page.waitForCondition(() -> time.innerText().equals(expected));
+						for (String id : java.util.List.of("b", "c")) {
+							var dst = page.locator("#source-tile-sensor-" + id + " time");
+							String label = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss")
+									.withZone(java.time.ZoneId.of(zone)).format(Instant.parse(dst.getAttribute("datetime")));
+							assertEquals(label, dst.innerText());
+						}
+						assertFalse(page.locator("#source-tile-sensor-a [data-time-fallback]").isVisible());
+						var tile = page.locator("#source-tile-sensor-a-temperature");
+						tile.focus();
+						page.waitForResponse(response -> response.url().endsWith("/dashboard")
+										&& response.request().headerValue("HX-Request") != null,
+								() -> page.evaluate("htmx.trigger(document.querySelector('[data-live-view]'), 'dashboard-refresh')"));
+						page.waitForCondition(() -> "source-tile-sensor-a-temperature".equals(page.evaluate("document.activeElement.id"))
+								&& expected.equals(page.locator("#source-tile-sensor-a time").innerText()));
+						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
+					} else {
+						assertTrue(page.locator("#source-tile-sensor-a [data-time-fallback]").isVisible());
+						page.locator("#live-refresh").click();
+						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
+					}
+					if (zone.equals("Europe/Amsterdam") || !javascript) dashboardScreenshots(page, javascript);
+					page.locator("#source-tile-sensor-a-temperature").click();
+					page.waitForURL("**/dashboard/sources/tile-sensor-a/history?**");
+					assertTrue(page.url().contains("metric=temperature"));
+				}
+			}
+		}
+	}
+
+	private void dashboardScreenshots(com.microsoft.playwright.Page page, boolean javascript) throws Exception {
+		var directory = Path.of("target/ui-review/dashboard170");
+		java.nio.file.Files.createDirectories(directory);
+		for (int width : new int[]{1440, 768, 390, 320}) {
+			page.setViewportSize(width, 900);
+			assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+			assertEquals(true, page.locator(".dashboard-tile").evaluateAll(
+					"tiles => tiles.every(tile => tile.scrollWidth <= tile.clientWidth)"));
+			page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true).setPath(
+					directory.resolve("overview-" + width + (javascript ? "-js.png" : "-nojs.png"))));
+		}
+	}
+
 	private void browserLogin(com.microsoft.playwright.Page page, String target) {
 		page.navigate(target);
 		page.locator("#username").fill("read-user");
