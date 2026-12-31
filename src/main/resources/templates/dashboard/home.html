@@ -1,29 +1,28 @@
 <!doctype html>
 <html lang="nl" xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{dashboard/fragments/layout :: head('Meetdashboard')}"></head>
-<body>
+<head th:replace="~{dashboard/fragments/layout :: head('Dashboard')}"></head>
+<body th:class="${deviceId == null ? 'dashboard-overview' : ''}">
 <header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
 <main id="content" tabindex="-1">
   <div data-live-view hx-trigger="dashboard-refresh" hx-target="#live-values" hx-swap="innerHTML"
        hx-sync="this:drop" hx-config='{"timeout":15000}'
        th:attr="hx-get=${refreshPath}">
-  <p data-live-status role="status" aria-live="polite">Automatisch verversen wordt voorbereid; zonder JavaScript gebruik je Vernieuwen.</p>
   <div id="live-values">
   <section th:fragment="content" aria-labelledby="page-title" th:attr="data-live-success=${calculatedAt}">
     <nav th:if="${deviceId != null or after != null}" class="breadcrumbs" aria-label="Kruimelpad">
       <a th:href="@{/dashboard}">Alle bronnen vanaf het begin</a>
     </nav>
     <div class="page-heading">
-      <div><h1 id="page-title">Meetdashboard</h1><p th:text="${deviceId == null ? 'Bronoverzicht — maximaal 100 bronnen per pagina' : 'Actuele waarden van bron ' + deviceId}"></p></div>
+       <div><h1 id="page-title" th:text="${deviceId == null ? 'Dashboard' : 'Meetdashboard'}"></h1><p th:text="${deviceId == null ? 'De laatste waarden, gegroepeerd per bron.' : 'Actuele waarden van bron ' + deviceId}"></p></div>
       <a id="live-refresh" class="button"
          th:href="${refreshPath}">Vernieuwen</a>
     </div>
-    <section th:if="${weather != null}" th:replace="~{dashboard/weather :: summary}"></section>
-    <section th:if="${readings.isEmpty()}" class="panel">
+    <th:block th:if="${deviceId == null}"><th:block th:replace="~{dashboard/fragments/dashboard-tiles :: overview}"></th:block></th:block>
+    <section th:if="${deviceId != null and readings.isEmpty()}" class="panel">
       <h2>Nog geen meetgegevens</h2>
       <p th:text="${after == null ? 'Er zijn nog geen opgeslagen bronnen.' : 'Op deze pagina zijn geen bronnen meer. Ga terug naar het begin.'}"></p>
     </section>
-    <div class="grid">
+    <div class="grid" th:if="${deviceId != null}">
       <article class="panel" th:each="reading : ${readings}" th:attr="data-source=${reading.deviceId}">
         <h2><a th:id="${'source-' + reading.deviceId}" th:href="@{/dashboard/sources/{id}(id=${reading.deviceId})}" th:text="${reading.label}"></a></h2>
         <p>Bron-ID: <code th:text="${reading.deviceId}"></code></p>
@@ -62,6 +61,7 @@
     </nav>
   </section>
   </div>
+  <p data-live-status class="help" role="status" aria-live="polite">Zonder JavaScript gebruik je Vernieuwen.</p>
   </div>
 </main>
 </body>

@@ -1,5 +1,7 @@
 package nl.tufa.poc.bme680.dashboard.infrastructure.web;
 
+import java.util.List;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -9,21 +11,48 @@ import org.springframework.ui.Model;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nl.tufa.poc.bme680.dashboard.application.ReadLiveMeasurements;
 import nl.tufa.poc.bme680.dashboard.application.ReadWeather;
 import nl.tufa.poc.bme680.security.BrowserResponses;
+import nl.tufa.poc.bme680.measurement.application.MeasurementReadException;
+import nl.tufa.poc.bme680.remeha.application.ReadRemeha;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure;
+import nl.tufa.poc.bme680.remeha.domain.port.RemehaSnapshotFailure;
 
 @Controller
 @RequestMapping("/dashboard")
 @RequiredArgsConstructor
+@Slf4j
 public class DashboardUiController {
 	private final ReadLiveMeasurements measurements;
 	private final ReadWeather weather;
+	private final ReadRemeha remeha;
 
 	@GetMapping({"", "/"})
 	public String home(@RequestParam(required = false) String after, Model model, HttpServletRequest request) {
-		populate(measurements.sources(after), model);
-		model.addAttribute("weather", WeatherView.from(weather.current()));
+		try {
+			var page = measurements.sources(after);
+			populate(page, model);
+			model.addAttribute("sensorTiles", page.readings().stream().map(LiveReadingView::from).map(DashboardTileView::sensor).toList());
+		} catch (MeasurementReadException failure) {
+			log.warn("Dashboard overview: sensor storage read unavailable");
+			model.addAttribute("readings", List.of());
+			model.addAttribute("sensorTiles", List.of());
+			model.addAttribute("sensorWarning", "Sensorwaarden konden niet worden gelezen. Er is geen nieuwe meting bevestigd.");
+		}
+		if (after == null) {
+			model.addAttribute("weatherTiles", DashboardTileView.weather(weather.current()));
+			try {
+				model.addAttribute("remehaTiles", DashboardTileView.remeha(remeha.current()));
+			} catch (RemehaSnapshotFailure | RemehaCollectionFailure | RemehaAuthFailure failure) {
+				log.warn("Dashboard overview: Remeha storage read unavailable");
+				model.addAttribute("remehaTiles", new DashboardTileView.Remeha(List.of(),
+						"Remeha-gegevens konden niet worden gelezen. Andere bronnen blijven beschikbaar.", null));
+			}
+		}
+		model.addAttribute("weather", null);
 		model.addAttribute("after", after);
 		model.addAttribute("deviceId", null);
 		model.addAttribute("refreshPath", request.getContextPath() + "/dashboard" + (after == null ? "" : "?after=" + after));
