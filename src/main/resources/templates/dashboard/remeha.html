@@ -5,7 +5,8 @@
 <header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
 <main id="content" class="remeha-reading" tabindex="-1">
   <div class="page-heading"><h1>Remeha — opgeslagen gegevens</h1>
-    <a class="button" th:href="@{/dashboard/remeha}">Vernieuwen</a></div>
+     <a class="button" th:href="@{/dashboard/remeha}">Vernieuwen</a></div>
+  <p><a th:href="@{/dashboard/heating}">Verwarmingsanalyse — periode, temperatuur en afkoelgedrag</a></p>
   <section th:replace="~{dashboard/fragments/remeha :: recency}"></section>
   <p th:if="${remehaView.devices.isEmpty()}" id="remeha-empty" role="status">
     Nog geen apparaatwaarden beschikbaar. Zodra er gegevens zijn opgeslagen verschijnen ze hier.</p>

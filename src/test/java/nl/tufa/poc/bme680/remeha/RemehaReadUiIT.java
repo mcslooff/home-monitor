@@ -130,7 +130,8 @@ class RemehaReadUiIT {
 			jdbc.update("DELETE FROM " + table);
 		}
 		jdbc.update("DELETE FROM measurement WHERE device_id IN ('tile-sensor-a','tile-sensor-b','tile-sensor-c',"
-				+ "'apparent-indoor','apparent-outside','apparent-future','apparent-unselected')");
+				+ "'apparent-indoor','apparent-outside','apparent-future','apparent-unselected','heating-fixture',"
+				+ "'heating-unnamed-a','heating-unnamed-b')");
 		jdbc.update("""
 				UPDATE remeha_authentication SET enabled=TRUE,sealed_secret='synthetic-private-ciphertext',
 				revision=7,authentication_blocked=FALSE,next_attempt_ms=0,lease_owner=NULL,lease_until_ms=0 WHERE id=1
@@ -873,9 +874,319 @@ class RemehaReadUiIT {
 		page.locator("#remeha-granularity").waitFor();
 	}
 
+	@Test
+	void testHeatingAnalysisCompleteThirtyOneDaysNoHistoryPagePrefixAndGenerationIsolation() throws Exception {
+		var start = NOW.minus(Duration.ofDays(31));
+		jdbc.update("DELETE FROM remeha_dashboard_snapshot");
+		snapshots.store(snapshot(start, "1.8"));
+		String payload = new String(jdbc.queryForObject("SELECT payload FROM remeha_dashboard_snapshot", byte[].class), StandardCharsets.UTF_8);
+		assertTrue(payload.contains("\"collectedAt\":\"" + start + "\""));
+		jdbc.update("DELETE FROM remeha_dashboard_snapshot");
+		var batch = new java.util.ArrayList<Object[]>();
+		for (int i = 0; i <= 4464; i++) {
+			var at = start.plusSeconds(i * 600L);
+			byte[] bytes = payload.replace("\"collectedAt\":\"" + start + "\"", "\"collectedAt\":\"" + at + "\"")
+					.getBytes(StandardCharsets.UTF_8);
+			batch.add(new Object[]{SOURCE.getBytes(StandardCharsets.US_ASCII), at.getEpochSecond(), 0, bytes.length, bytes});
+		}
+		jdbc.batchUpdate("""
+				INSERT INTO remeha_dashboard_snapshot
+				(source_id,collected_second,collected_nano,encoding_version,payload_bytes,payload) VALUES (?,?,?,1,?,?)
+				""", batch);
+		var repository = context.getBean(nl.tufa.poc.bme680.heating.domain.port.HeatingReadRepository.class);
+		var window = new nl.tufa.poc.bme680.heating.domain.model.AnalysisWindow(start, NOW);
+		var unselected = repository.room(SOURCE, null, window);
+		assertEquals(4465, unselected.snapshots());
+		assertEquals(1, unselected.choices().size());
+		String selection = unselected.choices().getFirst().key();
+		var report = context.getBean(nl.tufa.poc.bme680.heating.application.ReadHeatingAnalysis.class)
+				.read(window, SOURCE, selection, null);
+		assertEquals(4465, report.room().overview().usablePoints());
+		assertEquals(nl.tufa.poc.bme680.heating.domain.port.HeatingReadRepository.Status.EMPTY, report.energyReadStatus(),
+				"No stored energy is EMPTY, not a timeout after decoding the full room series");
+		assertEquals(300, report.room().overview().buckets().size());
+		assertEquals(4465, report.room().overview().buckets().stream().mapToInt(b -> b.usable()).sum());
+		assertEquals(372, report.cooling().size());
+		assertTrue(report.cooling().stream().allMatch(rate -> rate.celsiusPerHour() != null));
+		assertEquals(nl.tufa.poc.bme680.heating.domain.port.HeatingReadRepository.Status.EMPTY,
+				repository.room("another-generation", selection, window).temperature().status());
+		var result = mvc.perform(get("/dashboard/heating").session(login("read-user")).param("source", SOURCE)
+				.param("selection", selection).param("from", start.toString()).param("to", NOW.toString()))
+				.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn();
+		String html = result.getResponse().getContentAsString();
+		assertTrue(html.contains("Verbruik per graaduur"));
+		assertFalse(html.contains("credentialgeneratie"));
+		assertFalse(html.contains("gelezen snapshots"));
+		assertTrue(html.contains("0,0 · stabiel"));
+		assertTrue(result.getResponse().getContentAsByteArray().length <= 1024 * 1024);
+		assertEquals(4465, jdbc.queryForObject("SELECT COUNT(*) FROM remeha_dashboard_snapshot", Integer.class));
+	}
+
+	@Test
+	void testHeatingAnalysisRefusesWholeOversizedSourceButRetainsIndependentWeather() {
+		jdbc.update("DELETE FROM remeha_dashboard_snapshot");
+		var batch = new java.util.ArrayList<Object[]>();
+		for (int i = 0; i <= 8192; i++) {
+			batch.add(new Object[]{SOURCE.getBytes(StandardCharsets.US_ASCII), NOW.minusSeconds(i).getEpochSecond()});
+		}
+		jdbc.batchUpdate("""
+				INSERT INTO remeha_dashboard_snapshot
+				(source_id,collected_second,collected_nano,encoding_version,payload_bytes,payload) VALUES (?,?,0,1,2,'{}')
+				""", batch);
+		context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class)
+				.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.apparentRow(NOW.minusSeconds(600)).observation());
+		var window = new nl.tufa.poc.bme680.heating.domain.model.AnalysisWindow(NOW.minus(Duration.ofDays(1)), NOW);
+		var report = context.getBean(nl.tufa.poc.bme680.heating.application.ReadHeatingAnalysis.class).read(window, SOURCE, null, null);
+		assertEquals(nl.tufa.poc.bme680.heating.domain.port.HeatingReadRepository.Status.ROW_LIMIT, report.room().status());
+		assertEquals(0, report.room().overview().sourcePoints());
+		assertEquals(1, report.outdoor().overview().usablePoints());
+		assertTrue(report.cooling().stream().allMatch(rate -> rate.celsiusPerHour() == null));
+	}
+
+	@Test
+	void testHeatingProjectionQueryBudgetAndSeparateSensorOnExactUtcTimes() {
+		jdbc.update("DELETE FROM measurement WHERE device_id='heating-fixture'");
+		jdbc.update("""
+				INSERT INTO measurement (device_id,station_name,measured_at,received_at,
+				temperature,humidity,air_pressure,gas_resistance,battery_voltage)
+				VALUES ('heating-fixture','fixture','2026-12-30 11:50:00','2026-12-30 11:50:01',17.125,50,1013,10,4)
+				""");
+		var counted = new HeatingCountingJdbc(jdbc.getDataSource());
+		var repository = new nl.tufa.poc.bme680.remeha.infrastructure.persistence.JdbcHeatingAnalysisRepository(counted,
+				new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
+		var window = new nl.tufa.poc.bme680.heating.domain.model.AnalysisWindow(NOW.minusSeconds(7200), NOW);
+		assertEquals(SOURCE, repository.defaultSource());
+		assertEquals(2, repository.room(SOURCE, null, window).snapshots());
+		repository.outdoor(window);
+		var sensor = repository.sensor("heating-fixture", window);
+		assertEquals(5, counted.queries);
+		assertEquals(NOW.minusSeconds(600), sensor.points().getFirst().at());
+		assertEquals(0, new java.math.BigDecimal("17.125").compareTo(sensor.points().getFirst().celsius()));
+		var clipped = new nl.tufa.poc.bme680.heating.domain.model.AnalysisWindow(NOW.minusSeconds(600).plusNanos(1), NOW);
+		assertEquals(0, repository.sensor("heating-fixture", clipped).points().size());
+		jdbc.update("DELETE FROM measurement WHERE device_id='heating-fixture'");
+	}
+
+	@Test
+	void testHeatingFriendlyNamesNeverExposeIdentifiersAndBadDatesKeepRoomChoices() throws Exception {
+		jdbc.update("DELETE FROM remeha_dashboard_snapshot");
+		snapshots.store(new RemehaSnapshot(SOURCE, reader.dashboard("""
+				{"appliances":[
+				 {"applianceId":"11111111-1111-4111-8111-111111111111","houseName":"Thuis","climateZones":[
+				  {"applianceId":"11111111-1111-4111-8111-111111111111","climateZoneId":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","name":"Woonkamer","roomTemperature":21}]},
+				 {"applianceId":"22222222-2222-4222-8222-222222222222","houseName":"Thuis","climateZones":[
+				  {"applianceId":"22222222-2222-4222-8222-222222222222","climateZoneId":"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","name":"Woonkamer","roomTemperature":20}]},
+				 {"applianceId":"33333333-3333-4333-8333-333333333333","houseName":"33333333-3333-4333-8333-333333333333","climateZones":[
+				  {"applianceId":"33333333-3333-4333-8333-333333333333","climateZoneId":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","name":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","roomTemperature":19}]}
+				]}
+				""".getBytes(StandardCharsets.UTF_8), NOW.minusSeconds(600))));
+		for (String sensor : java.util.List.of("heating-unnamed-a", "heating-unnamed-b")) {
+			jdbc.update("""
+					INSERT INTO measurement (device_id,station_name,measured_at,received_at,
+					temperature,humidity,air_pressure,gas_resistance,battery_voltage)
+					VALUES (?,'dddddddd-dddd-4ddd-8ddd-dddddddddddd','2026-12-30 11:50:00','2026-12-30 11:50:01',18,50,1013,10,4)
+					""", sensor);
+		}
+		var repository = context.getBean(nl.tufa.poc.bme680.heating.domain.port.HeatingReadRepository.class);
+		var window = new nl.tufa.poc.bme680.heating.domain.model.AnalysisWindow(NOW.minusSeconds(7200), NOW);
+		var choices = repository.room(SOURCE, null, window).choices();
+		assertEquals(3, choices.size());
+		assertEquals(3, choices.stream().map(nl.tufa.poc.bme680.heating.domain.port.HeatingReadRepository.Choice::label).distinct().count());
+		assertTrue(choices.stream().anyMatch(choice -> choice.label().equals("Naamloze ruimte")));
+		assertEquals(2, repository.catalog().sensors().stream().filter(choice -> choice.label().startsWith("Naamloze sensor")).count());
+		var session = login("read-user");
+		String selection = choices.stream().filter(choice -> choice.label().startsWith("Thuis")).findFirst().orElseThrow().key();
+		var result = mvc.perform(get("/dashboard/heating").session(session).param("source", SOURCE).param("selection", selection)
+				.param("from", "bad").param("to", NOW.toString())).andExpect(status().isBadRequest()).andReturn();
+		var options = (nl.tufa.poc.bme680.heating.application.ReadHeatingAnalysis.Options) result.getModelAndView().getModel().get("options");
+		assertTrue(options.roomKnown(selection));
+		assertTrue(result.getResponse().getContentAsString().contains("Thuis — Woonkamer"));
+		assertFalse(result.getResponse().getContentAsString().contains("Gekozen zone niet beschikbaar"));
+		var ambiguous = mvc.perform(get("/dashboard/heating").session(session).param("source", SOURCE).param("selection", selection)
+				.param("from", "2026-10-25T02:30").param("to", "2026-10-25T03:30"))
+				.andExpect(status().isBadRequest()).andReturn();
+		assertTrue(ambiguous.getResponse().getContentAsString().contains("de eerste keer"));
+		var local = mvc.perform(get("/dashboard/heating").session(session).param("source", SOURCE).param("selection", selection)
+				.param("from", "2026-10-25T02:30").param("fromOffset", "+02:00").param("to", "2026-10-25T03:30"))
+				.andExpect(status().isOk()).andReturn();
+		assertTrue(local.getResponse().getContentAsString().contains("zomertijd"));
+		var counted = new HeatingCountingJdbc(jdbc.getDataSource());
+		var bounded = new nl.tufa.poc.bme680.heating.application.ReadHeatingAnalysis(
+				new nl.tufa.poc.bme680.remeha.infrastructure.persistence.JdbcHeatingAnalysisRepository(counted,
+						new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource())));
+		assertTrue(bounded.options(SOURCE).roomKnown(selection));
+		assertEquals(4, counted.queries);
+	}
+
+	@Test
+	void testHeatingAnalysisReadOnlySessionFiltersAndBrowserWithoutJavascript() throws Exception {
+		jdbc.update("DELETE FROM remeha_dashboard_snapshot");
+		var weather = context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class);
+		for (int i = 0; i <= 12; i++) {
+			var at = NOW.minusSeconds(i * 600L);
+			snapshots.store(snapshot(at, "1.8"));
+			var observation = nl.tufa.poc.bme680.dashboard.WeatherFixtures.apparentRow(at).observation();
+			if (i == 3) {
+				var values = new java.util.EnumMap<>(observation.values());
+				values.put(nl.tufa.poc.bme680.weather.domain.model.WeatherParameter.ta,
+						new nl.tufa.poc.bme680.weather.domain.model.WeatherValue(null,
+								nl.tufa.poc.bme680.weather.domain.model.WeatherValue.Status.NULL_VALUE));
+				observation = new nl.tufa.poc.bme680.weather.domain.model.WeatherObservation(
+						observation.stationId(), at, observation.receivedAt(), values);
+			}
+			weather.store(observation);
+			jdbc.update("""
+					INSERT INTO measurement (device_id,station_name,measured_at,received_at,
+					temperature,humidity,air_pressure,gas_resistance,battery_voltage)
+					VALUES ('heating-fixture','Hal',?,?,17.125,50,1013,10,4)
+					""", java.time.LocalDateTime.ofInstant(at, ZoneOffset.UTC), java.time.LocalDateTime.ofInstant(at.plusSeconds(1), ZoneOffset.UTC));
+		}
+		var repository = context.getBean(nl.tufa.poc.bme680.heating.domain.port.HeatingReadRepository.class);
+		var window = new nl.tufa.poc.bme680.heating.domain.model.AnalysisWindow(NOW.minusSeconds(7200), NOW);
+		String selection = repository.room(SOURCE, null, window).choices().getFirst().key();
+		String initialEnergy = """
+				[{"timeStamp":"2026-12-30T10:00:00Z","heatingEnergyConsumed":1},
+				{"timeStamp":"2026-12-30T11:00:00Z","heatingEnergyConsumed":1}]
+				""";
+		storeEnergyData(NOW.minusSeconds(3600), Granularity.MONTHLY,
+				"[{\"timeStamp\":\"2026-12-29T00:00:00Z\",\"heatingEnergyConsumed\":999}]");
+		storeEnergyData(NOW.minusSeconds(3000), Granularity.DAILY, initialEnergy);
+		storeEnergyData(NOW, Granularity.DAILY, initialEnergy.replace("Consumed\":1", "Consumed\":6"));
+		// Readable design fixtures; provider-escaping regression fixtures remain in their own tests.
+		jdbc.update("DELETE FROM remeha_dashboard_snapshot");
+		for (int i = 0; i <= 12; i++) {
+			var at = NOW.minusSeconds(i * 600L);
+			snapshots.store(new RemehaSnapshot(SOURCE, reader.dashboard("""
+					{"appliances":[{"applianceId":"fixture-a","houseName":"Thuis",
+					"climateZones":[{"applianceId":"fixture-a","climateZoneId":"zone-a","name":"Woonkamer","roomTemperature":21.25}]}]}
+					""".getBytes(StandardCharsets.UTF_8), at)));
+		}
+		var countedEnergy = new HeatingCountingJdbc(jdbc.getDataSource());
+		var energyRepository = new nl.tufa.poc.bme680.remeha.infrastructure.persistence.JdbcHeatingAnalysisRepository(countedEnergy,
+				new org.springframework.jdbc.datasource.DataSourceTransactionManager(jdbc.getDataSource()));
+		var energyReport = new nl.tufa.poc.bme680.heating.application.ReadHeatingAnalysis(energyRepository)
+				.read(window, null, selection, "heating-fixture").energy().total();
+		assertEquals(7, countedEnergy.queries);
+		assertEquals(1, energyReport.matchedPeriods());
+		assertEquals(1, energyReport.missingTemperature());
+		assertEquals(0, new java.math.BigDecimal("6").compareTo(energyReport.kwh()));
+		assertEquals(0, new java.math.BigDecimal("16.25").compareTo(energyReport.degreeHours()));
+		assertEquals(0.3692307692307692, energyReport.kwhPerDegreeHour().doubleValue(), 1e-14);
+		assertEquals(2L, jdbc.queryForObject("SELECT MIN(revision) FROM remeha_energy_period WHERE granularity='DAILY'", Long.class));
+		String query = "?source=" + SOURCE + "&selection=" + selection + "&sensor=heating-fixture&from=" + window.from() + "&to=" + NOW;
+		mvc.perform(get("/dashboard/heating" + query)).andExpect(status().isFound())
+				.andExpect(header().string("Location", containsString("next=")));
+		mvc.perform(get("/dashboard/heating").session(login("read-sensor"))).andExpect(status().isForbidden());
+		var session = login("read-user");
+		mvc.perform(get("/dashboard/heating").session(session).param("from", "bad").param("selection", selection))
+				.andExpect(status().isBadRequest()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content()
+						.string(containsString("Controleer je selectie")));
+		mvc.perform(get("/dashboard/heating").session(session).param("source", SOURCE).param("selection", selection).param("preset", "31d"))
+				.andExpect(status().isFound()).andExpect(header().string("Location", containsString("from=")));
+		String base = "http://127.0.0.1:" + ((org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext) context)
+				.getWebServer().getPort();
+		var directory = Path.of("target/ui-review/heating182");
+		java.nio.file.Files.createDirectories(directory);
+		try (var playwright = com.microsoft.playwright.Playwright.create(new com.microsoft.playwright.Playwright.CreateOptions()
+				.setEnv(java.util.Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1", "DEBUG", "", "PWDEBUG", "0")));
+				var browser = playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true))) {
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var browserContext = browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = browserContext.newPage();
+					page.navigate(base + "/dashboard/heating" + query);
+					page.locator("#username").fill("read-user");
+					page.locator("#password").fill(PASSWORD);
+					browserButton(page, "Aanmelden").click();
+					page.locator("#heating-selection").waitFor();
+					assertEquals(selection, page.locator("#heating-selection").inputValue());
+					assertEquals(13, page.locator("#heating-room-table tbody tr").count());
+					assertEquals(13, page.locator("#heating-outdoor-table tbody tr").count());
+					assertEquals(13, page.locator("#heating-extra-table tbody tr").count());
+					assertEquals(12, page.locator("[aria-labelledby='heating-outdoor-title'] .chart-point").count());
+					assertEquals(2, page.locator("[aria-labelledby='heating-outdoor-title'] .chart-line").count());
+					assertEquals("heating-fixture", page.locator("#heating-sensor").inputValue());
+					assertTrue(page.locator("#heating-energy").innerText().contains("1 van 2 uur gebruikt"));
+					assertTrue(page.locator("#heating-energy").innerText().contains("6,00"));
+					assertTrue(page.locator("#heating-energy").innerText().contains("0,369"));
+					assertTrue(page.locator("#heating-selection option:checked").innerText().contains("Thuis — Woonkamer"));
+					assertEquals("Hal", page.locator("#heating-sensor option:checked").innerText());
+					assertFalse(page.locator("body").innerText().contains(SOURCE));
+					assertFalse(page.locator("body").innerText().contains("heating-fixture"));
+					assertFalse(page.locator("body").innerText().contains("Door de eigenaar"));
+					assertFalse(page.locator("body").innerText().contains("repeatable"));
+					assertFalse(page.locator("body").innerText().contains("DAILY"));
+					assertEquals("datetime-local", page.locator("#heating-from").getAttribute("type"));
+					assertTrue(page.locator("#heating-period").innerText().contains("11:00"));
+					assertTrue(page.locator("#heating-period").innerText().contains("13:00"));
+					assertEquals(2, page.locator("#heating-energy-table tbody tr").count());
+					assertEquals(2, page.locator("#heating-energy-index-table tbody tr").count());
+					assertEquals(true, page.locator("[id]").evaluateAll("elements => new Set(elements.map(e => e.id)).size === elements.length"));
+					for (int width : new int[]{320, 1440}) {
+						page.setViewportSize(width, 900);
+						page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true)
+								.setPath(directory.resolve("overview-" + width + (javascript ? "-js.png" : "-nojs.png"))));
+					}
+					var summary = page.locator("section[aria-labelledby='heating-room-heading'] details summary");
+					summary.focus();
+					page.keyboard().press("Enter");
+					assertTrue(page.locator("#heating-room-table").isVisible());
+					for (int width : new int[]{320, 390, 768, 1440}) {
+						page.setViewportSize(width, 900);
+						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+						assertEquals(true, page.locator(".heating-chart").evaluateAll(
+								"charts => charts.every(chart => chart.getBoundingClientRect().width <= chart.parentElement.getBoundingClientRect().width)"));
+						assertEquals(true, page.locator(".heating-time-axis").evaluateAll(
+								"axes => axes.every(axis => axis.scrollWidth <= axis.clientWidth)"));
+						assertEquals(true, page.locator("h1").evaluate("element => element.getBoundingClientRect().height < 50"));
+						page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true)
+								.setPath(directory.resolve("analysis-" + width + (javascript ? "-js.png" : "-nojs.png"))));
+					}
+					page.setViewportSize(720, 450);
+					page.locator("html").evaluate("element => element.style.fontSize = '200%'");
+					assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+					browserButton(page, "Analyse tonen").click();
+					page.waitForLoadState();
+					assertEquals(selection, page.locator("#heating-selection").inputValue());
+					page.locator("#heating-custom-period > summary").click();
+					page.locator("#heating-from").fill("2026-12-30T11:00");
+					page.locator("#heating-to").fill("2026-12-30T12:00");
+					browserButton(page, "Analyse tonen").click();
+					page.waitForLoadState();
+					assertTrue(page.locator("#heating-energy").innerText().contains("1 van 1 uur gebruikt"));
+					browserButton(page, "7 dagen").click();
+					page.waitForLoadState();
+					assertEquals(selection, page.locator("#heating-selection").inputValue());
+					assertEquals("heating-fixture", page.locator("#heating-sensor").inputValue());
+					assertTrue(page.locator("#heating-energy").innerText().contains("1 van 168 uur gebruikt"));
+				}
+			}
+		}
+		assertEquals(13, jdbc.queryForObject("SELECT COUNT(*) FROM remeha_dashboard_snapshot", Integer.class));
+	}
+
 	private com.microsoft.playwright.Locator browserButton(com.microsoft.playwright.Page page, String name) {
 		return page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON,
 				new com.microsoft.playwright.Page.GetByRoleOptions().setName(name).setExact(true));
+	}
+
+	private static final class HeatingCountingJdbc extends JdbcTemplate {
+		private int queries;
+		private HeatingCountingJdbc(javax.sql.DataSource dataSource) { super(dataSource); }
+		@Override
+		public <T> java.util.List<T> query(String sql, org.springframework.jdbc.core.RowMapper<T> mapper, Object... args) {
+			queries++;
+			return super.query(sql, mapper, args);
+		}
+		@Override
+		public void query(String sql, org.springframework.jdbc.core.RowCallbackHandler callback, Object... args) {
+			queries++;
+			super.query(sql, callback, args);
+		}
+		@Override
+		public <T> T queryForObject(String sql, Class<T> type) {
+			queries++;
+			return super.queryForObject(sql, type);
+		}
 	}
 
 	private void energyScreenshots(com.microsoft.playwright.Page page, String name, boolean javascript) throws Exception {

@@ -152,6 +152,55 @@ a.reading-tile:hover { border-color: var(--reading-accent, var(--accent)); backg
 .chart-axis { stroke: #526277; stroke-width: 1; }
 .chart-line { fill: none; stroke: #145ac1; stroke-width: 2; }
 .chart-point { fill: #145ac1; }
+.heating-band { stroke: #145ac1; stroke-width: 1; }
+.heating-band-solid { fill: #c9dcf5; }
+.heating-gap-line { fill: none; stroke: #9c2525; stroke-width: 2; }
+.heating-analysis .table-wrap { overflow-x: auto; }
+.heating-analysis { overflow-wrap: anywhere; --heating-series: #145ac1; }
+.heating-analysis h1 { font-size: clamp(1.35rem, 4vw, 2.2rem); }
+.heating-analysis figure { margin-inline: 0; }
+.heating-analysis .field { margin-bottom: 1rem; }
+.heating-analysis td { overflow-wrap: normal; }
+.heating-analysis .heating-source-fields, .heating-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.heating-presets { margin-bottom: .75rem; }
+.heating-filters details { margin-bottom: .75rem; }
+.heating-period-readout { font-weight: 650; color: var(--muted); }
+.heating-card-value { font-size: clamp(1.2rem, 2.5vw, 1.6rem); color: #16263d; }
+.heating-card-value strong { font-size: 1.7em; }
+.heating-card-value span, .heating-unit { font-size: .85em; font-weight: 400; }
+.heating-help { margin-bottom: 1.25rem; }
+.heating-series { padding: 1rem; min-width: 0; }
+.heating-temperature-panels .heating-series { margin-bottom: .75rem; }
+.heating-temperature-panels .heating-series h3 { margin-bottom: .5rem; }
+.heating-series-outdoor { --heating-series: #087c68; }
+.heating-series-extra { --heating-series: #a6530b; }
+.heating-plot { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr); column-gap: .5rem; }
+.heating-yaxis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: .8rem; color: #3e4c60; padding-block: 0; line-height: 1; }
+.heating-analysis .heating-chart { display: block; min-width: 0; width: 100%; height: 11rem; overflow: visible; }
+.heating-temperature-panels .heating-chart { height: 8rem; }
+.heating-chart .chart-axis, .heating-chart .chart-line, .heating-chart .heating-band,
+.heating-chart .heating-grid line, .heating-chart .heating-zero, .heating-chart .heating-dot { vector-effect: non-scaling-stroke; }
+.heating-chart .chart-line { stroke: var(--heating-series); }
+.heating-chart .heating-band { stroke: var(--heating-series); }
+.heating-chart .heating-band-solid { fill: var(--heating-series); fill-opacity: .18; }
+.heating-series-outdoor .chart-line { stroke-dasharray: 6 3; }
+.heating-series-extra .chart-line { stroke-dasharray: 2 3; }
+.heating-grid { stroke: #e0e6ee; stroke-width: 1; }
+.heating-zero { stroke: #394b60; stroke-width: 1.5; stroke-dasharray: 5 3; }
+.heating-dot { stroke: var(--heating-series); stroke-width: 5; stroke-linecap: round; }
+.heating-time-axis { grid-column: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); font-size: .8rem; line-height: 1.4; margin-top: .5rem; }
+.heating-time-axis > span { text-align: center; }
+.heating-time-axis > span > span { display: block; }
+.heating-time-axis > span:first-child { text-align: left; }
+.heating-time-axis > span:last-child { text-align: right; }
+.heating-period-end { display: block; }
+@media (max-width: 600px) {
+  .heating-analysis .heating-source-fields, .heating-cards { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+  .heating-analysis .panel { padding: .8rem; }
+  .heating-card { margin-bottom: .5rem; }
+  .heating-time-axis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .heating-time-axis > span:nth-child(2), .heating-time-axis > span:nth-child(4) { display: none; }
+}
 .remeha-history-figure { margin: 1.25rem 0; min-width: 0; }
 .remeha-history-figure .chart-scroll { margin-top: .75rem; }
 .remeha-history-figure figcaption { margin-top: .5rem; font-size: .9rem; }
