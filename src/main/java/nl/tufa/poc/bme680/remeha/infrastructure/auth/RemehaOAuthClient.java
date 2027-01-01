@@ -45,7 +45,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 	private static final URI CALLBACK_TARGET = URI.create(CALLBACK);
 	private static final String POLICY = "B2C_1A_RPSignUpSignInNewRoomV3.1";
 	private static final String POLICY_PATH = "B2C_1A_RPSignUpSignInNewRoomv3.1";
-	private static final URI PROVIDER = URI.create("https://remehalogin.bdrthermea.net/bdrb2cprod.onmicrosoft.com/");
+	private static final URI DEFAULT_PROVIDER_BASE_URI = URI.create("https://remehalogin.bdrthermea.net/bdrb2cprod.onmicrosoft.com/");
 	private static final int MAX_BYTES = 65536;
 	private final URI provider;
 	private final Clock clock;
@@ -57,7 +57,7 @@ public final class RemehaOAuthClient implements RemehaAuthenticator {
 			.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()).build();
 
 	public RemehaOAuthClient(Clock clock) {
-		this(clock, PROVIDER, Duration.ofSeconds(60));
+		this(clock, DEFAULT_PROVIDER_BASE_URI, Duration.ofSeconds(60));
 	}
 
 	// Local mock-server seam only; production origin is not configurable.

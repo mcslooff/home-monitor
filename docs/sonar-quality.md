@@ -92,3 +92,59 @@ Sonar onder `home-monitor` / `main`; dit is geen Git-merge naar main. Deze
 documentatie-update verandert de geverifieerde productie- en testcode niet.
 
 Geen live deployment of activering van passkeys hoort bij deze wijziging.
+
+## Vervolg #178
+
+De ontbrekende coverage is hersteld zonder wijzigingen aan importconfiguratie,
+exclusions of gatedrempels. De oorspronkelijke scanlogs zijn niet beschikbaar;
+de precieze oorzaak van de eerdere 0%-meting is daarom niet bewezen.
+
+De schone baselineverificatie van revision
+`1339d27f4a35367c4c7cf6c01ce6e7917bc59c98` eindigde op 1 januari 2027
+om 12:20:36 UTC met `BUILD SUCCESS`: 375 unit-/policytests en
+244 integratie-/browsertests, zonder failures, errors of skips.
+JaCoCo-XML en brongeverifieerde LCOV voor alle vijf assets zijn gegenereerd.
+De daaropvolgende actuele MCP-meting op Sonar-`main` rapporteert
+87,6% totale coverage en 86,2% nieuwe-codecoverage, acht open bevindingen
+en nul security hotspots. Deze meting bewijst niet zelfstandig welke
+SCM-revision de scanner gebruikte.
+
+### Wijzigingen en voorgestelde afhandeling
+
+| Bevinding | Afhandeling en bewijs |
+|---|---|
+| `java:S1845`, `1a42c873-31b5-478a-bf4c-caf5c1b08701` | Constante hernoemd naar `DEFAULT_PROVIDER_BASE_URI`; waarde, constructor-seam en origincontroles ongewijzigd. Bestaande `RemehaOAuthClientTest` blijft leidend. |
+| `javascript:S9383`, `2a1ea0a6-9043-4d5f-a555-9d891e758fc1` | `void prepareAutofill()` verduidelijkt bewust niet-afwachten; bestaande interne foutafhandeling blijft behouden. `login-check.cjs` controleert nu ook geweigerde capability-detectie met bruikbare expliciete login en wachtwoordknop, onder strikte unhandled-rejectionafhandeling. |
+| Vier keer `Web:InputWithoutLabelCheck` in `remeha-filters.html` | Voorgesteld: False positive. De dynamische `th:id`/`th:for`-koppelingen blijven intact. `testPeriodLabelsOffsetsErrorLinksAndKeyboardChartsWithAndWithoutJavascript` controleert alle vier input-/selectcontrols op history en energy, unieke IDs, benoemende labels, foutlinks en behouden wintertijdoffsets. De generieke labelcheck in `AdminBrowserIT` omvat nu ook selects en textareas. |
+| Twee keer `Web:S6845` in de Remeha-grafieken | Voorgesteld: Accepted. De benoemde scrollregions moeten met Tab bereikbaar blijven. Dezelfde browserregressie controleert echte Tab-bereikbaarheid en ArrowRight-scroll op 390px, met en zonder JavaScript. Ook de bestaande energybrowserflow gebruikt deze strengere check. |
+
+Labelkeys: `1488b22a-cf66-4abe-8edc-c0780407a907`,
+`0162b7f6-a314-446e-994c-7aafc2b126e1`,
+`2fe52480-2aed-495d-b3c5-09ff8b5b1d28` en
+`1427405e-20e1-45b9-94de-c773bf726d4d`.
+Scrollkeys: `21aa17a8-4186-4e62-a7d7-b611bb5ae2ae` (history) en
+`39d47aa0-59ef-4823-9b11-bb572f81a074` (energy).
+
+Dit zijn nog voorgestelde Sonar-statussen: er zijn geen transities uitgevoerd.
+Een bevoegde Sonar-gebruiker moet de zes meldingen gemotiveerd afhandelen;
+scannercredentials worden hiervoor niet gebruikt.
+De volledige verificatie en scan van de gewijzigde code moeten nog worden
+afgerond voordat de twee codefindings als opgelost worden gerapporteerd.
+
+### Duurzame lokale verificatie
+
+Lokale runs voor #178 gebruiken een zelfstandige systemd-userservice zonder
+runtimegrens. Logs en diagnostiek staan per run onder
+`.local/verification/home-monitor-verify-178-<UTC-tijd>/`, buiten `/tmp` en
+`target`; `latest-178.txt` verwijst naar de laatst gestarte run.
+Deze lokale hulpmiddelen en logs zijn niet ingecheckt.
+
+De run bewaart bronrevision/status, toolchain, Maven-uitvoer, exitstatus,
+periodieke geheugen-/cgroup-/OOM-counters en proceslijsten zonder argumenten.
+Een `ExecStopPost` verzamelt ook bij servicefalen de beschikbare rapporten,
+serviceresultaten en toegankelijke kernelmeldingen. De map is alleen voor de
+eigenaar toegankelijk; er worden geen omgevingsdumps of heapdumps gemaakt.
+Bij een hostcrash kunnen de laatste nog niet weggeschreven gegevens ontbreken;
+een ontbrekende exitstatus is geen geslaagde run. De tijdelijke logs van de
+eerdere afgebroken runs zijn verloren: de serverherstart is vastgesteld, maar
+de oorzaak ervan niet.
