@@ -240,5 +240,6 @@
             // Feature detection is only a progressive enhancement, not account discovery.
         }
     }
-    prepareAutofill();
+    // Optional autofill handles detection failures internally; do not delay explicit login.
+    void prepareAutofill();
 })();

@@ -1359,7 +1359,7 @@ class AdminBrowserIT {
 		assertEquals(1, page.locator("head title").count());
 		assertFalse(page.title().isBlank());
 		assertEquals(Boolean.TRUE, page.evaluate("""
-				() => [...document.querySelectorAll('input')].every(input =>
+				() => [...document.querySelectorAll('input, select, textarea')].every(input =>
 				  ['hidden', 'submit', 'button', 'reset'].includes(input.type) || input.labels.length > 0)
 				"""));
 	}

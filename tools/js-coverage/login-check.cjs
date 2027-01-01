@@ -150,6 +150,20 @@ function optionsCount(f) {
         assert.equal(optionsCount(f), 1);
         assert.equal(f.gets[0].mediation, undefined);
     }
+    {
+        const f = fixture({ capability: Promise.reject(new Error("Capability detection unavailable")) });
+        await settle();
+        assert.equal(f.requests.length, 0, "Failed detection must not start passive authentication");
+        assert.equal(f.element("submit").disabled, false);
+        assert.equal(f.element("passkey-login").disabled, false);
+        assert.equal(f.element("passkey-login-status").textContent, "");
+        await f.element("passkey-login").listeners.click();
+        await settle();
+        assert.equal(optionsCount(f), 1, "Explicit login stays usable after failed detection");
+        assert.equal(f.gets[0].mediation, undefined);
+        f.element("passkey-login-cancel").listeners.click();
+        await settle();
+    }
     console.log("Login UI lifecycle: passive/explicit switching, expiry, no renewal, late capability, password and failed cancel verified.");
 })().catch(error => {
     console.error(error);

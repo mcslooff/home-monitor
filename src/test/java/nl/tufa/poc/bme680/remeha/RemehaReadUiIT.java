@@ -504,10 +504,7 @@ class RemehaReadUiIT {
 					assertEquals(2, page.locator("#remeha-energy-chart .remeha-energy-missing").count());
 					assertNull(page.locator("#remeha-energy-metadata").getAttribute("open"));
 					energyScreenshots(page, "hourly-consumed", javascript);
-					var scroll = page.locator(".remeha-energy-figure .chart-scroll");
-					scroll.focus();
-					scroll.press("ArrowRight");
-					page.waitForCondition(() -> ((Number) scroll.evaluate("element => element.scrollLeft")).doubleValue() > 0);
+					assertKeyboardChartScroll(page);
 					page.locator("#remeha-energy-metadata > summary").focus();
 					page.keyboard().press("Enter");
 					assertTrue(page.locator("#remeha-energy-metadata table").isVisible());
@@ -536,6 +533,88 @@ class RemehaReadUiIT {
 				}
 			}
 		}
+	}
+
+	@Test
+	void testPeriodLabelsOffsetsErrorLinksAndKeyboardChartsWithAndWithoutJavascript() {
+		storeEnergy(NOW.minusSeconds(3600), "1.25");
+		String base = "http://127.0.0.1:" + ((org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext) context)
+				.getWebServer().getPort();
+		try (var playwright = com.microsoft.playwright.Playwright.create(new com.microsoft.playwright.Playwright.CreateOptions()
+				.setEnv(java.util.Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1", "DEBUG", "", "PWDEBUG", "0")));
+				var browser = playwright.chromium().launch(new com.microsoft.playwright.BrowserType.LaunchOptions().setHeadless(true))) {
+			for (boolean javascript : new boolean[]{true, false}) {
+				try (var browserContext = browser.newContext(new com.microsoft.playwright.Browser.NewContextOptions().setJavaScriptEnabled(javascript))) {
+					var page = browserContext.newPage();
+					page.setViewportSize(390, 844);
+					browserLogin(page, base + ROOT + "/" + KEY + "/energy");
+					for (String screen : java.util.List.of("history", "energy")) {
+						String target = base + ROOT + "/" + KEY + "/" + screen;
+						page.navigate(target);
+						assertPeriodLabels(page, screen);
+						assertKeyboardChartScroll(page);
+						var response = page.navigate(target + "?from=2026-10-25T02:10&to=2026-10-25T02:50");
+						assertEquals(400, response.status());
+						assertPeriodLabels(page, screen);
+						for (String field : java.util.List.of("from", "to")) {
+							String id = "remeha-" + screen + "-" + field;
+							page.locator("#remeha-filter-errors a[href='#" + id + "']").click();
+							assertEquals(id, java.net.URI.create(page.url()).getFragment());
+							assertEquals("true", page.locator("#" + id).getAttribute("aria-invalid"));
+						}
+						page.locator("#remeha-" + screen + "-from-offset").selectOption("+02:00");
+						page.locator("#remeha-" + screen + "-to-offset").selectOption("+01:00");
+						var corrected = page.waitForResponse(result -> result.request().method().equals("GET")
+								&& result.url().contains("/" + screen + "?"),
+								() -> browserButton(page, "Gekozen datums tonen").click());
+						assertEquals(200, corrected.status());
+						page.locator("#remeha-" + screen + "-from").waitFor();
+						assertPeriodLabels(page, screen);
+						assertEquals("+02:00", page.locator("#remeha-" + screen + "-from-offset").inputValue());
+						assertEquals("+01:00", page.locator("#remeha-" + screen + "-to-offset").inputValue());
+						assertEquals(0, page.locator("#remeha-filter-errors").count());
+					}
+				}
+			}
+		}
+	}
+
+	private static void assertPeriodLabels(com.microsoft.playwright.Page page, String screen) {
+		assertEquals(Boolean.TRUE, page.evaluate("""
+				() => {
+				  const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
+				  return new Set(ids).size === ids.length;
+				}
+				"""), "Rendered IDs must be unique");
+		for (String suffix : java.util.List.of("from", "from-offset", "to", "to-offset")) {
+			String id = "remeha-" + screen + "-" + suffix;
+			var control = page.locator("#" + id);
+			assertEquals(1, control.count());
+			assertEquals(1, page.locator("label[for='" + id + "']").count());
+			assertEquals(Boolean.TRUE, control.evaluate("""
+					element => element.labels.length === 1 && element.labels[0].htmlFor === element.id
+					  && element.labels[0].textContent.trim().length > 0
+					"""), "Rendered label must name " + id);
+		}
+	}
+
+	private void assertKeyboardChartScroll(com.microsoft.playwright.Page page) {
+		page.setViewportSize(390, 844);
+		var chart = page.locator(".chart-scroll");
+		assertEquals(1, chart.count());
+		assertEquals("region", chart.getAttribute("role"));
+		assertFalse(chart.getAttribute("aria-label").isBlank());
+		browserButton(page, "Gekozen datums tonen").focus();
+		for (int tabs = 0; tabs < 20; tabs++) {
+			page.keyboard().press("Tab");
+			if (Boolean.TRUE.equals(chart.evaluate("element => document.activeElement === element"))) {
+				break;
+			}
+		}
+		assertEquals(Boolean.TRUE, chart.evaluate("element => document.activeElement === element"),
+				"Chart must be reachable using Tab, not programmatic focus");
+		page.keyboard().press("ArrowRight");
+		page.waitForCondition(() -> ((Number) chart.evaluate("element => element.scrollLeft")).doubleValue() > 0);
 	}
 
 	@Test
