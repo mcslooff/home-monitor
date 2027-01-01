@@ -1,0 +1,61 @@
+<section class="panel heating-series" xmlns:th="http://www.thymeleaf.org" th:fragment="panel(panel)"
+         th:classappend="${'heating-series-' + panel.id}"
+         th:attr="aria-labelledby=${'heating-' + panel.id + '-heading'},data-from=${panel.from},data-to=${panel.to}">
+  <h3 th:id="${'heating-' + panel.id + '-heading'}"><span th:text="${panel.label}"></span>
+    <span class="heating-unit" th:text="${'(' + panel.unit + ')'}"></span></h3>
+  <p th:if="${!panel.status.isEmpty()}" role="status" th:text="${panel.status}"></p>
+  <figure th:if="${panel.hasValues()}">
+    <div class="heating-plot">
+      <div class="heating-yaxis" aria-hidden="true"><span th:each="value : ${panel.axis}" th:text="${value}"></span></div>
+      <svg class="history-chart heating-chart" viewBox="-5 -5 1010 210" preserveAspectRatio="none" role="img"
+           th:attr="aria-labelledby=${'heating-' + panel.id + '-title'},aria-describedby=${'heating-' + panel.id + '-legend'}">
+        <title th:id="${'heating-' + panel.id + '-title'}" th:text="${panel.label + ' in ' + panel.unit}"></title>
+        <defs><pattern th:id="${'heating-gap-' + panel.id}" width="20" height="8" patternUnits="userSpaceOnUse">
+          <path d="M0,8 L20,0" class="heating-gap-line"></path>
+        </pattern></defs>
+        <g class="heating-grid">
+          <line x1="0" x2="1000" y1="0" y2="0"></line>
+          <line x1="0" x2="1000" y1="50" y2="50"></line>
+          <line x1="0" x2="1000" y1="100" y2="100"></line>
+          <line x1="0" x2="1000" y1="150" y2="150"></line>
+          <line x1="0" x2="1000" y1="200" y2="200"></line>
+        </g>
+        <line x1="0" x2="0" y1="0" y2="200" class="chart-axis"></line>
+        <line x1="0" x2="1000" y1="200" y2="200" class="chart-axis"></line>
+        <line th:if="${panel.zeroY != null}" x1="0" x2="1000"
+              th:attr="y1=${panel.zeroY},y2=${panel.zeroY}" class="heating-zero"></line>
+        <rect th:each="range : ${panel.ranges}" th:attr="x=${range.x},y=${range.top},width=${range.width},height=${range.height},
+              fill=${range.gap ? 'url(#heating-gap-' + panel.id + ')' : null}" class="heating-band"
+              th:classappend="${!range.gap ? 'heating-band-solid' : ''}"></rect>
+        <polyline th:each="line : ${panel.lines}" th:attr="points=${line}" class="chart-line"></polyline>
+        <line th:each="point : ${panel.dots}" th:attr="x1=${point.x},x2=${point.x},y1=${point.y},y2=${point.y}"
+              class="chart-point heating-dot"></line>
+      </svg>
+      <div class="heating-time-axis" aria-hidden="true">
+        <span th:each="tick : ${panel.ticks}"><span th:text="${tick.date}"></span><span th:text="${tick.time}"></span></span>
+      </div>
+    </div>
+    <figcaption class="help" th:id="${'heating-' + panel.id + '-legend'}">
+      <span th:if="${!panel.resolution.isEmpty()}" th:text="${panel.resolution + '. '}"></span>
+      <span th:if="${!panel.ranges.isEmpty()}">Gearceerd: gegevens ontbreken. </span>
+      <a th:href="${'#heating-' + panel.id + '-table'}">Bekijk de waarden in de tabel</a>.
+    </figcaption>
+  </figure>
+  <p th:if="${!panel.coverage.isEmpty()}" class="help" th:text="${panel.coverage}"></p>
+  <details th:if="${!panel.rows.isEmpty()}">
+    <summary>Tabel met waarden</summary>
+    <div class="table-wrap" tabindex="0" role="region" th:aria-label="${panel.label + ' — tabel'}">
+      <table th:id="${'heating-' + panel.id + '-table'}">
+        <caption th:text="${panel.label + ' · ' + panel.unit + ' · Nederlandse tijd'}"></caption>
+        <thead><tr><th scope="col" th:text="${panel.raw ? 'Tijdstip' : 'Periode'}"></th>
+          <th th:each="column : ${panel.columns}" scope="col" th:text="${column}"></th>
+          <th scope="col">Beschikbaarheid</th></tr></thead>
+        <tbody><tr th:each="row : ${panel.rows}">
+          <td><span th:text="${row.from}"></span><span th:if="${!panel.raw}" class="heating-period-end" th:text="${'tot ' + row.to}"></span></td>
+          <td th:each="value : ${row.values}" th:text="${value}"></td>
+          <td th:text="${row.coverage}"></td>
+        </tr></tbody>
+      </table>
+    </div>
+  </details>
+</section>

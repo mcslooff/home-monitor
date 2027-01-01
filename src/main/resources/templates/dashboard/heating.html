@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Verwarmingsanalyse')}"></head>
+<body>
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" class="heating-analysis" tabindex="-1">
+  <h1>Verwarmingsanalyse</h1>
+  <p>Bekijk je cv-verbruik en hoe de temperatuur in huis verandert.</p>
+  <section th:if="${!filters.valid()}" class="notice" role="alert" aria-labelledby="heating-errors">
+    <h2 id="heating-errors">Controleer je selectie</h2>
+    <ul><li th:each="error : ${filters.errors}">
+      <a th:if="${error.key != 'filters'}" th:href="${'#heating-' + error.key}" th:text="${error.value}"></a>
+      <span th:if="${error.key == 'filters'}" th:text="${error.value}"></span>
+    </li></ul>
+  </section>
+  <form method="get" th:action="@{/dashboard/heating}" class="panel heating-filters" aria-label="Ruimte en periode kiezen">
+    <input type="hidden" name="source" th:value="${options.source}">
+    <div class="heating-source-fields">
+      <div class="field"><label for="heating-selection">Ruimte</label>
+        <select id="heating-selection" name="selection" th:attr="aria-invalid=${filters.errors.containsKey('selection')}"
+                aria-describedby="heating-error-selection">
+          <option value="">Kies een ruimte</option>
+          <option th:if="${filters.selection != null and !options.roomKnown(filters.selection)}"
+                  th:value="${filters.selection}" selected>Eerder gekozen ruimte</option>
+          <option th:each="choice : ${options.choices}" th:value="${choice.key}" th:text="${choice.label}"
+                  th:selected="${choice.key == filters.selection}"></option>
+        </select>
+        <p id="heating-error-selection" class="field-error" th:text="${filters.errors.get('selection')}"></p>
+        <p th:if="${options.choices.isEmpty() and filters.valid()}" class="help">Geen ruimtes in de lijst. Probeer een andere periode of probeer het later opnieuw.</p>
+      </div>
+      <div class="field"><label for="heating-sensor">Extra temperatuursensor <span class="muted">(optioneel)</span></label>
+        <select id="heating-sensor" name="sensor" th:attr="aria-invalid=${filters.errors.containsKey('sensor')}"
+                aria-describedby="heating-sensor-help heating-error-sensor">
+          <option value="">Geen</option>
+          <option th:if="${filters.sensor != null and !options.sensorKnown(filters.sensor)}"
+                  th:value="${filters.sensor}" selected>Eerder gekozen sensor</option>
+          <option th:each="choice : ${options.sensors}" th:value="${choice.key}" th:text="${choice.label}"
+                  th:selected="${choice.key == filters.sensor}"></option>
+        </select>
+        <p id="heating-error-sensor" class="field-error" th:text="${filters.errors.get('sensor')}"></p>
+        <p id="heating-sensor-help" class="help">Een aparte temperatuurreeks, bijvoorbeeld uit een andere kamer.</p>
+        <p th:if="${options.sensorCatalogStatus.name() == 'STORAGE'}" class="help">De sensorlijst is tijdelijk niet beschikbaar.</p>
+        <p th:if="${options.sensorCatalogStatus.name() == 'ROW_LIMIT'}" class="help">De sensorlijst is te groot om hier te laden. Je kunt zonder extra sensor verder.</p>
+      </div>
+    </div>
+    <div class="actions heating-presets" aria-label="Snelle periodekeuze">
+      <button type="submit" name="preset" value="24h" formnovalidate>24 uur</button>
+      <button type="submit" name="preset" value="7d" formnovalidate>7 dagen</button>
+      <button type="submit" name="preset" value="31d" formnovalidate>31 dagen</button>
+    </div>
+    <details id="heating-custom-period" th:open="${filters.periodOpen()}">
+      <summary>Zelf een periode kiezen</summary>
+      <p class="help" id="heating-time-help">Datums en tijden zijn in Nederland. Kies maximaal 31 dagen van 24 uur.</p>
+      <div class="heating-source-fields">
+        <div class="field">
+          <label for="heating-from">Van</label>
+          <input id="heating-from" name="from" th:type="${filters.fromType()}" step="any" th:value="${filters.from}"
+                 th:attr="aria-invalid=${filters.errors.containsKey('from')}" aria-describedby="heating-time-help heating-error-from">
+          <p id="heating-error-from" class="field-error" th:text="${filters.errors.get('from')}"></p>
+          <div th:if="${filters.fromAmbiguous()}">
+            <label for="heating-from-offset">Welke begintijd bedoel je?</label>
+            <select id="heating-from-offset" name="fromOffset">
+              <option value="">Kies zomertijd of wintertijd</option>
+              <option value="+02:00" th:selected="${filters.fromOffset == '+02:00'}">Zomertijd — de eerste keer</option>
+              <option value="+01:00" th:selected="${filters.fromOffset == '+01:00'}">Wintertijd — de tweede keer</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="heating-to">Tot</label>
+          <input id="heating-to" name="to" th:type="${filters.toType()}" step="any" th:value="${filters.to}"
+                 th:attr="aria-invalid=${filters.errors.containsKey('to')}" aria-describedby="heating-time-help heating-error-to">
+          <p id="heating-error-to" class="field-error" th:text="${filters.errors.get('to')}"></p>
+          <div th:if="${filters.toAmbiguous()}">
+            <label for="heating-to-offset">Welke eindtijd bedoel je?</label>
+            <select id="heating-to-offset" name="toOffset">
+              <option value="">Kies zomertijd of wintertijd</option>
+              <option value="+02:00" th:selected="${filters.toOffset == '+02:00'}">Zomertijd — de eerste keer</option>
+              <option value="+01:00" th:selected="${filters.toOffset == '+01:00'}">Wintertijd — de tweede keer</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </details>
+    <button class="primary" type="submit">Analyse tonen</button>
+  </form>
+
+  <th:block th:if="${analysis != null}">
+    <p class="heating-period-readout" id="heating-period" th:text="${analysis.period + ' · Nederlandse tijd'}"></p>
+    <p th:if="${!analysis.selectionNotice.isEmpty()}" class="notice" th:text="${analysis.selectionNotice}"></p>
+
+    <section th:if="${analysis.hasRoomSelection}" id="heating-energy" aria-labelledby="heating-energy-overview-heading">
+      <h2 id="heating-energy-overview-heading">Cv-verbruik</h2>
+      <p th:text="${analysis.roomLabel}"></p>
+      <div class="heating-cards">
+        <section class="panel heating-card" aria-labelledby="heating-consumption-label">
+          <h3 id="heating-consumption-label" th:text="${analysis.consumption.label}"></h3>
+          <p class="heating-card-value"><strong th:text="${analysis.consumption.value}"></strong> <span th:text="${analysis.consumption.unit}"></span></p>
+          <p th:text="${analysis.coverage}"></p>
+          <p class="help" th:text="${analysis.consumption.explanation}"></p>
+        </section>
+        <section class="panel heating-card" aria-labelledby="heating-index-label">
+          <h3 id="heating-index-label" th:text="${analysis.index.label}"></h3>
+          <p class="heating-card-value"><strong th:text="${analysis.index.value}"></strong> <span th:text="${analysis.index.unit}"></span></p>
+          <p>Indicatief, geen maat voor isolatiekwaliteit.</p>
+          <p th:if="${!analysis.index.explanation.isEmpty()}" class="help" th:text="${analysis.index.explanation}"></p>
+        </section>
+      </div>
+      <p th:if="${!analysis.exclusions.isEmpty()}" class="help" th:text="${analysis.exclusions}"></p>
+      <details class="heating-help"><summary>Wat betekent verbruik per graaduur?</summary>
+        <p>Cv-energie gedeeld door het opgetelde temperatuurverschil tussen de gekozen ruimte en buiten,
+          over dezelfde uren. Eén graaduur is één graad temperatuurverschil gedurende één uur.</p>
+        <p>Een lagere waarde betekent minder cv-energie per graaduur, maar bewijst niet automatisch betere isolatie
+          of besparing. Alleen uren met voldoende verbruiks- én temperatuurmetingen tellen mee. Het getoonde
+          cv-verbruik is dus niet altijd het totale verbruik van je gekozen periode.</p>
+      </details>
+      <div class="heating-energy-plots">
+        <th:block th:each="panel : ${analysis.energyPanels}">
+          <section th:replace="~{dashboard/fragments/heating-chart :: panel(${panel})}"></section>
+        </th:block>
+      </div>
+    </section>
+
+    <section aria-labelledby="heating-temperature-heading" class="heating-temperature-panels">
+      <h2 id="heating-temperature-heading">Temperatuur vergelijken</h2>
+      <p>De grafieken delen dezelfde tijdas en temperatuurschaal. Onderbrekingen betekenen dat metingen ontbreken.</p>
+      <th:block th:each="panel : ${analysis.temperatures}">
+        <section th:replace="~{dashboard/fragments/heating-chart :: panel(${panel})}"></section>
+      </th:block>
+    </section>
+    <section th:if="${analysis.hasRoomSelection}" aria-labelledby="heating-cooling-section">
+      <h2 id="heating-cooling-section">Afkoeling en opwarming</h2>
+      <p>Boven nul koelt de ruimte af; onder nul warmt de ruimte op. Elke stip is berekend over een venster van maximaal twee uur.</p>
+      <section th:replace="~{dashboard/fragments/heating-chart :: panel(${analysis.cooling})}"></section>
+    </section>
+  </th:block>
+
+  <details class="panel heating-help"><summary>Over de metingen en berekening</summary>
+    <p>De binnentemperatuur komt van de gekozen thermostaat. Een extra sensor is een aparte reeks en wordt
+      niet met de thermostaat gemiddeld. De buitenmeting komt van KNMI Rotterdam Airport, niet bij je woning.
+      Het weer bij je huis kan verschillen.</p>
+    <p>Thermostaatwaarden staan op het tijdstip waarop ze zijn opgehaald. De precieze meettijd is niet bekend.
+      Verbruiksgegevens kunnen later nog worden bijgewerkt.</p>
+    <p>Bij langere perioden tonen temperatuurbanden de laagste en hoogste meting binnen een tijdvak.
+      Gearceerde banden bevatten ontbrekende metingen. Lege plekken zijn geen nulmeting.
+      De tabellen horen bij dezelfde gegevens als de grafieken.</p>
+    <p>Voor verbruik per graaduur gebruiken we alleen complete uurperioden met voldoende temperaturen.
+      Tussen temperatuurmetingen mag maximaal twintig minuten zitten. Een berekening vraagt voldoende
+      temperatuurverschil: minimaal één graaduur en gemiddeld één graad verschil over de gebruikte tijd.
+      Randuren en ontbrekende waarden worden niet aangevuld.</p>
+    <p>Afkoeling en opwarming worden berekend met een rechte trendlijn per twee-uursvenster, met minimaal drie
+      afzonderlijke metingen over minstens negentig minuten. We rekenen niet over grotere gaten heen.</p>
+    <p>Verwarming, zon, ventilatie, haard en warmte uit andere kamers beïnvloeden de uitkomsten.
+      Eén thermostaat vertegenwoordigt niet het hele huis. Dit is geen volledige weerscorrectie,
+      warmteverliesmeting of bewijs van het effect van een maatregel.</p>
+  </details>
+</main>
+</body>
+</html>

@@ -4,6 +4,9 @@
   create a worktree by default; use one only when necessary and remove it after
   completion.
 - A PR must close the issue it implements (for example, `Closes #120`).
+- Ask the owner about missing source semantics or consequential decisions before
+  implementation. Record confirmed answers and continue; do not silently pause
+  work at a merely documented blocker.
 - After successful CI and merge, remove the local feature branch and any
   temporary worktree. Leave remote feature-branch cleanup to the owner.
 - Prefer Lombok for generated boilerplate such as constructor injection and

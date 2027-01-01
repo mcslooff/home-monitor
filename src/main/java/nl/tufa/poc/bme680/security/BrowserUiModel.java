@@ -10,7 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 @ControllerAdvice(basePackages = {"nl.tufa.poc.bme680.security",
 		"nl.tufa.poc.bme680.identity.infrastructure.web", "nl.tufa.poc.bme680.dashboard.infrastructure.web",
-		"nl.tufa.poc.bme680.remeha.infrastructure.web"})
+		"nl.tufa.poc.bme680.remeha.infrastructure.web", "nl.tufa.poc.bme680.heating.infrastructure.web"})
 public class BrowserUiModel {
 	@ModelAttribute("browserUsername")
 	public String username(Principal principal) {
@@ -44,6 +44,6 @@ public class BrowserUiModel {
 			return "account";
 		}
 		return path.startsWith("/admin/ui") ? "admin" : path.startsWith("/dashboard/weather") ? "weather"
-				: path.startsWith("/dashboard/remeha") ? "remeha" : "dashboard";
+				: path.startsWith("/dashboard/remeha") || path.equals("/dashboard/heating") ? "remeha" : "dashboard";
 	}
 }

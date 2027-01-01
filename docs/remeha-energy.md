@@ -19,6 +19,13 @@ devuitrol staat onderaan.
 
 ## Contractbewijs en expliciete onzekerheden
 
+Voor de verwarmingsanalyse heeft de eigenaar op 1 januari 2027 aanvullend
+bevestigd dat het verbruik een periodetotaal is, het tijdlabel de periode
+begint en de Remeha op Europe/Amsterdam met automatische zomer-/wintertijd
+staat. Zie [het actuele analysecontract](heating-analysis.md).
+De onderstaande onzekerheden beschrijven het eerdere upstreambewijs;
+er is geen nieuwe onafhankelijke providerproef uitgevoerd.
+
 Referentie blijft de door de eigenaar aangewezen
 [`msvisser/remeha_home`-revision `691f0c5f12666c1f0b618e252ceb9255c0ec4690`](https://github.com/msvisser/remeha_home/tree/691f0c5f12666c1f0b618e252ceb9255c0ec4690).
 Context7 had geen specifieke match voor deze integratie; daarna zijn de reeds

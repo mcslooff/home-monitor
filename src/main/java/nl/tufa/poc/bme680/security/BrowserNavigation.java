@@ -114,6 +114,9 @@ public final class BrowserNavigation {
 		if (path.equals("/dashboard/weather/history")) {
 			return Set.of("metric", "range", "from", "to", "preset");
 		}
+		if (path.equals("/dashboard/heating")) {
+			return Set.of("source", "selection", "sensor", "from", "to", "fromOffset", "toOffset", "preset");
+		}
 		if (path.equals("/dashboard/remeha") || path.equals("/dashboard/remeha/")
 				|| path.matches("/dashboard/remeha/[A-Za-z0-9_-]{1,684}")) {
 			return Set.of();
