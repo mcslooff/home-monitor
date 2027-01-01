@@ -159,7 +159,7 @@ ADMIN ziet een link naar beheer; USER geen beheerknoppen (de backend blijft leid
 
 - Broncatalogus = unieke `measurement.device_id` uit bestaande historie,
   hoofdlettergevoelig en gesorteerd in dezelfde binaire volgorde als de index.
-  Cursor = laatste bron-ID; maximaal 100 zichtbare bronnen + één lookahead.
+  Cursor = laatste bron-ID; maximaal 25 zichtbare bronnen + één lookahead (bijgesteld in #180).
   Geen join op credentials, geen N+1-latest-query per bron en geen totaalaantal
   waarvoor iedere pollingronde alle historie telt.
 - Naam is de `station_name` van de nieuwste meting op `measured_at`, uitsluitend
@@ -261,7 +261,7 @@ timezoneconversie: behoud expliciete UTC-mapping uit de opslagadapter.
 
 | Budget | Afspraak |
 | --- | --- |
-| Bronoverzicht | Maximaal 100 bronnen, binaire keysetcursor, één lookahead; geen globale count |
+| Bronoverzicht | Maximaal 25 bronnen, binaire keysetcursor, één lookahead; geen globale count |
 | Historietabel | 100 rijen/pagina, één lookahead, `measured_at` keyset binnen bron/range, geen grote OFFSET |
 | Grafiek / periodes | 600 samples/buckets; nooit stil afkappen alsof het hele interval getoond is |
 | Tijdvak | Maximaal 366 dagen/request; automatisch fijnste passende bucketresolutie |
@@ -362,7 +362,7 @@ bestaan. De lees-, autorisatie- en tijdgrenzen veranderen daardoor niet.
 
 Representatieve queryverificatie uitsluitend op disposable MariaDB 11.8:
 1. Bouw **1.000.000 meetrijen over 20 bronnen** met ongelijke volumes, plus
-   een kleine fixture met meer dan 100 bronnen voor cataloguspaginering.
+   een kleine fixture met meer dan 25 bronnen voor cataloguspaginering.
    Neem sparse buckets, case-distincte IDs en vertraagde inserts op.
 2. Meet cold en warm bronlijst/latest, raw pagina, maximale 600-bucketquery en
    periodeoverzicht, ook rond 50.000/50.001 samples (historie: 200.000/200.001). Registreer hardware,

@@ -17,7 +17,7 @@ build bewijst geen vertrouwd netwerk.
 | --- | --- |
 | #60, contract D1–D5 | USER-only meettoegang, één gedeelde browserlogin, UTC/halfopen grenzen, begrensde reads, zeven periodetypen en gelijk gewogen samplegemiddelde |
 | #61/#62, leeslaag | Bronlijst/latest/backend-history, automatische grafiekresolutie, kalenderaggregatie/afronding/gaten; geen publieke historie-API |
-| #63/#64, browser en actueel | Login/logout, actuele account-/rol-/revisiecontrole, 100 bronnen/pagina, detail, stale/future en begrensde polling/fallback |
+| #63/#64, browser en actueel | Login/logout, actuele account-/rol-/revisiecontrole, 25 bronnen/pagina (vanaf #180), detail, stale/future en begrensde polling/fallback |
 | #65, historie en periodes | Rapportage venster, meetwaarde, grafiek en expliciet aggregatie niveau. Op later verzoek geen losse meetrijtabel meer; periodestatistieken en backend-history behouden |
 | #75/#76, afzonderlijke opslaguitbreiding | Negen berekeningen bij ingestie, additief V9 en historische backfill; dashboard leest DB-resultaten. Eenheden achter waarden en pijlen sinds vorige geslaagde verversing |
 | #66, verificatie | 208 tests, bestaande MariaDB-/browserfixtures, query-/response-/concurrencybewijs en expliciete gaten; geen runtimefunctionaliteit toegevoegd |
@@ -75,7 +75,7 @@ accountbevoegdheid laten beoordelen, niet zelf rechten verbreden. Aanhoudende
 DB-druk: onnodige dashboardtabs sluiten en bevoegde operator inschakelen,
 geen nieuwe retries/limieten/pools of live belastingsproef.
 
-De grenzen blijven 100 bronnen, 600 punten/buckets, 366 verstreken dagen,
+De actuele grenzen zijn 25 bronnen per pagina, 600 punten/buckets, 366 verstreken dagen,
 50.000 UI-samples en twee gedeelde readpermits zonder queue. De interne ruwe
 backend-history heeft 100 rijen plus lookahead en 200.000 samples. Live gebruikt
 één, historie/periodes maximaal drie meetqueries. De 2 s SQL-/transactietarget

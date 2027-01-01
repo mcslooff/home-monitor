@@ -16,6 +16,7 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketLimitExcepti
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryView;
+import nl.tufa.poc.bme680.measurement.domain.model.IaqReference;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementReadRepository;
 
 /** Two concurrent data calls, no queue/retries; a permit precedes repository/connection access. */
@@ -63,6 +64,15 @@ public class ReadMeasurements {
 			throw new IllegalArgumentException("History cursor does not match the selected source/window");
 		}
 		return read(() -> repository.historyView(window, cursor, gapThreshold));
+	}
+
+	public java.util.List<IaqReference.Hour> iaqHours(java.util.List<IaqReference.Window> windows) {
+		var batch = java.util.List.copyOf(windows);
+		if (batch.size() > MeasurementReadRepository.SOURCE_PAGE_SIZE
+				|| batch.stream().map(IaqReference.Window::deviceId).distinct().count() != batch.size()) {
+			throw new IllegalArgumentException("IAQ references require at most 25 distinct visible sensors");
+		}
+		return batch.isEmpty() ? java.util.List.of() : read(() -> repository.iaqHours(batch));
 	}
 
 	private static void validateGap(Duration gapThreshold) {

@@ -23,7 +23,12 @@ public final class DashboardTileView {
 	private DashboardTileView() { }
 
 	public record Tile(String key, String icon, String label, String value, String unit, String note,
-			String path, boolean available, boolean numeric) { }
+			String path, boolean available, boolean numeric, String indicatorClass) {
+		public Tile(String key, String icon, String label, String value, String unit, String note,
+				String path, boolean available, boolean numeric) {
+			this(key, icon, label, value, unit, note, path, available, numeric, null);
+		}
+	}
 	public record Subgroup(String id, String label, List<Tile> tiles) { }
 	public record Group(String id, String label, String timestamp, String fallbackTime, String timeLabel,
 			String warning, String empty, List<Tile> tiles, List<Subgroup> subgroups, String path, String linkLabel) { }
@@ -38,7 +43,9 @@ public final class DashboardTileView {
 				sensorValue("pressure", "gauge", "Luchtdruk", reading.pressure(), "hPa", "", path, "air_pressure"),
 				sensorValue("gas", "air", "Gasweerstand", reading.gas(), "kΩ", "Geen luchtkwaliteitsscore", path, "gas_resistance"),
 				sensorValue("battery", "battery", "Voedingsspanning", reading.battery(), "V", "", path, "battery_voltage"),
-				tile("dew", "dew", "Dauwpunt / rijppunt", dew.value(), "°C", "Berekend", path, true));
+				tile("dew", "dew", "Dauwpunt / rijppunt", dew.value(), "°C", "Berekend", path, true),
+				new Tile("iaq", "air", "IAQ (indicatief)", reading.iaq().value(), "", reading.iaq().reason(),
+						path + "#iaq", reading.iaq().available(), true, reading.iaq().indicatorClass()));
 		return group("source-" + reading.deviceId(), "Sensor · " + reading.label(), Instant.parse(reading.measuredAt()), "Gemeten",
 				reading.future() ? "De meettijd ligt in de toekomst. Controleer de bronklok."
 						: reading.stale() ? "Verouderde meting. Je ziet de laatst opgeslagen meetrij." : null,

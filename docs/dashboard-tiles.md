@@ -67,7 +67,7 @@ Er wordt geen apparaat-onlinebewijs afgeleid uit een recent geladen pagina.
 
 ## Grenzen en verversing
 
-- De bestaande sensorquery blijft begrensd op **100 bronnen met één
+- De sensorquery is vanaf #180 begrensd op **25 bronnen met één
   lookahead** en dezelfde keysetcursor. Geen query per tegel.
 - Alleen de eerste overzichtspagina leest KNMI en Remeha. Sensorvervolg-
   pagina's herhalen deze groepen niet en linken terug naar het begin.

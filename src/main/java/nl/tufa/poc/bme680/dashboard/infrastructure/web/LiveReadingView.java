@@ -12,7 +12,7 @@ import nl.tufa.poc.bme680.dashboard.application.ReadLiveMeasurements.Reading;
 /** Formatting only: raw values retain stored precision; derived values are model estimates. */
 public record LiveReadingView(String deviceId, String label, String measuredAt, String receivedAt,
 		String measuredLabel, String receivedLabel, long ageSeconds, boolean stale, boolean future,
-		String temperature, String humidity, String pressure, String gas, String battery, List<CalculatedValue> calculated) {
+		String temperature, String humidity, String pressure, String gas, String battery, List<CalculatedValue> calculated, IaqReadingView iaq) {
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss.SSS XXX")
 			.withZone(ZoneId.of("Europe/Amsterdam"));
 
@@ -33,7 +33,8 @@ public record LiveReadingView(String deviceId, String label, String measuredAt, 
 						calculated("Verzadigingsgraad", "%", derived.saturationDegree()),
 						calculated("Gecompenseerde gasweerstand", "kΩ", derived.compensatedGasResistance())).stream()
 						.map(value -> derived.version() == null
-								? new CalculatedValue(value.label(), value.unit(), "Nog niet berekend") : value).toList());
+								? new CalculatedValue(value.label(), value.unit(), "Nog niet berekend") : value).toList(),
+				IaqReadingView.from(reading.iaq(), row.measuredAt()));
 	}
 
 	private static CalculatedValue calculated(String label, String unit, BigDecimal value) {

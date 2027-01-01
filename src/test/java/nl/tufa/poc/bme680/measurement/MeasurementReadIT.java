@@ -170,12 +170,12 @@ class MeasurementReadIT {
 
 	@Test
 	void testSourceKeysetUsesBinaryOrderingAndOneQueryForMoreThanOnePage() {
-		for (int index = 0; index < 105; index++) {
+		for (int index = 0; index < 30; index++) {
 			writes.store(sample(prefix + String.format("%03d", index), index));
 		}
 		var page = bounded(() -> reads.sources(prefix), 1);
-		assertEquals(100, page.sources().size());
-		assertEquals(prefix + "099", page.nextAfter());
+		assertEquals(25, page.sources().size());
+		assertEquals(prefix + "024", page.nextAfter());
 		var next = bounded(() -> reads.sources(page.nextAfter()), 1);
 		assertEquals(5, next.sources().stream().filter(row -> row.deviceId().startsWith(prefix)).count());
 		assertNull(next.nextAfter());
@@ -269,7 +269,7 @@ class MeasurementReadIT {
 				return count;
 			}).when(intercepted).boundedSampleCount(anyString(), anyString(), anyString(), anyInt());
 			var reader = new ReadMeasurements(new JpaMeasurementReadRepositoryAdapter(intercepted,
-					context.getBean(PlatformTransactionManager.class)));
+					context.getBean(PlatformTransactionManager.class), context.getBean(jakarta.persistence.EntityManager.class)));
 			var window = new MeasurementWindow(prefix, START, START.plusSeconds(3));
 			assertEquals(List.of(persisted(sample(prefix, 0))), reader.history(window, null).measurements());
 			assertEquals(List.of(persisted(sample(prefix, 0)), persisted(sample(prefix, 1))), reads.history(window, null).measurements());
@@ -582,7 +582,7 @@ class MeasurementReadIT {
 			return count;
 		}).when(intercepted).boundedSampleCount(anyString(), anyString(), anyString(), anyInt());
 		var reader = new ReadMeasurements(new JpaMeasurementReadRepositoryAdapter(intercepted,
-				context.getBean(PlatformTransactionManager.class)));
+				context.getBean(PlatformTransactionManager.class), context.getBean(jakarta.persistence.EntityManager.class)));
 		try (var executor = Executors.newFixedThreadPool(4)) {
 			var first = executor.submit(() -> reader.series(window, Duration.ofMinutes(5)));
 			var second = executor.submit(() -> reader.series(window, Duration.ofMinutes(5)));

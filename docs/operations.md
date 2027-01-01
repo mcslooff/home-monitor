@@ -258,7 +258,7 @@ Dit adres en een groene build zijn geen nieuwe uitrol- of inrichtingstoestemming
 | Taak | Bediening en betekenis |
 | --- | --- |
 | Aanmelden/afmelden | `/login`, normale bestaande USER-login. Gebruik **Afmelden** (POST `/logout`, CSRF); ook beheer wordt afgemeld |
-| Bronnen bekijken | `/dashboard`: maximaal 100 bronnen. **Volgende bronnen** gebruikt `after`; begin opnieuw voor eerdere bronnen. Geen accountlijst of retentieverwijdering |
+| Bronnen bekijken | `/dashboard`: maximaal 25 bronnen per pagina. **Volgende bronnen** gebruikt `after`; begin opnieuw voor eerdere bronnen. Geen accountlijst of retentieverwijdering |
 | Actueel brondetail | `/dashboard/sources/{deviceId}`: nieuwste **meettijd**, niet nieuwste ontvangst/insert-ID. Bron-ID is hoofdlettergevoelig; naam is de opgeslagen naamsnapshot. Late backlog zet de kaart niet terug |
 | Historische meetgegevens | `/dashboard/sources/{deviceId}/history`: één meetwaarde in een grafiek, automatisch passend interval. Maximaal 600 losse punten of buckets; geen meetrijtabel/paginering |
 | Periodeoverzicht | `/dashboard/sources/{deviceId}/periods`: kies **Aggregatie niveau** minuut/uur/dag/week/maand/kwartaal/jaar. Grafiek van gekozen meetwaarde plus aantal/min/max/gemiddelde voor alle vijf ruwe meetwaarden |
@@ -324,7 +324,7 @@ de gedeelde USER/ADMIN-sessie actief: meld expliciet af.
 | 404 | Na autorisatie geen opgeslagen bron, of route bestaat niet. Kies een bron uit het overzicht; een verwijderde identity alleen hoort historie niet te verwijderen |
 | 503 / **Niet ververst** | Tijdelijke DB-/accountcontrole-/query-/capaciteitsfout. Actuele pagina kan de laatste goede waarden bewaren; die zijn niet opnieuw bevestigd. Historische netwerkfout bewaart vorige selectie met waarschuwing; HTTP-fout kan de grafiek vervangen door een foutpagina |
 
-Leesgrenzen: 100 bronnen, 600 punten/buckets, maximaal 366 verstreken dagen en
+Leesgrenzen: 25 bronnen per pagina, 600 punten/buckets, maximaal 366 verstreken dagen en
 50.000 onderliggende samples voor UI-grafieken/periodes. Twee gedeelde
 readpermits vóór repository/DB-toegang, geen wachtrij; de derde read wordt
 afgewezen. Queries zijn read-only snapshots, één query voor live, maximaal
