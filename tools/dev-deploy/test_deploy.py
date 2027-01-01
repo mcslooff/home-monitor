@@ -121,6 +121,10 @@ class ContractTests(unittest.TestCase):
             (root / "src").mkdir(parents=True)
             (root / "pom.xml").write_text("fixture")
             (root / "src/New.java").write_text("class New {}")
+            for name in (".github/scripts/ci-changes.cjs", ".github/workflows/maven.yml"):
+                source = root / name
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_text("CI contract fixture")
             (root / "target").mkdir()
             (root / "target/stale.class").write_bytes(b"fixture")
             (root / ".classpath").write_text("fixture IDE settings")
@@ -128,6 +132,8 @@ class ContractTests(unittest.TestCase):
             expected = deploy.source_hashes()
             deploy.copy_build_sources(snapshot, expected)
             self.assertEqual("class New {}", (snapshot / "src/New.java").read_text())
+            for name in (".github/scripts/ci-changes.cjs", ".github/workflows/maven.yml"):
+                self.assertEqual("CI contract fixture", (snapshot / name).read_text())
             self.assertFalse((snapshot / ".classpath").exists())
             self.assertFalse((snapshot / "target").exists())
             self.assertTrue(all(deploy.digest(snapshot / name) == value for name, value in expected.items()))

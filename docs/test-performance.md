@@ -39,7 +39,8 @@ performance benchmark below.
 `AdminBrowserIT` shares one in-process application and one pinned Chromium
 process across six cases, each with fresh browser contexts. It borrows the
 shared database server rather than starting a container per case. Browser
-installation is explicit and outside the measured Maven verification run.
+installation now belongs to Maven's pre-integration-test phase (#179). The
+historical benchmarks below used a preinstalled browser.
 See [admin UI verification](admin-ui-verification.md) for reproduction and limits.
 The third case from #63 verifies legacy-cookie retirement, the shared dashboard/
 admin root session and joint logout with and without JavaScript; see

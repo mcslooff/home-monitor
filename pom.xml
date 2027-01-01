@@ -20,6 +20,14 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<camel.version>4.24.0</camel.version>
 		<playwright.version>1.66.1</playwright.version>
+		<skipTests>false</skipTests>
+		<node.version>v22.22.0</node.version>
+		<npm.version>10.9.4</npm.version>
+		<build.tools.directory>${project.basedir}/.local/build-tools</build.tools.directory>
+		<node.install.directory>${build.tools.directory}/node-${node.version}</node.install.directory>
+		<node.executable>${node.install.directory}/node/node</node.executable>
+		<npm.cli>${node.install.directory}/node/node_modules/npm/bin/npm-cli.js</npm.cli>
+		<playwright.browsers.path>${build.tools.directory}/playwright-${playwright.version}</playwright.browsers.path>
 	</properties>
 
 	<dependencyManagement>
@@ -209,27 +217,6 @@
 				transformers voor Spring-metadata en service providers. -->
 			</plugin>
 			<plugin>
-				<groupId>org.codehaus.mojo</groupId>
-				<artifactId>exec-maven-plugin</artifactId>
-				<version>3.8.0</version>
-				<configuration>
-					<classpathScope>test</classpathScope>
-					<mainClass>com.microsoft.playwright.CLI</mainClass>
-				</configuration>
-				<executions>
-					<execution>
-						<id>browser-javascript-coverage</id>
-						<phase>post-integration-test</phase>
-						<goals><goal>exec</goal></goals>
-						<configuration>
-							<executable>node</executable>
-							<arguments><argument>tools/js-coverage/report.cjs</argument></arguments>
-							<skip>${skipTests}</skip>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
 				<executions>
@@ -241,6 +228,9 @@
 					</execution>
 				</executions>
 				<configuration>
+					<environmentVariables>
+						<PLAYWRIGHT_BROWSERS_PATH>${playwright.browsers.path}</PLAYWRIGHT_BROWSERS_PATH>
+					</environmentVariables>
 					<systemPropertyVariables>
 						<application.jar>${project.build.directory}/${project.build.finalName}.jar</application.jar>
 					</systemPropertyVariables>
@@ -269,7 +259,162 @@
 					</execution>
 				</executions>
 			</plugin>
+			<plugin>
+				<groupId>com.github.eirslett</groupId>
+				<artifactId>frontend-maven-plugin</artifactId>
+				<version>2.0.2</version>
+				<executions>
+					<execution>
+						<id>pinned-test-node-and-npm</id>
+						<phase>prepare-package</phase>
+						<goals><goal>install-node-and-npm</goal></goals>
+					</execution>
+				</executions>
+				<configuration>
+					<nodeVersion>${node.version}</nodeVersion>
+					<npmVersion>${npm.version}</npmVersion>
+					<installDirectory>${node.install.directory}</installDirectory>
+					<skip>${skipTests}</skip>
+				</configuration>
+			</plugin>
+			<!-- Declared after JaCoCo so verify writes its summary only after the XML report. -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<version>3.8.0</version>
+				<configuration>
+					<classpathScope>test</classpathScope>
+					<skip>${skipTests}</skip>
+					<environmentVariables>
+						<PLAYWRIGHT_BROWSERS_PATH>${playwright.browsers.path}</PLAYWRIGHT_BROWSERS_PATH>
+					</environmentVariables>
+				</configuration>
+				<executions>
+					<execution>
+						<id>verify-host-prerequisites</id>
+						<phase>prepare-package</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<executable>${java.home}/bin/java</executable>
+							<arguments>
+								<argument>-classpath</argument><classpath/>
+								<argument>nl.tufa.poc.bme680.build.BuildPrerequisites</argument>
+								<argument>host</argument><argument>${maven.version}</argument>
+							</arguments>
+						</configuration>
+					</execution>
+					<execution>
+						<id>prepare-javascript-reporting-tools</id>
+						<phase>prepare-package</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<executable>${node.executable}</executable>
+							<arguments><argument>tools/js-coverage/prepare.cjs</argument><argument>${npm.cli}</argument></arguments>
+						</configuration>
+					</execution>
+					<execution>
+						<id>ci-contract-tests</id>
+						<phase>prepare-package</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<executable>${node.executable}</executable>
+							<arguments><argument>--test</argument><argument>.github/scripts/ci-changes.test.cjs</argument></arguments>
+						</configuration>
+					</execution>
+					<execution>
+						<id>install-pinned-chromium-headless-shell</id>
+						<phase>pre-integration-test</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<!-- CLI.main calls System.exit; it must never run inside the Maven JVM. -->
+							<executable>${java.home}/bin/java</executable>
+							<arguments>
+								<argument>-classpath</argument><classpath/>
+								<argument>com.microsoft.playwright.CLI</argument>
+								<argument>install</argument><argument>--only-shell</argument><argument>chromium</argument>
+							</arguments>
+						</configuration>
+					</execution>
+					<execution>
+						<id>verify-chromium-native-dependencies</id>
+						<phase>pre-integration-test</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<executable>${java.home}/bin/java</executable>
+							<arguments>
+								<argument>-classpath</argument><classpath/>
+								<argument>nl.tufa.poc.bme680.build.BuildPrerequisites</argument><argument>browser</argument>
+							</arguments>
+						</configuration>
+					</execution>
+					<execution>
+						<id>browser-javascript-coverage</id>
+						<phase>post-integration-test</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<executable>${node.executable}</executable>
+							<arguments><argument>tools/js-coverage/report.cjs</argument></arguments>
+						</configuration>
+					</execution>
+					<execution>
+						<id>java-coverage-summary</id>
+						<phase>verify</phase>
+						<goals><goal>exec</goal></goals>
+						<configuration>
+							<executable>${java.home}/bin/java</executable>
+							<arguments>
+								<argument>-classpath</argument><classpath/>
+								<argument>nl.tufa.poc.bme680.build.CoverageSummary</argument>
+								<argument>${project.build.directory}/site/jacoco/jacoco.xml</argument>
+								<argument>${project.build.directory}/site/coverage-summary.json</argument>
+							</arguments>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 		</plugins>
 	</build>
 
+	<profiles>
+		<profile>
+			<id>podman</id>
+			<properties>
+				<test.docker.host>unix://${env.XDG_RUNTIME_DIR}/podman/podman.sock</test.docker.host>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<configuration>
+							<environmentVariables>
+								<DOCKER_HOST>${test.docker.host}</DOCKER_HOST>
+								<TESTCONTAINERS_RYUK_DISABLED>true</TESTCONTAINERS_RYUK_DISABLED>
+							</environmentVariables>
+						</configuration>
+					</plugin>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-failsafe-plugin</artifactId>
+						<configuration>
+							<environmentVariables>
+								<DOCKER_HOST>${test.docker.host}</DOCKER_HOST>
+								<TESTCONTAINERS_RYUK_DISABLED>true</TESTCONTAINERS_RYUK_DISABLED>
+							</environmentVariables>
+						</configuration>
+					</plugin>
+					<plugin>
+						<groupId>org.codehaus.mojo</groupId>
+						<artifactId>exec-maven-plugin</artifactId>
+						<configuration>
+							<environmentVariables>
+								<DOCKER_HOST>${test.docker.host}</DOCKER_HOST>
+								<TESTCONTAINERS_RYUK_DISABLED>true</TESTCONTAINERS_RYUK_DISABLED>
+							</environmentVariables>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>

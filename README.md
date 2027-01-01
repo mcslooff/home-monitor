@@ -2,6 +2,40 @@
 
 Home Monitor is een Java-project voor het verzamelen, bewaren en bekijken van meetgegevens in en rond huis. Het groeit uit tot een platform voor thuismonitoring, geïnspireerd door Domoticz. Het doel is om op één plek live te zien wat er gebeurt, terug te kijken in de tijd en metingen uit verschillende bronnen naast elkaar te leggen.
 
+## Bouwen
+
+**Vereisten:** Linux (amd64 of ARM64), JDK 21, Maven 3.9.9 of nieuwer,
+Git en een bereikbare Docker-compatibele containerengine. Installeer ook
+OpenSSL, NSS-`certutil` (`libnss3-tools` op Debian/Ubuntu) en de
+[Chromium-systeembibliotheken](.github/workflows/maven.yml).
+Maven installeert geen OS-pakketten en start geen containerengine.
+
+Clone de repository en bouw de applicatie:
+
+```sh
+git clone https://github.com/mcslooff/home-monitor.git
+cd home-monitor
+mvn clean verify
+```
+
+Gebruik je rootless Podman? Zorg dat de gebruikerssocket bereikbaar is en
+vervang het laatste commando door:
+
+```sh
+mvn -Ppodman clean verify
+```
+
+Dit compileert de applicatie en voert alle build-/applicatietests uit, inclusief
+integratie- en browsertests. De gebouwde JAR staat in
+**`target/bme680-0.0.1-SNAPSHOT.jar`**.
+Maven downloadt zelf de vastgezette Node/npm-toolchain en Chromium;
+een globale Node/npm/Python-installatie, vooraf ingerichte applicatiedatabase
+of live secrets zijn niet nodig. De eerste build vereist internettoegang.
+
+Zie [build- en testdetails](#build--en-testdetails) voor caches en overrides,
+en het [operationele runbook](docs/operations.md) om de applicatie te configureren
+en te starten.
+
 ## Projectstatus
 
 Home Monitor bevindt zich in de proof-of-conceptfase (POC). De Java-applicatie gebruikt Spring Boot, Apache Camel en Eclipse Paho voor MQTT-verwerking, Moquette als ingebouwde broker en MariaDB voor gebruikers, MQTT-identiteiten, topicrechten en meetgegevens. De ESP8266/BME680-node levert operationeel MQTT-metingen; geldige HTTP- en MQTT-metingen worden synchroon opgeslagen. De ADMIN-beheerinterface en het USER-meetdashboard met actuele waarden, historische grafieken en periodeoverzichten zijn gerealiseerd en afzonderlijk goedgekeurd lokaal uitgerold. Schema V9 bewaart ook negen berekende waarden. KNMI-waarnemingen van Rotterdam Airport worden afzonderlijk opgeslagen en getoond; import is na aparte toestemming op dev geactiveerd. Een publieke historie-API, Remeha-meetpresentatie, slimme meter en correlaties zijn niet gerealiseerd. Zie de [dashboard-handoff](docs/dashboard-handoff.md) en [KNMI-overdracht](docs/weather-handoff.md) voor bewijs- en uitrolgrenzen.
@@ -190,13 +224,6 @@ Voor herhaalde, expliciet goedgekeurde code-only devuitrollen: zie het
 tijdgestempelde rollbackcontainer en versleutelde databasebackup, voert een
 nieuwe `clean verify` uit en bewaakt de omschakeling zonder commit/push.
 
-De `pom.xml` specificeert Java 21. Voor lokaal ontwikkelen heb je een JDK, Maven en MariaDB 11.8 LTS nodig. Voor de integratietests is standaard een Docker-compatibele containeromgeving nodig.
-
-De volledige `verify` gebruikt daarnaast Node 22 en npm om echte Chromium-
-JavaScriptcoverage naar LCOV om te zetten. Dit voegt geen frontend-build of
-runtimeafhankelijkheid toe. Zie [SonarQube en coverage](docs/sonar-quality.md)
-voor de rapporten, reproductiestappen en onderbouwde issuetriage.
-
 | Onderdeel | Standaardinstelling |
 | --- | --- |
 | HTTP-poort van de applicatie | `8180` |
@@ -206,16 +233,33 @@ voor de rapporten, reproductiestappen en onderbouwde issuetriage.
 
 De instellingen staan in [application.yml](src/main/resources/application.yml). `MQTT_BROKER_URL` bepaalt waar Camel verbindt; de ingebouwde broker blijft afzonderlijk op zijn ingestelde host/poort draaien. Een andere URL configureert of beveiligt de externe broker niet. Die vereist zelfstandig equivalente account-, topic- en client-ID-controles. Lokale provisioning, revocatie en Flyway-migraties veranderen geen externe broker.
 
-Bouw en verifieer de applicatie met Java 21 en Maven. Installeer vóór de eerste
-`verify` de vastgezette Playwright-browser voor de beheerinterface-smoke:
+### Build- en testdetails
 
-```sh
-mvn -B exec:java -Dexec.args="install --only-shell chromium"
-mvn -B verify
-```
+De [buildinstructies](#bouwen) gebruiken één Maven-lifecycle, lokaal en in CI.
+Maven bereidt Node 22.22.0/npm 10.9.4, de rapportagetooling en het bij
+Java-Playwright 1.66.1 behorende Chromium headless shell voor.
+Dit voegt geen frontend-build of runtimeafhankelijkheid toe.
+Zie [SonarQube en coverage](docs/sonar-quality.md) voor rapporten en issuetriage.
 
-CI installeert ook de OS-bibliotheken op `ubuntu-24.04`. Ontbrekende browser/
-bibliotheken geven een testfout, geen skip of systeembrowserfallback.
+Het `podman`-profiel gebruikt `unix://${XDG_RUNTIME_DIR}/podman/podman.sock` en schakelt
+Ryuk alleen voor deze Podman-testprocessen uit. De gebruikerssocket moet al
+bereikbaar zijn. Een afwijkend socket kan via `-Dtest.docker.host=unix:///pad/naar/socket`.
+Zonder profiel blijft normale Docker/Testcontainers-discovery behouden.
+`HOME_MONITOR_TEST_CGROUP_PARENT` en de bestaande containercaps blijven ondersteund.
+
+Versiegebonden Node/npm- en browserinstallaties staan onder `.local/build-tools/`,
+buiten `target`, en blijven behouden bij `clean`. Overrides:
+`-Dbuild.tools.directory=/absoluut/cachepad` of
+`-Dplaywright.browsers.path=/absoluut/browsercachepad`.
+Installeerder en alle browserfixtures gebruiken hetzelfde browserpad, ook bij
+geïsoleerd browser-HOME. Eerste runs mogen tools, images en browsers downloaden;
+een warme run hergebruikt passende caches. Offline bouwen is niet geverifieerd.
+
+CI richt de OS-bibliotheken op `ubuntu-24.04` expliciet in
+(zie `.github/workflows/maven.yml`) en gebruikt daarna dezelfde Maven-lifecycle.
+De hostcontrole en een echte korte Chromium-start gebeuren vóór de integratietests.
+Ontbrekende tooling/bibliotheken geven een fout met hersteladvies, geen skip,
+uitgeschakelde TLS-controle of systeembrowserfallback.
 Zie [browser-/securityverificatie](docs/admin-ui-verification.md) voor de kleine
 Java/JUnit-smoke, privacymaatregelen en verificatiegrenzen.
 
@@ -229,8 +273,8 @@ Zie [testlevenscyclus en timings](docs/test-performance.md). Er is geen
 containerhergebruik tussen builds en tests worden niet parallel uitgevoerd.
 
 Checkstyle controleert Java-bronnen en tests tijdens Maven `validate`, dus ook bij
-`test` en `verify`. CI heeft daarnaast een afzonderlijke stap **Check Java style**
-vóór de build. Lokaal zonder database/container:
+`test` en `verify`. CI gebruikt dezelfde lifecycle, zonder aparte style- of
+browserinstallatiegoals. Lokaal zonder database/container:
 
 ```sh
 mvn -B checkstyle:check
@@ -291,8 +335,12 @@ periodieke Dependabot-updates wordt actief nadat deze op de default branch staat
 ### Testdekking op pull requests
 
 JaCoCo verzamelt unit- en integratietestdekking tijdens `mvn verify` en schrijft
-HTML/XML naar `target/site/jacoco/`. De CI-build toont een samenvatting en bewaart
-het rapport zeven dagen als artifact **coverage**.
+HTML/XML naar `target/site/jacoco/`. Maven genereert daarna ook
+`target/site/coverage-summary.json` (schema 1, LINE/BRANCH/METHOD/INSTRUCTION).
+De CI-build toont die bestaande samenvatting en bewaart het rapport zeven dagen
+als artifact **coverage**, met `target/site/` als vaste artifactroot.
+Browser-V8→LCOV en de JS-summary staan onder `target/js-coverage/`, in een apart
+artifact. JS-regressiechecks en CI-/artifactcontracttests horen ook bij `verify`.
 Gebruik lokaal `mvn clean verify` voor een vers rapport zonder eerdere meetdata.
 
 Na een geslaagde PR-build plaatst de afzonderlijke workflow **PR coverage report**
@@ -308,7 +356,20 @@ Er geldt nog geen minimale dekkingsdrempel. De apart gestarte packaged-JAR-
 processen zijn niet geïnstrumenteerd; hun interne uitvoering telt niet mee in
 de JaCoCo-percentages. Een gefaalde build publiceert geen nieuw dekkingsrapport.
 
-Zonder containeromgeving kun je een **aparte, lege testdatabase** op MariaDB 11.8 beschikbaar stellen via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en `TEST_DATABASE_PASSWORD`. De tests passen echte Flyway-migraties toe; gebruik nooit een productie- of ontwikkeldatabase met waardevolle gegevens. Er is geen H2-vervanging en een ontbrekende database/containeromgeving leidt tot een testfout. Alleen de netwerkuitvaltest die zijn eigen disposable DB pauzeert, wordt bij een externe testdatabase expliciet overgeslagen; een extern beheerde DB wordt nooit gepauzeerd.
+De volledige `verify` weigert ingestelde `TEST_DATABASE_*`- en
+`TEST_MIGRATION_DATABASE_*`-variabelen: de uitvaltest en passkeyfixture vereisen
+disposable MariaDB. Een externe database is geen bewijs voor de volledige suite.
+Alleen voor een **expliciete beperkte testselectie** kun je een aparte, lege
+MariaDB 11.8 gebruiken via `TEST_DATABASE_URL`, `TEST_DATABASE_USERNAME` en
+`TEST_DATABASE_PASSWORD`, bijvoorbeeld:
+
+```sh
+mvn test-compile failsafe:integration-test failsafe:verify -Dit.test=IdentityStoreIT
+```
+
+Dit is geen vervanging van `clean verify`; er is geen H2-fallback. De tests passen
+echte migraties toe: gebruik nooit een productie- of ontwikkeldatabase met
+waardevolle gegevens. Een extern beheerde database wordt nooit gepauzeerd.
 
 De V4→actueel-upgradetest (inclusief V5–V7) vereist daarnaast een **andere lege database** via
 `TEST_MIGRATION_DATABASE_URL`, met dezelfde testcredentials. Deze database mag

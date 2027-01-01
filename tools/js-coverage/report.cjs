@@ -12,11 +12,6 @@ for (const name of ["lcov.info", "coverage-summary.json"]) {
 execFileSync(process.execPath, [path.join(__dirname, "codec-check.cjs")], { stdio: "inherit" });
 execFileSync(process.execPath, [path.join(__dirname, "login-check.cjs")], { stdio: "inherit" });
 const packages = path.join(root, "target/js-tools");
-fs.mkdirSync(packages, { recursive: true });
-for (const name of ["package.json", "package-lock.json"]) {
-    fs.copyFileSync(path.join(__dirname, name), path.join(packages, name));
-}
-execFileSync("npm", ["ci", "--prefix", packages, "--ignore-scripts", "--no-audit", "--no-fund"], { stdio: "inherit" });
 const dependency = name => require(path.join(packages, "node_modules", name));
 const v8toIstanbul = dependency("v8-to-istanbul");
 const { createCoverageMap } = dependency("istanbul-lib-coverage");

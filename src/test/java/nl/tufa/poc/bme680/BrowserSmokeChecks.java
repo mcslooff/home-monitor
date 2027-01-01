@@ -32,7 +32,8 @@ final class BrowserSmokeChecks {
 					.findFirst().map(frame -> frame.getMethodName() + ":" + frame.getLineNumber()).orElse("setup/driver");
 			throw new RedactedFailure("Browser smoke failed during " + step + " at " + location + " ("
 					+ failure.getClass().getSimpleName() + "). Sensitive details suppressed. "
-					+ "For missing Chromium, run: mvn exec:java -Dexec.args=\"install --only-shell chromium\"");
+					+ "Run the full Maven lifecycle: mvn clean verify (rootless Podman: mvn -Ppodman clean verify). "
+					+ "Maven installs pinned Chromium; check README.md for required Linux libraries and TLS tools.");
 		}
 	}
 
