@@ -1,16 +1,20 @@
 # SonarQube en coverage (#132)
 
-De Java/Maven-/Chromium-flow blijft leidend. Alleen de test-/rapportageomgeving
-heeft aanvullend Node 22 en npm nodig; de applicatie en deployment niet.
+De Java/Maven-/Chromium-flow blijft leidend. Maven bereidt de gepinde
+Node/npm-testtoolchain en Chromium zelf voor; globale Node/npm/Python zijn
+geen voorwaarde voor de applicatiebuild.
 
 ## Reproduceren
 
 ```sh
-export DOCKER_HOST="unix://${XDG_RUNTIME_DIR}/podman/podman.sock"
-export TESTCONTAINERS_RYUK_DISABLED=true
-mvn -B -ntp clean verify
+mvn -B -ntp -Ppodman clean verify
 ./.local/bin/sonar-scan.sh
 ```
+
+Op een standaard Docker-compatibele host vervalt `-Ppodman`.
+Eenmalige Linux-hostvoorwaarden: JDK 21, Maven ≥3.9.9, bereikbare containerengine,
+Git, OpenSSL, NSS-certutil en Chromium-OS-bibliotheken; zie README.
+Een Sonar-server/token en de losse scan zijn geen voorwaarde voor `verify`.
 
 `verify` verzamelt echte V8-blockcoverage van de vijf eigen statische scripts
 tijdens de bestaande browserflows. Counters worden bij documentloads en
@@ -19,8 +23,13 @@ de uitvoeringscontext vernietigt. Alleen assetnaam, SHA-256 van de geteste class
 functieranges/tellingen gaan naar `target/js-coverage/raw`; geen requestbodies,
 cookies, DOM, gebruikersnamen of authenticator-/credentialmateriaal.
 
-De rapportagestap installeert gepinde devtools vanuit
-`tools/js-coverage/package-lock.json` onder `target/js-tools`. Zij verifieert
+Vóór integratietests installeert Maven gepinde devtools vanuit
+`tools/js-coverage/package-lock.json` onder `target/js-tools`, met
+`npm ci --ignore-scripts` via de eigen vastgezette Node/npm-toolchain.
+Versiegebonden tools en browserdownloads blijven buiten `target` onder
+`.local/build-tools/`; `-Dbuild.tools.directory` en
+`-Dplaywright.browsers.path` zijn optionele absolute cache-overrides.
+De rapportagestap verifieert
 bronhashes en vereist alle vijf assets voordat LCOV wordt geschreven. De lokale
 codec-check test daarnaast beide productie-encoders/decoders met 0–64 bytes;
 die geïsoleerde check telt **niet** mee als browsercoverage.
@@ -30,6 +39,8 @@ nooit impliciet als uitgevoerd tellen.
 Rapporten:
 
 - Java: `target/site/jacoco/`
+- Numerieke Java-samenvatting: `target/site/coverage-summary.json`, rechtstreeks
+  uit Maven na JaCoCo, zonder Python of verplichte GitHub-omgeving.
 - JavaScript: `target/js-coverage/lcov.info` en `coverage-summary.json`
 
 CI bewaart Java onder artifactnaam `coverage`, met `target/site/` als vaste
@@ -43,6 +54,8 @@ scannercontainermount `/usr/src` werken. Geen productiecode-exclusions,
 baselineverschuiving of verlaagde gatedrempels. Draai een schone volledige suite
 vóór een scan: een gerichte testselectie levert geen volledig projectrapport.
 `-DskipTests` slaat ook de JS-rapportage over.
+`mvn test` blijft de snelle Java-unit-/policyroute: geen verplichte Node-download,
+containerstart of browserinstallatie. Alleen `verify` levert het volledige bewijs.
 
 ## Onderbouwde issuetriage
 
@@ -148,3 +161,59 @@ Bij een hostcrash kunnen de laatste nog niet weggeschreven gegevens ontbreken;
 een ontbrekende exitstatus is geen geslaagde run. De tijdelijke logs van de
 eerdere afgebroken runs zijn verloren: de serverherstart is vastgesteld, maar
 de oorzaak ervan niet.
+
+## Eén Maven-lifecycle (#179): verificatiestatus
+
+De lifecycle bereidt Node 22.22.0/npm 10.9.4 en de gepinde Chromium-headless-shell
+voor, installeert JS-tooling vóór integratietests en maakt na JaCoCo ook de
+numerieke Java-summary. CI gebruikt dezelfde lifecycle; de lichte
+wijzigingsdetectie en haar contracttests gebruiken JavaScript, geen Python.
+De afzonderlijke operationele Python-tools en hun tests blijven bestaan.
+
+Op 1 januari 2027 lokaal gecontroleerd op Linux ARM64 / JDK 21 / Maven 3.9.9:
+
+- `mvn -B -ntp test`: 380 unit-/policytests, geen failures/errors/skips;
+  geen verplichte browser- of containerstart.
+- Zes JS CI-/artifactcontracttests geslaagd, inclusief echte Git-diffs voor
+  meercommit-PR's, rename/delete, nieuwe branches en docs-only-selectie.
+- Twintig bestaande deploymenttooltests geslaagd, inclusief het bijgewerkte
+  bronkopiecontract voor de CI-testbestanden. Dit voert geen deployment uit.
+- De afzonderlijk aangeroepen Maven-toolchain-/preflight-executies slaagden:
+  download en installatie van de gepinde Linux-ARM64 Node/npm,
+  `npm ci --ignore-scripts`, CI-contracttests, Chromium-headless-shell v1260 en
+  een echte headless browserstart. Geen gebruikersbrowsercache verwijderd.
+  Een begrensde zelfstandige service gebruikte maximaal circa 1 GiB geheugen.
+- Ontbrekend socket, ontbrekende Node-executable en ontbrekend JaCoCo-rapport
+  geven bij de betreffende Maven-executie elk exitcode 1, geen stil succes.
+- Effectieve Maven-configuraties voor Docker en Podman gecontroleerd:
+  Ryuk wordt alleen in het opt-inprofiel uitgeschakeld; de gedeelde browsercache
+  blijft bij het samenvoegen van exec-/Failsafe-omgevingen behouden.
+
+Na herstel van het beschikbare geheugen (5,58 GiB bij de start) is
+`mvn -B -ntp -Ppodman clean verify` op 1 januari 2027 om 13:58:46 UTC
+**succesvol afgerond** in 17m41s:
+
+- 380 unit-/policytests, 245 integratie-/browsertests en zes CI-contracttests,
+  zonder failures/errors/skips; ook de bestaande JS-regressiechecks geslaagd.
+- JAR, Surefire/Failsafe-rapporten, JaCoCo-XML, numerieke Java-summary en beide
+  JS-coveragerapporten komen uit deze ene schone build.
+- Alle vier Java-summarycounters komen exact overeen met de projectcounters in
+  JaCoCo-XML; browsercoverage bevat alle vijf brongeverifieerde assets.
+- De manifesten van alle bronbestanden vóór en na de run zijn identiek.
+- Build en disposable databases deelden de bestaande 3 GiB-/150%-CPU-grens,
+  met circa 2,25 GiB gezamenlijke geheugenpiek en nul OOM-/OOM-kill-events.
+  De high-watermark werd tijdelijk geraakt; de harde grens niet.
+- Geen testcontainers uit deze run achtergebleven; het tijdelijke
+  resourcebudget is opgeruimd. Andere diensten zijn niet gestopt.
+
+**Nog niet bewezen:** een koude disposable bronkopie zonder globale
+Node/npm/Python op PATH, de tweede warme volledige run, volledige
+fout-/cleanupacceptatie en Linux-amd64-CI. De geslaagde run hierboven bewijst
+de normale ARM64/Podman-lifecycle, niet deze resterende acceptatiepunten.
+
+Duurzame lokale logs staan onder `.local/verification/issue-179-*.log` en
+`.local/verification/home-monitor-tools-179-20270101T132837Z/`.
+De volledige run, rapportkopieën, bronmanifesten en resource-/cleanupgegevens
+staan in `.local/verification/home-monitor-verify-179-20270101T134100Z/`.
+De losse goals hierboven zijn ontwikkelverificatie van de nieuwe onderdelen,
+geen verplichte voorbereidende stappen in het nieuwe gebruikerscontract.

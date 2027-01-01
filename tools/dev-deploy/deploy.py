@@ -44,7 +44,7 @@ def digest(path):
 
 def source_hashes():
     paths = [ROOT / "pom.xml"]
-    for folder in ("src", "config", "tools", ".mvn"):
+    for folder in ("src", "config", "tools", ".mvn", ".github/scripts", ".github/workflows"):
         base = ROOT / folder
         if base.exists():
             paths.extend(p for p in base.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
@@ -195,7 +195,7 @@ class Deployment:
         return hashlib.sha256(result.stdout).hexdigest()
 
     def preflight(self):
-        for program in ("podman", "mvn", "java", "node", "npm", "mariadb", "mariadb-dump", "gpg", "curl", "git",
+        for program in ("podman", "mvn", "java", "openssl", "certutil", "mariadb", "mariadb-dump", "gpg", "curl", "git",
                         "systemctl", "systemd-run"):
             require(shutil.which(program) is not None, "Missing prerequisite: " + program)
         require(os.geteuid() != 0, "Run as the existing rootless Podman owner, not root.")
