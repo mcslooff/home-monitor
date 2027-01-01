@@ -6,6 +6,10 @@ Dit is een aanvulling op [het live dashboard](dashboard-live.md).
 De oorspronkelijke #74-versie rekende uitsluitend tijdens lezen. #75 verplaatst
 de berekening naar opslag, voegt gascompensatie toe en vult historische rijen aan:
 zie [opgeslagen luchtwaarden](stored-air-values.md) voor schema, versie en herstel.
+De afzonderlijke [gevoelstemperatuurindicaties uit #181](apparent-temperature.md)
+zijn een expliciete actuele-readmodeluitzondering; hun Steadman/BOM-formules,
+dampdrukbenadering en goedgekeurde projectgrenzen zijn niet de hieronder
+beschreven AirProperties-formules/grenzen. Humidex en WBGT worden niet hernoemd.
 Geen nieuwe ingestievalidatie, API, dependency, DB-query of rolwijziging.
 De oorspronkelijke #65-deployment bevatte deze aanvulling nog niet;
 de later afzonderlijk goedgekeurde lokale uitrol staat onderaan.
@@ -78,13 +82,15 @@ HALF_EVEN voor opslag, daarna twee op het scherm. Geen nauwkeurigheidsclaim.
 
 ## Grenzen en verificatie
 
-Sinds #75 rekent alleen het gedeelde opslag-/backfillmodel; `ReadLiveMeasurements`
-leest opgeslagen resultaten zonder fallback. Historische metriekfilters,
+Voor de negen bestaande luchtwaarden rekent sinds #75 alleen het gedeelde
+opslag-/backfillmodel; `ReadLiveMeasurements` leest die opgeslagen resultaten
+zonder fallback. Historische metriekfilters,
 SVG's en periodeoverzichten behouden hun vijf oorspronkelijke metrieken.
 Niet-lineaire afgeleide gemiddelden mogen later niet uit gemiddelde T/RH/P
 worden geconstrueerd: daarvoor is een afzonderlijk contract en sampleberekening
 nodig. USER-only, dezelfde polling/fout-/sessiegrenzen en bestaande querybudgetten
-blijven behouden. Hoogstens 100 bronrijen per overzicht; geen extra DB-werk.
+blijven behouden. Sinds #180 hoogstens 25 bronrijen per overzicht;
+de nieuwe gevoelstemperatuur veroorzaakt geen extra DB-werk.
 
 Historisch bewijs van #74: `mvn -B clean verify`: **199 tests geslaagd** (111 unit/architectuur + 88
 integratie), nul fouten/skips/Checkstyle-overtredingen; **9:52 min.**

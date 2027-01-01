@@ -29,6 +29,13 @@ goedgekeurde lokale deployment staat onderaan.
   schaduwschatting, geen veiligheidsmeting. De oorspronkelijke acht zijn
   afzonderlijk goedgekeurd lokaal gedeployd; #75 is later met een afzonderlijk
   goedgekeurd onderhoudsvenster en afgeronde backfill uitgerold.
+- #181 voegt een afzonderlijke [gevoelstemperatuurindicatie](apparent-temperature.md)
+  toe: alleen voor expliciet aangewezen binnensensor-ID's (initieel
+  `living-room`) en voor KNMI Rotterdam Airport in de schaduw. Dit is een
+  expliciete readmodeluitzondering uit reeds geladen invoer; de negen
+  opgeslagen sensorafgeleiden blijven ongewijzigd. Geen extra query,
+  pollingloop of gevoelstemperatuurhistorie; één decimaal °C, HALF_EVEN.
+  Stale/future en tijdstempels blijven van de afzonderlijke bron afkomstig.
 - Meet- en ontvangsttijd zijn zichtbaar in **Europe/Amsterdam**, met UTC-offset.
   Het `datetime`-attribuut bewaart de UTC-Instant. Berekentijd en ververssucces
   blijven metadata, zonder de op verzoek verwijderde toelichtingsparagrafen.

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 import lombok.RequiredArgsConstructor;
+import nl.tufa.poc.bme680.dashboard.domain.model.ApparentTemperature;
 import nl.tufa.poc.bme680.weather.domain.model.StoredWeatherObservation;
 import nl.tufa.poc.bme680.weather.domain.model.WeatherImportStatus;
 import nl.tufa.poc.bme680.weather.domain.model.WeatherParameter;
@@ -27,7 +28,14 @@ public final class ReadWeather {
 	private final boolean enabled;
 
 	public record Current(StoredWeatherObservation observation, WeatherImportStatus status, Instant calculatedAt,
-			boolean enabled, boolean observationUnavailable, boolean statusUnavailable) { }
+			boolean enabled, boolean observationUnavailable, boolean statusUnavailable,
+			ApparentTemperature.Value apparentTemperature) {
+		public Current(StoredWeatherObservation observation, WeatherImportStatus status, Instant calculatedAt,
+				boolean enabled, boolean observationUnavailable, boolean statusUnavailable) {
+			this(observation, status, calculatedAt, enabled, observationUnavailable, statusUnavailable,
+					ReadApparentTemperature.weather(observation));
+		}
+	}
 	public record History(WeatherParameter parameter, Instant from, Instant to,
 			List<StoredWeatherObservation> observations) { }
 

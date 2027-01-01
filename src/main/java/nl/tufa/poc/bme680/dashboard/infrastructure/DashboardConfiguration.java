@@ -2,6 +2,8 @@ package nl.tufa.poc.bme680.dashboard.infrastructure;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -25,8 +27,11 @@ public class DashboardConfiguration {
 
 	@Bean
 	ReadLiveMeasurements liveMeasurements(ReadMeasurements measurements, Clock clock,
-			@Value("${dashboard.stale-after:PT5M}") Duration staleAfter) {
-		return new ReadLiveMeasurements(measurements, clock, staleAfter);
+			@Value("${dashboard.stale-after:PT5M}") Duration staleAfter,
+			@Value("${dashboard.indoor-sensor-ids:}") String indoorSensorIds) {
+		var indoor = Arrays.stream(indoorSensorIds.split(",")).map(String::strip)
+				.filter(id -> !id.isEmpty()).collect(Collectors.toUnmodifiableSet());
+		return new ReadLiveMeasurements(measurements, clock, staleAfter, indoor);
 	}
 
 	@Bean

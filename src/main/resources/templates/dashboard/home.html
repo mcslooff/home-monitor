@@ -54,6 +54,9 @@
             </th:block>
           </dl>
         </section>
+        <th:block th:if="${reading.apparentTemperature != null}">
+          <th:block th:replace="~{dashboard/fragments/apparent-temperature :: detail(${reading.apparentTemperature}, true, ${reading.measuredAt})}"></th:block>
+        </th:block>
         <section id="iaq" aria-labelledby="iaq-heading">
           <h3 id="iaq-heading">IAQ (indicatief)</h3>
           <p><strong data-reading="iaq" th:text="${reading.iaq.value}"></strong> · <span th:text="${reading.iaq.reason}"></span></p>

@@ -5,6 +5,16 @@ dezelfde `measurement`-rij als de vijf ruwe waarden. Geen extra query, berekenin
 bij dashboardrefresh of fallback naar de huidige formule. Historische grafieken
 en periodeoverzichten behouden hun vijf oorspronkelijke metrieken.
 
+### Expliciete actuele-readmodeluitzondering (#181)
+
+De nieuwe [gevoelstemperatuurindicaties](apparent-temperature.md) worden
+uitsluitend bij lezen uit reeds geladen, ongeronde broninvoer berekend.
+Dit wijzigt **geen** van de negen opgeslagen resultaten, `calculation_version`,
+ingestie, replay of backfill. Sensor-T/RH komen uit dezelfde nieuwste meetrij;
+KNMI-ta/rh/ff uit één opgeslagen stationtijd. Geen extra query of persistente
+gevoelstemperatuurhistorie. Dit is een afzonderlijk benoemde uitzondering,
+geen terugkeer naar runtimeherberekening of fallback voor de negen #75-velden.
+
 ## Schema en berekeningsversie
 
 V9 voegt uitsluitend nullable kolommen toe; V1–V8 blijven ongewijzigd.

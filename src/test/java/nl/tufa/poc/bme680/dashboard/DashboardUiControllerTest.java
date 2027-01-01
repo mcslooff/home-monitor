@@ -46,7 +46,7 @@ class DashboardUiControllerTest {
 		when(remeha.current()).thenThrow(new RemehaSnapshotFailure(RemehaSnapshotFailure.Reason.READ));
 		var model = new ExtendedModelMap();
 		controller.home(null, model, new MockHttpServletRequest());
-		assertTrue(((DashboardTileView.Group) model.get("weatherTiles")).tiles().size() == 6);
+		assertEquals(7, ((DashboardTileView.Group) model.get("weatherTiles")).tiles().size());
 		assertTrue(((DashboardTileView.Remeha) model.get("remehaTiles")).warning().contains("niet worden gelezen"));
 		assertTrue(model.get("sensorWarning").toString().contains("niet worden gelezen"));
 		verify(sensors).sources(null);

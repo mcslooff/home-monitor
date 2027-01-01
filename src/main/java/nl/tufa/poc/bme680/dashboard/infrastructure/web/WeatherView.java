@@ -10,7 +10,7 @@ import nl.tufa.poc.bme680.weather.domain.model.WeatherParameter;
 
 public record WeatherView(boolean available, String measuredAt, String receivedAt, String supplementedAt,
 		long ageSeconds, String freshness, String importState, String failure, String successfulAt,
-		String goodMeasuredAt, List<Cell> cells) {
+		String goodMeasuredAt, List<Cell> cells, ApparentTemperatureView apparentTemperature, String sourceMeasuredAt) {
 	public record Cell(WeatherField field, String value, String receivedAt) { }
 
 	public static WeatherView from(Current current) {
@@ -40,7 +40,9 @@ public record WeatherView(boolean available, String measuredAt, String receivedA
 				stored == null ? null : time(stored.observation().receivedAt()),
 				stored == null ? null : time(stored.lastSupplementedAt()), age, freshness, state, failure,
 				progress == null ? null : time(progress.lastSuccessfulImportAt()),
-				progress == null ? null : time(progress.lastGoodMeasuredAt()), cells);
+				progress == null ? null : time(progress.lastGoodMeasuredAt()), cells,
+				ApparentTemperatureView.from(current.apparentTemperature()),
+				stored == null ? null : stored.observation().measuredAt().toString());
 	}
 
 	private static String reason(String reason) {

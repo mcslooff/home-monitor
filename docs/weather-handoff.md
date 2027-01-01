@@ -12,6 +12,10 @@ Daarvoor blijft afzonderlijke eigenaarstoestemming nodig.
   `/dashboard` bevat een afzonderlijk KNMI-blok;
   `/dashboard/weather` toont alle 16 velden van de nieuwste opgeslagen
   bronmeettijd; `/dashboard/weather/history` toont één parameter.
+  #181 voegt een afzonderlijke [Steadman/BOM-gevoelstemperatuur in de schaduw](apparent-temperature.md)
+  toe op overzicht en brondetail, uit ongeronde `ta`, `rh` en gemiddelde wind
+  `ff` van datzelfde station/tijdstip. Geen windstoot, aanvulling uit een ouder
+  tijdstip of nieuwe providerrequest. Geen nieuwe historische meetparameter.
 - ADMIN alleen geeft geen meettoegang. Beheer blijft ADMIN-only en de
   bestaande Basic-/SENSOR-API's accepteren de browsercookie niet als login.
   Dashboard en beheer delen één sessie en POST-logout. Een appherstart
@@ -77,7 +81,11 @@ Zie [opslagcontract](weather-storage.md).
 
 Bron: [KNMI tienminutenwaarnemingen, dataset 1.0](https://dataplatform.knmi.nl/dataset/10-minute-in-situ-meteorological-observations-1-0),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-Eigen bewerkingen zijn veldselectie, presentatieronding en lokale tijdnotatie.
+Eigen bewerkingen zijn veldselectie, presentatieronding, lokale tijdnotatie en
+de afzonderlijk benoemde gevoelstemperatuurindicatie. Deze gebruikt de
+BOM-dampdrukbenadering en expliciete project-weergavegrenzen; geen
+zoncorrectie uit `qg` of automatische wintermodelwissel. De wetenschappelijke
+geldigheidsgrenzen zijn niet gelijk aan deze goedgekeurde productkeuzes.
 Behoud bron/licentie en wijzigingsvermelding bij hergebruik. De waarnemingen
 zijn near-real-time, niet handmatig gevalideerd; geen verwachting of
 KNMI-endorsement. De algemene disclaimerteksten zijn op eigenaarsverzoek uit

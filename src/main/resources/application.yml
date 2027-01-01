@@ -32,6 +32,10 @@ spring:
     init:
       mode: never
 
+dashboard:
+  # Owner-confirmed indoor placement, not inferred from station labels; empty disables indoor indications.
+  indoor-sensor-ids: ${DASHBOARD_INDOOR_SENSOR_IDS:living-room}
+
 measurement:
   # Reject unsynchronized ESP epoch-plus-uptime readings without rejecting real backlog.
   earliest-timestamp: 2020-01-01T00:00:00Z
