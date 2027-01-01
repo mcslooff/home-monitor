@@ -21,15 +21,30 @@ grijsgroene achtergrond volgen het goedgekeurde prototype. De bestaande
 rolafhankelijke navigatie blijft behouden.
 
 Het overzicht toont per sensor temperatuur, luchtvochtigheid, luchtdruk,
-gasweerstand, voedingsspanning en opgeslagen dauwpunt/rijppunt. De laatste
-tegel blijft een bestaande opgeslagen berekening, geen runtimeberekening.
+gasweerstand, voedingsspanning en opgeslagen dauwpunt/rijppunt. Die
+dauwpunttegel blijft een bestaande opgeslagen berekening, geen runtimeberekening.
 Gasweerstand is geen luchtkwaliteitsscore, voedingsspanning geen
 batterijcapaciteit.
+
+#180 voegt [indicatieve IAQ](indicative-iaq.md) toe als zevende sensortegel.
+#181 voegt [gevoelstemperatuur](apparent-temperature.md) toe als achtste
+tegel, uitsluitend bij expliciet aangewezen binnensensoren (initieel
+`living-room`). Label “Gevoelstemperatuur”, context “Binnen · indicatief”,
+één decimaal °C. Geen aanname op basis van sensornamen of iedere toekomstige bron.
 
 KNMI toont temperatuur, vochtigheid, windsnelheid, windrichting,
 voortschrijdende uurhoeveelheid neerslag en druk op zeeniveau. Onbevestigde
 richtingscodes worden geen gewone hoek. Stationdruk vervangt geen
 ontbrekende zeeniveaudruk.
+
+#181 voegt bij KNMI een zevende tegel “Gevoelstemperatuur” toe, context
+“Buiten · schaduw”, voor Rotterdam Airport. Beide nieuwe indicaties worden
+in de applicatie-readmodellen uit al geladen invoer berekend, niet in de
+presentatie of tijdens ingestie. Ze linken naar `#apparent-temperature` in het
+bestaande brondetail; geen nieuwe historiemetriek. De achtste sensortegel
+verwijdert noch IAQ noch een oorspronkelijke waarde. Sensor-/KNMI-rasters
+gebruiken 4 kolommen op breed scherm, 3 op tablet en 2 op mobiel;
+Remeha behoudt zijn eigen raster.
 
 Remeha groepeert op stabiele apparaat-ID's en zone-ID's. Waterdruk en
 bedrijfsmodus staan eenmaal bij het apparaat. Elke klimaatzone houdt

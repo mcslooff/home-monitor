@@ -16,7 +16,7 @@ import nl.tufa.poc.bme680.remeha.infrastructure.web.RemehaReadingView;
 import nl.tufa.poc.bme680.weather.domain.model.WeatherParameter;
 import nl.tufa.poc.bme680.weather.domain.model.WeatherValue;
 
-/** Storage-only presentation projections. No merged snapshots, inferred statuses or per-tile reads. */
+/** Stored values and application-calculated indications. No merged snapshots or per-tile reads. */
 public final class DashboardTileView {
 	private static final DateTimeFormatter FALLBACK = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss").withZone(ZoneOffset.UTC);
 
@@ -37,7 +37,7 @@ public final class DashboardTileView {
 	public static Group sensor(LiveReadingView reading) {
 		String path = "/dashboard/sources/" + reading.deviceId();
 		var dew = reading.calculated().get(1);
-		var tiles = List.of(
+		var tiles = new ArrayList<>(List.of(
 				sensorValue("temperature", "thermometer", "Temperatuur", reading.temperature(), "°C", "", path, "temperature"),
 				sensorValue("humidity", "drop", "Luchtvochtigheid", reading.humidity(), "%", "", path, "humidity"),
 				sensorValue("pressure", "gauge", "Luchtdruk", reading.pressure(), "hPa", "", path, "air_pressure"),
@@ -45,11 +45,14 @@ public final class DashboardTileView {
 				sensorValue("battery", "battery", "Voedingsspanning", reading.battery(), "V", "", path, "battery_voltage"),
 				tile("dew", "dew", "Dauwpunt / rijppunt", dew.value(), "°C", "Berekend", path, true),
 				new Tile("iaq", "air", "IAQ (indicatief)", reading.iaq().value(), "", reading.iaq().reason(),
-						path + "#iaq", reading.iaq().available(), true, reading.iaq().indicatorClass()));
+						path + "#iaq", reading.iaq().available(), true, reading.iaq().indicatorClass())));
+		if (reading.apparentTemperature() != null) {
+			tiles.add(apparentTemperature(reading.apparentTemperature(), "Binnen · indicatief", path + "#apparent-temperature"));
+		}
 		return group("source-" + reading.deviceId(), "Sensor · " + reading.label(), Instant.parse(reading.measuredAt()), "Gemeten",
 				reading.future() ? "De meettijd ligt in de toekomst. Controleer de bronklok."
 						: reading.stale() ? "Verouderde meting. Je ziet de laatst opgeslagen meetrij." : null,
-				null, tiles, List.of(), path, "Alle waarden en historie");
+				null, List.copyOf(tiles), List.of(), path, "Alle waarden en historie");
 	}
 
 	private static Tile sensorValue(String key, String icon, String label, String value, String unit, String note, String path, String metric) {
@@ -71,10 +74,16 @@ public final class DashboardTileView {
 			tiles.add(weatherValue(current, WeatherParameter.dd, "compass", "Windrichting", "Richting waaruit wind komt"));
 			tiles.add(weatherValue(current, WeatherParameter.R1H, "rain", "Neerslag", "Afgelopen uur"));
 			tiles.add(weatherValue(current, WeatherParameter.pp, "gauge", "Luchtdruk", "Zeeniveau"));
+			tiles.add(apparentTemperature(view.apparentTemperature(), "Buiten · schaduw", "/dashboard/weather#apparent-temperature"));
 		}
 		return group("weather-station", "KNMI · Rotterdam Airport", stored == null ? null : stored.observation().measuredAt(),
 				"Gemeten", warning, stored == null ? "Nog geen leesbare opgeslagen KNMI-waarneming." : null,
 				List.copyOf(tiles), List.of(), "/dashboard/weather", "Alle waarnemingen en historie");
+	}
+
+	private static Tile apparentTemperature(ApparentTemperatureView indication, String note, String path) {
+		return new Tile("apparent-temperature", "thermometer", "Gevoelstemperatuur", indication.value(),
+				indication.available() ? "°C" : "", note, path, indication.available(), true);
 	}
 
 	private static Tile weatherValue(ReadWeather.Current current, WeatherParameter parameter, String icon, String label, String note) {

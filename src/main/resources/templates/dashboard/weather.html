@@ -39,11 +39,14 @@
       </tr></tbody>
     </table></div>
   </section>
+  <div class="panel">
+    <th:block th:replace="~{dashboard/fragments/apparent-temperature :: detail(${weather.apparentTemperature}, false, ${weather.sourceMeasuredAt})}"></th:block>
+  </div>
   <section class="panel" th:fragment="attribution">
     <h2>Bron</h2>
     <p>Bron: <a href="https://dataplatform.knmi.nl/dataset/10-minute-in-situ-meteorological-observations-1-0">KNMI — tienminutenwaarnemingen, dataset 1.0</a>,
       <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
-    <p>Weergave: afgeronde waarden en lokale tijdnotatie.</p>
+    <p>Eigen bewerking: afgeronde waarden, lokale tijdnotatie en indicatieve Steadman/BOM-gevoelstemperatuur in de schaduw.</p>
   </section>
 </main>
 </body>

@@ -272,6 +272,13 @@ timezoneconversie: behoud expliciete UTC-mapping uit de opslagadapter.
 | Live refresh | 10 s tussen afgeronde requests, één in flight per zichtbare view, geen kaart-per-request |
 | Foutbackoff | 20/40/80 s, cap 80 s; succes terug naar 10 s, verborgen tab pauzeert |
 
+[#181 — gevoelstemperatuur](apparent-temperature.md) berekent twee afzonderlijke
+actuele readmodelindicaties uit reeds geladen broninvoer. Dit voegt geen query,
+bronrij, historie-/periodefilter, timer of providerrequest toe. De negen
+opgeslagen #75-afgeleiden blijven opslag-only; deze nieuwe uitzondering is
+expliciet gedocumenteerd. Sensoren krijgen alleen na exacte binnenplaatsings-
+configuratie een extra tegel; KNMI behoudt eigen stationtijd en veldstatussen.
+
 Het rijbudget is geen database-`COUNT(*)` over onbeperkte historie: doe een
 begrensde indexprobe tot 200.001 sleutels voor historiepagina's en 50.001 voor
 reeksen/periodeoverzichten, waarna binnen hetzelfde snapshot geaggregeerd kan

@@ -108,6 +108,7 @@ class RemehaReadUiIT {
 						"mqtt.consumer.enabled=false", "mqtt.producer.enabled=false",
 						"camel.component.paho.broker-url=tcp://127.0.0.1:" + mqtt,
 						"remeha.collection.enabled=false", "remeha.key-file=",
+						"dashboard.indoor-sensor-ids=tile-sensor-a,apparent-indoor,apparent-outside,apparent-future",
 						"BOOTSTRAP_ADMIN_USERNAME=read-admin", "BOOTSTRAP_ADMIN_PASSWORD=" + PASSWORD).applyTo(app))
 				.run("--spring.config.location=classpath:/application.yml", "--spring.config.import=",
 						"--spring.config.additional-location=");
@@ -124,9 +125,12 @@ class RemehaReadUiIT {
 	@BeforeEach
 	void reset() {
 		users.setEnabled(adminId, userId, true);
-		for (String table : java.util.List.of("remeha_dashboard_snapshot", "remeha_energy_period", "remeha_energy_poll")) {
+		for (String table : java.util.List.of("remeha_dashboard_snapshot", "remeha_energy_period", "remeha_energy_poll",
+				"weather_conflict", "weather_observation")) {
 			jdbc.update("DELETE FROM " + table);
 		}
+		jdbc.update("DELETE FROM measurement WHERE device_id IN ('tile-sensor-a','tile-sensor-b','tile-sensor-c',"
+				+ "'apparent-indoor','apparent-outside','apparent-future','apparent-unselected')");
 		jdbc.update("""
 				UPDATE remeha_authentication SET enabled=TRUE,sealed_secret='synthetic-private-ciphertext',
 				revision=7,authentication_blocked=FALSE,next_attempt_ms=0,lease_owner=NULL,lease_until_ms=0 WHERE id=1
@@ -641,11 +645,77 @@ class RemehaReadUiIT {
 	}
 
 	@Test
+	void testApparentTemperatureStoredRowsFullAndHxDetailsKeepStatusesTimestampsAndDataUnchanged() throws Exception {
+		var measurements = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
+		var weather = context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class);
+		var sensor = new nl.tufa.poc.bme680.measurement.domain.model.Measurement("apparent-indoor", "Woonkamer",
+				NOW.minusSeconds(301), NOW, new java.math.BigDecimal("21"), new java.math.BigDecimal("50"),
+				new java.math.BigDecimal("1013"), java.math.BigDecimal.TEN, new java.math.BigDecimal("3.3"));
+		measurements.store(sensor);
+		// A later-arriving older row must not replace the latest source-time input.
+		measurements.store(sensor.toBuilder().measuredAt(NOW.minusSeconds(3600)).temperature(new java.math.BigDecimal("28"))
+				.humidity(new java.math.BigDecimal("70")).build());
+		measurements.store(sensor.toBuilder().deviceId("apparent-outside").measuredAt(NOW.minusSeconds(30))
+				.temperature(new java.math.BigDecimal("35.000001")).build());
+		measurements.store(sensor.toBuilder().deviceId("apparent-future").measuredAt(NOW.plusSeconds(5)).build());
+		measurements.store(sensor.toBuilder().deviceId("apparent-unselected").build());
+		var session = login("read-user");
+		var sensorSnapshot = jdbc.queryForList("SELECT * FROM measurement WHERE device_id LIKE 'apparent-%' ORDER BY id");
+		for (boolean hx : new boolean[]{false, true}) {
+			for (String id : java.util.List.of("apparent-indoor", "apparent-outside", "apparent-future", "apparent-unselected")) {
+				var response = mvc.perform(get("/dashboard/sources/" + id).session(session).header("HX-Request", Boolean.toString(hx)))
+						.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+						.andExpect(header().string("Content-Security-Policy", containsString("script-src 'self'"))).andReturn();
+				String html = response.getResponse().getContentAsString();
+				var readings = (java.util.List<?>) response.getModelAndView().getModel().get("readings");
+				var reading = (nl.tufa.poc.bme680.dashboard.infrastructure.web.LiveReadingView) readings.getFirst();
+				assertEquals(!hx, html.contains("<html"));
+				if (id.equals("apparent-unselected")) {
+					assertNull(reading.apparentTemperature());
+					assertFalse(html.contains("id=\"apparent-temperature\""));
+				} else {
+					assertTrue(html.contains("id=\"apparent-temperature\""));
+					assertTrue(html.contains("steadman-indoor-v1"));
+					assertTrue(html.contains("geen bewezen wetenschappelijke geldigheidsgrenzen"));
+					assertEquals(id.equals("apparent-outside") ? "—" : "20,7", reading.apparentTemperature().value());
+					assertEquals(id.equals("apparent-future") ? NOW.plusSeconds(5).toString()
+							: id.equals("apparent-outside") ? NOW.minusSeconds(30).toString() : sensor.measuredAt().toString(), reading.measuredAt());
+					assertEquals(id.equals("apparent-future"), reading.future());
+					assertEquals(id.equals("apparent-indoor"), reading.stale());
+					if (id.equals("apparent-outside")) assertTrue(html.contains("Buiten project-weergavebereik"));
+				}
+			}
+		}
+		assertEquals(sensorSnapshot, jdbc.queryForList("SELECT * FROM measurement WHERE device_id LIKE 'apparent-%' ORDER BY id"));
+		for (int scenario = 0; scenario < 3; scenario++) {
+			var time = scenario == 0 ? NOW.minusSeconds(1801) : scenario == 1 ? NOW.minusSeconds(600) : NOW.plusSeconds(5);
+			weather.store((scenario == 1 ? nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(time)
+					: nl.tufa.poc.bme680.dashboard.WeatherFixtures.apparentRow(time)).observation());
+			var weatherSnapshot = jdbc.queryForList("SELECT * FROM weather_observation ORDER BY id");
+			for (boolean hx : new boolean[]{false, true}) {
+				var response = mvc.perform(get("/dashboard/weather").session(session).header("HX-Request", Boolean.toString(hx)))
+						.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn();
+				var view = (nl.tufa.poc.bme680.dashboard.infrastructure.web.WeatherView) response.getModelAndView().getModel().get("weather");
+				String html = response.getResponse().getContentAsString();
+				assertEquals(scenario == 1 ? "—" : "-0,2", view.apparentTemperature().value());
+				assertEquals(time.toString(), view.sourceMeasuredAt());
+				assertTrue(html.contains("datetime=\"" + time + "\""));
+				assertTrue(html.contains("steadman-bom-shade-v1"));
+				assertTrue(html.contains("Buiten · schaduw · KNMI Rotterdam Airport"));
+				assertTrue(html.contains("Geen zoncorrectie uit qg"));
+				assertTrue(view.freshness().startsWith(scenario == 0 ? "Verouderde" : scenario == 1 ? "Recente" : "Klokafwijking"));
+				if (scenario == 1) assertTrue(html.contains("Benodigde invoer ontbreekt")); // No fill from the older complete point.
+			}
+			assertEquals(weatherSnapshot, jdbc.queryForList("SELECT * FROM weather_observation ORDER BY id"));
+		}
+	}
+
+	@Test
 	@Timeout(180)
 	void testUnifiedDashboardBrowserTilesLocalTimesAndRefreshWithAndWithoutJavascript() throws Exception {
 		var measurements = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
 		var sensor = new nl.tufa.poc.bme680.measurement.domain.model.Measurement("tile-sensor-a", "Woonkamer",
-				NOW.minusSeconds(30), NOW, new java.math.BigDecimal("21.4"), new java.math.BigDecimal("48"),
+				NOW.minusSeconds(30), NOW, new java.math.BigDecimal("21"), new java.math.BigDecimal("50"),
 				new java.math.BigDecimal("1018"), new java.math.BigDecimal("142"), new java.math.BigDecimal("3.31"),
 				nl.tufa.poc.bme680.measurement.domain.model.AirProperties.builder().version(1).dewPoint(java.math.BigDecimal.TEN).build());
 		measurements.store(sensor);
@@ -655,7 +725,7 @@ class RemehaReadUiIT {
 		measurements.store(sensor.toBuilder().deviceId("tile-sensor-c").stationName("Sensor_bij_wintertijd")
 				.measuredAt(Instant.parse("2026-10-25T01:30:00Z")).build());
 		context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class)
-				.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(NOW.minusSeconds(600)).observation());
+				.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.apparentRow(NOW.minusSeconds(600)).observation());
 		snapshots.store(new RemehaSnapshot(SOURCE, reader.dashboard("""
 				{"appliances":[{"applianceId":"fixture-a","houseName":"Verwarming","waterPressure":1.8,"operatingMode":"Heating",
 				 "climateZones":[
@@ -693,8 +763,13 @@ class RemehaReadUiIT {
 									+ "\nzonesAfterLoad=" + page.locator("#remeha-section .dashboard-zone").count() + "\n");
 					var time = page.locator("#source-tile-sensor-a time");
 					assertEquals(sensor.measuredAt().toString(), time.getAttribute("datetime"));
-					assertEquals(7, page.locator("#source-tile-sensor-a .dashboard-tile").count());
-					assertEquals(6, page.locator("#weather-station .dashboard-tile").count());
+					assertEquals(8, page.locator("#source-tile-sensor-a .dashboard-tile").count());
+					assertEquals(7, page.locator("#source-tile-sensor-b .dashboard-tile").count());
+					assertEquals(7, page.locator("#weather-station .dashboard-tile").count());
+					assertTrue(page.locator("#source-tile-sensor-a-apparent-temperature").innerText().contains("20,7"));
+					assertTrue(page.locator("#weather-station-apparent-temperature").innerText().contains("-0,2"));
+					assertEquals("/dashboard/weather#apparent-temperature",
+							page.locator("#weather-station-apparent-temperature").getAttribute("href"));
 					assertEquals(3, page.locator("#remeha-section .dashboard-zone").count());
 					assertEquals(9, page.locator("#remeha-section .dashboard-tile").count());
 					assertTrue(page.locator("#remeha-section .dashboard-warning").isVisible());
@@ -709,14 +784,14 @@ class RemehaReadUiIT {
 							assertEquals(label, dst.innerText());
 						}
 						assertFalse(page.locator("#source-tile-sensor-a [data-time-fallback]").isVisible());
-						var tile = page.locator("#source-tile-sensor-a-temperature");
+						var tile = page.locator("#source-tile-sensor-a-apparent-temperature");
 						tile.focus();
 						tile.evaluate("element => element.dataset.beforeTileRefresh = 'true'");
 						page.waitForResponse(response -> response.url().endsWith("/dashboard")
 										&& response.request().headerValue("HX-Request") != null,
 								() -> page.evaluate("htmx.trigger(document.querySelector('[data-live-view]'), 'dashboard-refresh')"));
 						page.waitForCondition(() -> page.locator("[data-before-tile-refresh]").count() == 0
-								&& "source-tile-sensor-a-temperature".equals(page.evaluate("document.activeElement.id"))
+								&& "source-tile-sensor-a-apparent-temperature".equals(page.evaluate("document.activeElement.id"))
 								&& expected.equals(page.locator("#source-tile-sensor-a time").innerText()));
 						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
 					} else {
@@ -725,6 +800,22 @@ class RemehaReadUiIT {
 						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
 					}
 					if (zone.equals("Europe/Amsterdam") || !javascript) dashboardScreenshots(page, javascript);
+					page.locator("#source-tile-sensor-a-apparent-temperature").focus();
+					assertEquals(true, page.locator("#source-tile-sensor-a-apparent-temperature").evaluate("element => element === document.activeElement"));
+					page.keyboard().press("Enter");
+					page.waitForURL("**/dashboard/sources/tile-sensor-a#apparent-temperature");
+					page.locator("#apparent-temperature-heading").waitFor();
+					assertEquals("20,7", page.locator("[data-reading=apparent-temperature]").innerText());
+					assertEquals(sensor.measuredAt().toString(), page.locator("#apparent-temperature time").getAttribute("datetime"));
+					page.navigate(base + "/dashboard");
+					page.waitForLoadState();
+					page.locator("#weather-station-apparent-temperature").click();
+					page.waitForURL("**/dashboard/weather#apparent-temperature");
+					page.locator("#apparent-temperature-heading").waitFor();
+					assertEquals("-0,2", page.locator("[data-reading=apparent-temperature]").innerText());
+					assertEquals(NOW.minusSeconds(600).toString(), page.locator("#apparent-temperature time").getAttribute("datetime"));
+					page.navigate(base + "/dashboard");
+					page.waitForLoadState();
 					var navigation = new java.util.ArrayList<String>();
 					page.onResponse(response -> {
 						if (response.request().isNavigationRequest()) {
@@ -753,7 +844,7 @@ class RemehaReadUiIT {
 	}
 
 	private void dashboardScreenshots(com.microsoft.playwright.Page page, boolean javascript) throws Exception {
-		var directory = Path.of("target/ui-review/dashboard170");
+		var directory = Path.of("target/ui-review/apparent181");
 		java.nio.file.Files.createDirectories(directory);
 		for (int width : new int[]{1440, 768, 390, 320}) {
 			page.setViewportSize(width, 900);
@@ -762,6 +853,15 @@ class RemehaReadUiIT {
 					"tiles => tiles.every(tile => tile.scrollWidth <= tile.clientWidth)"));
 			page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true).setPath(
 					directory.resolve("overview-" + width + (javascript ? "-js.png" : "-nojs.png"))));
+		}
+		if (javascript) {
+			// Equivalent reflow stress to 200% zoom at a 1440px CSS layout.
+			page.setViewportSize(720, 450);
+			page.locator("html").evaluate("element => element.style.fontSize = '200%'");
+			assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+			page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true).setPath(
+					directory.resolve("overview-text-zoom-200-js.png")));
+			page.locator("html").evaluate("element => element.style.fontSize = ''");
 		}
 	}
 

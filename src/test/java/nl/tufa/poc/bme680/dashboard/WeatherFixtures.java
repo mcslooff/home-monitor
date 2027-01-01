@@ -14,6 +14,17 @@ import nl.tufa.poc.bme680.weather.domain.model.WeatherValue.Status;
 public final class WeatherFixtures {
 	private WeatherFixtures() { }
 
+	public static StoredWeatherObservation apparentRow(Instant measuredAt) {
+		var stored = row(measuredAt);
+		var values = new EnumMap<>(stored.observation().values());
+		values.put(WeatherParameter.ta, new WeatherValue(new BigDecimal("5"), Status.PRESENT));
+		values.put(WeatherParameter.rh, new WeatherValue(new BigDecimal("80"), Status.PRESENT));
+		values.put(WeatherParameter.ff, new WeatherValue(new BigDecimal("5"), Status.PRESENT));
+		values.put(WeatherParameter.gff, new WeatherValue(new BigDecimal("19"), Status.PRESENT));
+		return new StoredWeatherObservation(stored.source(), new WeatherObservation(stored.source().stationId(),
+				measuredAt, stored.observation().receivedAt(), values), null, stored.fieldReceivedAt());
+	}
+
 	public static StoredWeatherObservation row(Instant measuredAt) {
 		var values = new EnumMap<WeatherParameter, WeatherValue>(WeatherParameter.class);
 		var receipts = new EnumMap<WeatherParameter, Instant>(WeatherParameter.class);

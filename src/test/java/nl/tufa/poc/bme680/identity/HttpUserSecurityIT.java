@@ -1213,12 +1213,29 @@ class HttpUserSecurityIT {
 			repository.store(liveRow(source, "Budget_fixture", time, time.plusSeconds(1), "20"));
 		}
 		var evidence = new java.util.LinkedHashMap<String, Object>();
+		var statistics = context.getBean(jakarta.persistence.EntityManagerFactory.class)
+				.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+		var liveReads = context.getBean(nl.tufa.poc.bme680.dashboard.application.ReadLiveMeasurements.class);
+		statistics.clear();
+		var coldPage = liveReads.sources(prefix + "budget");
+		long coldStatements = statistics.getPrepareStatementCount();
+		assertEquals(25, coldPage.readings().size());
+		assertTrue(coldPage.readings().stream().allMatch(row -> row.apparentTemperature().available()));
+		assertTrue(coldStatements <= 2, "Latest rows plus the existing batched IAQ reference; no apparent-temperature query");
+		statistics.clear();
+		liveReads.sources(prefix + "budget");
+		long warmStatements = statistics.getPrepareStatementCount();
+		assertEquals(1, warmStatements);
+		evidence.put("apparentTemperatureQueries", java.util.Map.of("cold", coldStatements, "warm", warmStatements));
 		for (boolean htmx : new boolean[]{false, true}) {
 			String mode = htmx ? "fragment" : "full";
 			var live = mvc.perform(get("/dashboard").param("after", prefix + "budget").session(session)
 							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn();
 			assertEquals(25, ((List<?>) live.getModelAndView().getModel().get("readings")).size());
-			evidence.put(mode + "Live", java.util.Map.of("sources", 25, "valuesPerSource", 7,
+			var readings = (List<?>) live.getModelAndView().getModel().get("readings");
+			assertTrue(readings.stream().map(nl.tufa.poc.bme680.dashboard.infrastructure.web.LiveReadingView.class::cast)
+					.allMatch(row -> row.apparentTemperature() != null && row.apparentTemperature().available()));
+			evidence.put(mode + "Live", java.util.Map.of("sources", 25, "valuesPerSource", 8,
 					"bytes", live.getResponse().getContentAsByteArray().length));
 			for (String kind : List.of("history", "periods")) {
 				var request = get("/dashboard/sources/" + source + "/" + kind).session(session)
@@ -1755,8 +1772,11 @@ class HttpUserSecurityIT {
 		context = new SpringApplicationBuilder(App.class).web(WebApplicationType.SERVLET)
 				.initializers(application -> TestPropertyValues.of(database.springProperties()).and(
 						"server.address=127.0.0.1", "server.port=0",
+						"spring.jpa.properties.hibernate.generate_statistics=true",
 						"mqtt.broker.host=127.0.0.1", "mqtt.broker.port=" + port,
 						"mqtt.client-id=security-" + UUID.randomUUID(),
+						"dashboard.indoor-sensor-ids=" + java.util.stream.IntStream.range(0, 25)
+								.mapToObj(index -> prefix + "budget%03d".formatted(index)).collect(java.util.stream.Collectors.joining(",")),
 						"camel.component.paho.broker-url=tcp://127.0.0.1:" + port,
 						"BOOTSTRAP_ADMIN_USERNAME=" + admin, "BOOTSTRAP_ADMIN_PASSWORD=" + bootstrapPassword)
 						.applyTo(application)).run();

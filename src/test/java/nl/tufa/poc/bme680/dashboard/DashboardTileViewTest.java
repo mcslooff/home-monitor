@@ -74,8 +74,14 @@ class DashboardTileViewTest {
 		assertEquals("—", view.tiles().get(3).value());
 		assertFalse(view.tiles().get(3).available());
 		assertFalse(view.tiles().get(1).available());
-		assertEquals("pp", view.tiles().getLast().key());
-		assertEquals("Zeeniveau", view.tiles().getLast().note());
+		assertEquals("pp", view.tiles().get(5).key());
+		assertEquals("Zeeniveau", view.tiles().get(5).note());
+		assertEquals(7, view.tiles().size());
+		assertEquals("apparent-temperature", view.tiles().getLast().key());
+		assertEquals("Buiten · schaduw", view.tiles().getLast().note());
+		assertEquals("/dashboard/weather#apparent-temperature", view.tiles().getLast().path());
+		assertEquals("—", view.tiles().getLast().value());
+		assertFalse(view.tiles().getLast().available());
 		assertEquals("Afgelopen uur", view.tiles().get(4).note());
 		assertTrue(view.warning().contains("uitgeschakeld"));
 	}

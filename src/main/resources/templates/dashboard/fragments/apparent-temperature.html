@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="detail(indication, indoor, measuredAt)" id="apparent-temperature" aria-labelledby="apparent-temperature-heading">
+  <h3 id="apparent-temperature-heading">Gevoelstemperatuur</h3>
+  <p th:text="${indoor ? 'Binnen · indicatief' : 'Buiten · schaduw · KNMI Rotterdam Airport'}"></p>
+  <p><strong data-reading="apparent-temperature" th:text="${indication.value}"></strong><span th:if="${indication.available}"> °C</span>
+    · <span th:text="${indication.reason}"></span></p>
+  <p>Bronmeettijd: <time th:if="${measuredAt != null}" th:datetime="${measuredAt}" th:text="${measuredAt}"></time>
+    <span th:if="${measuredAt == null}">Niet beschikbaar</span>.
+    De bronstatus hierboven blijft gelden; herberekenen maakt oude of toekomstige invoer niet vers.</p>
+  <p>Model: <code th:text="${indication.model}"></code>. Afzonderlijke readmodelberekening uit reeds opgeslagen,
+    ongeronde invoer; geen extra temperatuurmeting, persoonlijke comfortgarantie of gezondheidsbeoordeling.
+    Weergave op één decimaal °C (HALF_EVEN).</p>
+  <p th:if="${indoor}">AT = −1,3 + 0,92 × T + 0,22 × e. T en relatieve vochtigheid komen uit dezelfde sensorrij.
+    Alleen expliciet als binnen aangewezen bron-ID's krijgen deze indicatie.
+    Project-weergavebereik: 10–35 °C en 0–100% RH, inclusief grenzen.</p>
+  <p th:unless="${indoor}">AT = T + 0,33 × e − 0,70 × v − 4,00.
+    T (ta), RH (rh) en gemiddelde wind (ff, niet windstoot gff) komen uit dezelfde opgeslagen station-ID en bronmeettijd.
+    T en RH zijn minuutgemiddelden; wind is gemiddeld over maximaal tien minuten, met MD volgens KNMI.
+    v is in m/s op referentiehoogte 10 m.
+    Project-weergavebereik: −10–40 °C, 0–100% RH en 0–20 m/s wind, inclusief grenzen.</p>
+  <p>Gekozen BOM-dampdrukbenadering: e = (RH / 100) × 6,105 × exp(17,27 × T / (237,7 + T)),
+    met T in °C, RH in procenten en e in hPa (10 hPa = 1 kPa).
+    De projectgrenzen zijn beperkte weergavekeuzes, geen bewezen wetenschappelijke geldigheidsgrenzen.
+    Ontbrekende/onbruikbare invoer of invoer buiten het bereik geeft —, zonder clamp of temperatuurfallback.</p>
+  <p th:if="${indoor}">Koude ramen, warme oppervlakken, radiatoren, vloerverwarming, tocht, kleding en activiteit
+    zijn niet gemeten. Dit is geen volledig PMV-/SET-comfortmodel voor een zittende bewoner.
+    Opgeslagen Humidex en WBGT hebben een andere betekenis en blijven ongewijzigd.</p>
+  <p th:unless="${indoor}">Deze Steadman/BOM-benadering veronderstelt een passend geklede, buiten in de schaduw
+    lopende volwassene. Rotterdam Airport is niet de directe buitenomgeving van het huis of de eigen tuin.
+    Geen zoncorrectie uit qg, geen wissel naar JAG/TI-windchill en geen aanvulling uit andere meettijden of Remeha.
+    Natte kleding, lokale wind en stralingswarmte kunnen de werkelijke ervaring sterk veranderen.</p>
+  <p>Bronnen en eigen bewerking:
+    <a href="https://reg.bom.gov.au/info/thermal_stress/">Bureau of Meteorology — Thermal Comfort</a>
+    en <a href="https://www.nature.com/articles/s41597-023-02535-y/tables/1">Scientific Data — indoorformule</a>.
+    Eigen selectie van broninvoer, combinatie met de genoemde dampdrukbenadering en project-weergavegrenzen.</p>
+</section>
+</body>
+</html>
