@@ -39,12 +39,15 @@ class DashboardTileViewTest {
 		assertEquals("Sensor · Woonkamer", view.label());
 		assertEquals(NOW.minusSeconds(30).toString(), view.timestamp());
 		assertEquals("30-12-2026 11:59:30", view.fallbackTime());
-		assertEquals(6, view.tiles().size());
+		assertEquals(7, view.tiles().size());
 		assertEquals("21,12", view.tiles().getFirst().value());
 		assertEquals("0", view.tiles().get(3).value());
 		assertTrue(view.tiles().get(3).available());
 		assertEquals("123,46", view.tiles().get(5).value());
 		assertEquals("/dashboard/sources/sensor", view.tiles().get(5).path());
+		assertEquals("IAQ (indicatief)", view.tiles().getLast().label());
+		assertEquals("/dashboard/sources/sensor#iaq", view.tiles().getLast().path());
+		assertEquals("iaq-missing", view.tiles().getLast().indicatorClass());
 		assertEquals("/dashboard/sources/sensor/history?metric=air_pressure", view.tiles().get(2).path());
 		assertEquals(new BigDecimal("21.125000"), row.temperature());
 	}

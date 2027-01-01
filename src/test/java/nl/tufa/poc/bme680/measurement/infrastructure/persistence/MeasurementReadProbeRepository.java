@@ -50,7 +50,7 @@ public interface MeasurementReadProbeRepository extends Repository<MeasurementEn
 			EXPLAIN FORMAT=JSON SELECT m.* FROM (
 				SELECT device_id, MAX(measured_at) AS measured_at
 				FROM measurement WHERE device_id > :after
-				GROUP BY device_id ORDER BY device_id LIMIT 101
+				GROUP BY device_id ORDER BY device_id LIMIT 26
 			) latest JOIN measurement m
 				ON m.device_id = latest.device_id AND m.measured_at = latest.measured_at
 			ORDER BY m.device_id

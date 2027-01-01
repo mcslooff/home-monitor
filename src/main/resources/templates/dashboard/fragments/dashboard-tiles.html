@@ -20,6 +20,7 @@
 </svg>
 <div th:fragment="tiles(tiles, id)" class="dashboard-tiles">
   <a th:each="tile : ${tiles}" class="dashboard-tile" th:id="${id + '-' + tile.key}" th:href="@{${tile.path}}">
+    <span th:if="${tile.indicatorClass != null}" class="iaq-dot" th:classappend="${tile.indicatorClass}" aria-hidden="true"></span>
     <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: icon(${tile.icon})}"></th:block>
     <span class="dashboard-tile-label" th:text="${tile.label}"></span>
     <span class="dashboard-reading" th:classappend="${!tile.numeric ? 'dashboard-text-reading' : ''}">
@@ -61,7 +62,7 @@
     <p th:if="${sensorTiles.isEmpty() and sensorWarning == null}" class="dashboard-empty"
        th:text="${after == null ? 'Nog geen opgeslagen sensormetingen.' : 'Op deze pagina zijn geen sensoren meer. Ga terug naar het begin.'}"></p>
     <th:block th:each="group : ${sensorTiles}"><th:block th:replace="~{dashboard/fragments/dashboard-tiles :: group(${group}, 'sensor')}"></th:block></th:block>
-    <p class="help">Sensoroverzicht: maximaal 100 bronnen per pagina.</p>
+    <p class="help">Sensoroverzicht: maximaal 25 bronnen per pagina.</p>
   </section>
   <th:block th:if="${after == null}">
     <section id="weather-section" aria-label="Afzonderlijke KNMI-bron">

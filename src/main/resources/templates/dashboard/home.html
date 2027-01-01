@@ -54,6 +54,32 @@
             </th:block>
           </dl>
         </section>
+        <section id="iaq" aria-labelledby="iaq-heading">
+          <h3 id="iaq-heading">IAQ (indicatief)</h3>
+          <p><strong data-reading="iaq" th:text="${reading.iaq.value}"></strong> · <span th:text="${reading.iaq.reason}"></span></p>
+          <p>Relatieve schatting voor uitsluitend deze sensor, geen Bosch BSEC-index, concentratiemeting of gezondheidsbeoordeling.
+            De historische weerstandreferentie is geen schoonluchtkalibratie. Langdurige belasting kan in de bewegende
+            referentie terechtkomen; een lage index bewijst daarom geen schone lucht.</p>
+          <dl>
+            <dt>Gecompenseerde weerstand R (opgeslagen kΩ)</dt><dd th:text="${reading.iaq.resistance}"></dd>
+            <dt>Historische weerstandreferentie B (kΩ, decimale benadering)</dt><dd th:text="${reading.iaq.baseline}"></dd>
+            <dt>Ongecapte verhouding R/B (decimale benadering)</dt><dd th:text="${reading.iaq.ratio}"></dd>
+            <dt>Referentievenster (UTC, vanaf inclusief tot exclusief)</dt>
+            <dd><span th:text="${reading.iaq.from}"></span> tot <span th:text="${reading.iaq.to}"></span></dd>
+            <dt>Gevulde UTC-uren (minimaal 72 van 168)</dt><dd th:text="${reading.iaq.hours}"></dd>
+            <dt>Referentie gelezen op (UTC)</dt><dd th:text="${reading.iaq.referenceReadAt}"></dd>
+            <dt>Index geëvalueerd bij deze verversing</dt><dd><time th:datetime="${calculatedAt}" th:text="${calculatedLabel}"></time></dd>
+            <dt>Model</dt><dd th:text="${reading.iaq.model}"></dd>
+          </dl>
+          <p>Index = 500 × max(0, 1 − R/B), eenmaal afgerond naar een geheel getal (HALF_EVEN).
+            B is het nearest-rank 90e percentiel van uurgemiddelden over zeven dagen vóór het meetuur.
+            Elk gevuld uur telt eenmaal; ook binnen een uur beïnvloedt de meetverdeling het gemiddelde.
+            De huidige meting hoort niet bij haar eigen referentie. Referenties kunnen maximaal 15 minuten gecachet zijn.</p>
+          <p>Dit is een eigen empirisch model, niet vergelijkbaar tussen sensoren. Sensorwissels of gewijzigde
+            heater-/firmware-instellingen zijn niet betrouwbaar herkenbaar uit deze meetkolom: gebruik bij zo'n wijziging
+            een nieuwe bronidentiteit. Historie bewijst geen inbranding, opwarming of kalibratie.
+            Ruwe en gecompenseerde gasweerstand blijven afzonderlijke waarden; er wordt geen extra vochtcorrectie toegepast.</p>
+        </section>
       </article>
     </div>
     <nav class="actions live-pagination" aria-label="Bronpagina's">

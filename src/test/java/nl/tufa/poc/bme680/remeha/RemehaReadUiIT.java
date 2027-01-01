@@ -664,6 +664,10 @@ class RemehaReadUiIT {
 				 "hotWaterZones":[{"hotWaterZoneId":"water","applianceId":"fixture-a","name":"Boiler","dhwTemperature":54}]}]}
 				""".getBytes(StandardCharsets.UTF_8), NOW.minusSeconds(1))));
 		jdbc.update("UPDATE remeha_collection SET outcome='DISABLED' WHERE id=1");
+		var expectedGroups = nl.tufa.poc.bme680.dashboard.infrastructure.web.DashboardTileView
+				.remeha(context.getBean(ReadRemeha.class).current()).groups();
+		assertEquals(1, expectedGroups.size(), "Synthetic overview snapshot must be available before browser navigation");
+		assertEquals(3, expectedGroups.getFirst().subgroups().size());
 		String base = "http://127.0.0.1:" + ((org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext) context)
 				.getWebServer().getPort();
 		try (var playwright = com.microsoft.playwright.Playwright.create(new com.microsoft.playwright.Playwright.CreateOptions()
@@ -679,9 +683,17 @@ class RemehaReadUiIT {
 					page.locator("#password").fill(PASSWORD);
 					browserButton(page, "Aanmelden").click();
 					page.locator("#source-tile-sensor-a").waitFor();
+					String initialState = page.evaluate("document.readyState").toString();
+					int initialZones = page.locator("#remeha-section .dashboard-zone").count();
+					page.waitForLoadState();
+					var diagnosticDirectory = Path.of("target/ui-review/iaq180");
+					java.nio.file.Files.createDirectories(diagnosticDirectory);
+					java.nio.file.Files.writeString(diagnosticDirectory.resolve("initial-" + zone.replace('/', '-') + ".txt"),
+							"stateBeforeLoad=" + initialState + "\nzonesBeforeLoad=" + initialZones
+									+ "\nzonesAfterLoad=" + page.locator("#remeha-section .dashboard-zone").count() + "\n");
 					var time = page.locator("#source-tile-sensor-a time");
 					assertEquals(sensor.measuredAt().toString(), time.getAttribute("datetime"));
-					assertEquals(6, page.locator("#source-tile-sensor-a .dashboard-tile").count());
+					assertEquals(7, page.locator("#source-tile-sensor-a .dashboard-tile").count());
 					assertEquals(6, page.locator("#weather-station .dashboard-tile").count());
 					assertEquals(3, page.locator("#remeha-section .dashboard-zone").count());
 					assertEquals(9, page.locator("#remeha-section .dashboard-tile").count());
@@ -699,10 +711,12 @@ class RemehaReadUiIT {
 						assertFalse(page.locator("#source-tile-sensor-a [data-time-fallback]").isVisible());
 						var tile = page.locator("#source-tile-sensor-a-temperature");
 						tile.focus();
+						tile.evaluate("element => element.dataset.beforeTileRefresh = 'true'");
 						page.waitForResponse(response -> response.url().endsWith("/dashboard")
 										&& response.request().headerValue("HX-Request") != null,
 								() -> page.evaluate("htmx.trigger(document.querySelector('[data-live-view]'), 'dashboard-refresh')"));
-						page.waitForCondition(() -> "source-tile-sensor-a-temperature".equals(page.evaluate("document.activeElement.id"))
+						page.waitForCondition(() -> page.locator("[data-before-tile-refresh]").count() == 0
+								&& "source-tile-sensor-a-temperature".equals(page.evaluate("document.activeElement.id"))
 								&& expected.equals(page.locator("#source-tile-sensor-a time").innerText()));
 						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
 					} else {
@@ -711,8 +725,27 @@ class RemehaReadUiIT {
 						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
 					}
 					if (zone.equals("Europe/Amsterdam") || !javascript) dashboardScreenshots(page, javascript);
-					page.locator("#source-tile-sensor-a-temperature").click();
-					page.waitForURL("**/dashboard/sources/tile-sensor-a/history?**");
+					var navigation = new java.util.ArrayList<String>();
+					page.onResponse(response -> {
+						if (response.request().isNavigationRequest()) {
+							navigation.add(response.status() + " " + java.net.URI.create(response.url()).getPath());
+						}
+					});
+					String target = page.locator("#source-tile-sensor-a-temperature").getAttribute("href");
+					assertEquals("/dashboard/sources/tile-sensor-a/history?metric=temperature", target);
+					try {
+						page.locator("#source-tile-sensor-a-temperature").click();
+						page.waitForURL("**/dashboard/sources/tile-sensor-a/history?**");
+					} catch (com.microsoft.playwright.PlaywrightException failure) {
+						// Only synthetic navigation metadata; no DOM, cookies, headers or authentication material.
+						var location = java.net.URI.create(page.url());
+						var directory = Path.of("target/ui-review/iaq180");
+						java.nio.file.Files.createDirectories(directory);
+						String evidence = "zone=" + zone + "\npath=" + location.getPath()
+								+ "\nfragment=" + location.getFragment() + "\nresponses=" + navigation + "\n";
+						java.nio.file.Files.writeString(directory.resolve("navigation-" + zone.replace('/', '-') + ".txt"), evidence);
+						throw new AssertionError("Synthetic tile navigation failed: " + evidence, failure);
+					}
 					assertTrue(page.url().contains("metric=temperature"));
 				}
 			}

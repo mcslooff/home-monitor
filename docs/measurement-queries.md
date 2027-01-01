@@ -24,7 +24,7 @@ Ingestie blijft `MeasurementRepository`/`StoreMeasurement` gebruiken.
 
 | Operatie | Resultaat |
 | --- | --- |
-| `sources(after)` | Tot 100 bronnen met hun nieuwste volledige meetrij; optionele volgende bron-ID |
+| `sources(after)` | Tot 25 bronnen met hun nieuwste volledige meetrij; optionele volgende bron-ID |
 | `latest(deviceId)` | Eén nieuwste volledige meting; onbekende bron is een expliciete niet-gevondenuitkomst |
 | `history(window, cursor)` | Tot 100 volledige metingen op oplopende meettijd; optionele bron-/venstergebonden keysetcursor |
 

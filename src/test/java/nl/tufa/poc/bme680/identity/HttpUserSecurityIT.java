@@ -1204,7 +1204,7 @@ class HttpUserSecurityIT {
 		var repository = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
 		var start = java.time.Instant.parse("2026-01-01T00:00:00Z");
 		String source = prefix + "budget000";
-		for (int index = 0; index < 100; index++) {
+		for (int index = 0; index < 25; index++) {
 			repository.store(liveRow(prefix + "budget" + String.format(java.util.Locale.ROOT, "%03d", index),
 					"Budget_fixture", start.minusSeconds(1), start, "20"));
 		}
@@ -1217,8 +1217,8 @@ class HttpUserSecurityIT {
 			String mode = htmx ? "fragment" : "full";
 			var live = mvc.perform(get("/dashboard").param("after", prefix + "budget").session(session)
 							.header("HX-Request", Boolean.toString(htmx))).andExpect(status().isOk()).andReturn();
-			assertEquals(100, ((List<?>) live.getModelAndView().getModel().get("readings")).size());
-			evidence.put(mode + "Live", java.util.Map.of("sources", 100, "valuesPerSource", 6,
+			assertEquals(25, ((List<?>) live.getModelAndView().getModel().get("readings")).size());
+			evidence.put(mode + "Live", java.util.Map.of("sources", 25, "valuesPerSource", 7,
 					"bytes", live.getResponse().getContentAsByteArray().length));
 			for (String kind : List.of("history", "periods")) {
 				var request = get("/dashboard/sources/" + source + "/" + kind).session(session)
@@ -1512,7 +1512,7 @@ class HttpUserSecurityIT {
 		var repository = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
 		var time = java.time.Instant.parse("2026-12-12T12:00:00Z");
 		String first = prefix + "live000";
-		for (int index = 0; index < 101; index++) {
+		for (int index = 0; index < 26; index++) {
 			repository.store(liveRow(prefix + "live%03d".formatted(index), "Latest", time, time, "21.125"));
 		}
 		repository.store(liveRow(first, "Backlog", time.minusSeconds(10), time.plusSeconds(100), "10"));
@@ -1522,9 +1522,9 @@ class HttpUserSecurityIT {
 					.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
 					.andExpect(header().string("Vary", "HX-Request")).andReturn();
 			String html = page.getResponse().getContentAsString();
-			assertEquals(100, ((List<?>) page.getModelAndView().getModel().get("readings")).size());
-			assertTrue(html.contains("after=" + prefix + "live099"));
-			assertFalse(html.contains(prefix + "live100"));
+			assertEquals(25, ((List<?>) page.getModelAndView().getModel().get("readings")).size());
+			assertTrue(html.contains("after=" + prefix + "live024"));
+			assertFalse(html.contains(prefix + "live025"));
 			assertFalse(html.contains("Backlog"));
 			assertTrue(html.contains("21,12"));
 			assertTrue(html.contains("kΩ"));
@@ -1539,9 +1539,9 @@ class HttpUserSecurityIT {
 			assertFalse(detail.contains("Backlog"));
 			assertTrue(detail.contains("2026-12-12T12:00:00Z"));
 		}
-		var second = mvc.perform(get("/dashboard").param("after", prefix + "live099").session(session))
+		var second = mvc.perform(get("/dashboard").param("after", prefix + "live024").session(session))
 				.andExpect(status().isOk()).andReturn();
-		assertTrue(second.getResponse().getContentAsString().contains(prefix + "live100"));
+		assertTrue(second.getResponse().getContentAsString().contains(prefix + "live025"));
 		mvc.perform(get("/dashboard").param("after", "z".repeat(64)).session(session))
 				.andExpect(status().isOk()).andExpect(content().string(containsString("Op deze pagina zijn geen sensoren meer")))
 				.andExpect(content().string(containsString("data-live-success")));
@@ -1697,9 +1697,10 @@ class HttpUserSecurityIT {
 					var groups = (List<?>) result.getModelAndView().getModel().get("sensorTiles");
 					var tiles = groups.stream().map(nl.tufa.poc.bme680.dashboard.infrastructure.web.DashboardTileView.Group.class::cast)
 							.filter(group -> group.id().equals("source-" + id)).findFirst().orElseThrow().tiles();
-					assertEquals(6, tiles.size());
-					assertEquals(view.calculated().get(1).value().replace('.', ','), tiles.getLast().value());
-					assertEquals("/dashboard/sources/" + id, tiles.getLast().path());
+					assertEquals(7, tiles.size());
+					assertEquals(view.calculated().get(1).value().replace('.', ','), tiles.get(5).value());
+					assertEquals("/dashboard/sources/" + id, tiles.get(5).path());
+					assertEquals("/dashboard/sources/" + id + "#iaq", tiles.getLast().path());
 					assertFalse(html.contains("<dt>Humidex</dt>"));
 					assertTrue(html.contains("Alle waarden en historie"));
 				}

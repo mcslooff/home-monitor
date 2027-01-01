@@ -15,7 +15,7 @@ goedgekeurde lokale deployment staat onderaan.
 
 ## Bediening en betekenis
 
-- `/dashboard` toont maximaal **100 bronnen** met één lookahead; “Volgende
+- `/dashboard` toont maximaal **25 bronnen** met één lookahead; “Volgende
   bronnen” bewaart de binaire keysetcursor `after`. Terug naar het begin is
   gewone navigatie. Iedere bronlink opent `/dashboard/sources/{deviceId}`.
 - Bron-ID blijft stabiel; naam, vijf waarden en ontvangsttijd komen uit dezelfde

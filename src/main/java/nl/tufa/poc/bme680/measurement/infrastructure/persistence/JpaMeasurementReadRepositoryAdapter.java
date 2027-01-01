@@ -16,6 +16,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import lombok.RequiredArgsConstructor;
+import jakarta.persistence.EntityManager;
 import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementAggregationLimitException;
 import nl.tufa.poc.bme680.measurement.application.MeasurementWindowLimitException;
@@ -28,6 +29,7 @@ import nl.tufa.poc.bme680.measurement.domain.model.MeasurementBucketPeriod;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementSeries;
 import nl.tufa.poc.bme680.measurement.domain.model.MeasurementHistoryView;
 import nl.tufa.poc.bme680.measurement.domain.port.MeasurementReadRepository;
+import nl.tufa.poc.bme680.measurement.domain.model.IaqReference;
 
 @Repository
 @RequiredArgsConstructor
@@ -35,13 +37,14 @@ public class JpaMeasurementReadRepositoryAdapter implements MeasurementReadRepos
 	private static final DateTimeFormatter SQL_UTC = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss.SSSSSS", Locale.ROOT);
 	private final SpringDataMeasurementRepository measurements;
 	private final PlatformTransactionManager transactions;
+	private final EntityManager entityManager;
 
 	@Override
 	public MeasurementSourcePage sources(String after) {
 		return snapshot(() -> {
-			var rows = measurements.latestSources(after == null ? "" : after, PAGE_SIZE + 1);
-			var page = rows.stream().limit(PAGE_SIZE).map(MeasurementPersistenceMapper::toDomain).toList();
-			return new MeasurementSourcePage(page, rows.size() > PAGE_SIZE ? page.getLast().deviceId() : null);
+			var rows = measurements.latestSources(after == null ? "" : after, SOURCE_PAGE_SIZE + 1);
+			var page = rows.stream().limit(SOURCE_PAGE_SIZE).map(MeasurementPersistenceMapper::toDomain).toList();
+			return new MeasurementSourcePage(page, rows.size() > SOURCE_PAGE_SIZE ? page.getLast().deviceId() : null);
 		});
 	}
 
@@ -113,6 +116,11 @@ public class JpaMeasurementReadRepositoryAdapter implements MeasurementReadRepos
 			var next = rows.size() > PAGE_SIZE ? new MeasurementHistoryCursor(window, page.getLast().measuredAt()) : null;
 			return new MeasurementHistoryView(series, new MeasurementHistoryPage(page, next));
 		});
+	}
+
+	@Override
+	public List<IaqReference.Hour> iaqHours(List<IaqReference.Window> windows) {
+		return snapshot(() -> IaqReferenceQuery.read(entityManager, windows));
 	}
 
 	private long checkedCount(MeasurementWindow window, int maximumSamples) {
