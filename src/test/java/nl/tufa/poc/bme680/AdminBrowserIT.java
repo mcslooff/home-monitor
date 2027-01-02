@@ -595,7 +595,8 @@ class AdminBrowserIT {
 						assertTrue(page.content().contains("Import uitgeschakeld"));
 						assertTrue(page.content().contains("Verouderde waarneming"));
 						assertTrue(page.content().contains("21.12 °C"));
-						assertTrue(page.content().contains("Richting 0°"));
+						assertTrue(page.locator("[data-weather-field=dd]").innerText().contains("0 °"));
+						assertFalse(page.locator("[data-weather-field=dd]").innerText().contains("onbevestigd"));
 						assertFalse(page.content().contains("Bron en beperkingen"));
 						assertFalse(page.content().contains("niet handmatig gevalideerd"));
 						assertFalse(page.content().contains("KNMI-endorsement"));

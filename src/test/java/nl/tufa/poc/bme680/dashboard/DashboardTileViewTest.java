@@ -65,14 +65,17 @@ class DashboardTileViewTest {
 	}
 
 	@Test
-	void testWeatherUsesSourceTimestampAndSeaLevelNotStationPressureAndKeepsZeroAndUnknownDirectionDistinct() {
+	void testWeatherUsesSourceTimestampAndSeaLevelNotStationPressureAndShowsZeroAsNorth() {
 		var stored = WeatherFixtures.row(NOW.minusSeconds(600));
 		var view = DashboardTileView.weather(new ReadWeather.Current(stored, null, NOW, false, false, false));
 		assertEquals(NOW.minusSeconds(600).toString(), view.timestamp());
 		assertEquals("0", view.tiles().get(2).value());
 		assertTrue(view.tiles().get(2).available());
-		assertEquals("—", view.tiles().get(3).value());
-		assertFalse(view.tiles().get(3).available());
+		assertEquals("0 bft", view.tiles().get(2).indication().text());
+		assertEquals("0", view.tiles().get(3).value());
+		assertEquals("N", view.tiles().get(3).indication().text());
+		assertEquals("Noord", view.tiles().get(3).indication().meaning());
+		assertTrue(view.tiles().get(3).available());
 		assertFalse(view.tiles().get(1).available());
 		assertEquals("pp", view.tiles().get(5).key());
 		assertEquals("Zeeniveau", view.tiles().get(5).note());
@@ -84,6 +87,28 @@ class DashboardTileViewTest {
 		assertFalse(view.tiles().getLast().available());
 		assertEquals("Afgelopen uur", view.tiles().get(4).note());
 		assertTrue(view.warning().contains("uitgeschakeld"));
+	}
+
+	@Test
+	void testWindIndicationsUseUnroundedTypedMeanSpeedAndDirectionFromTheSameStoredRow() {
+		for (var time : List.of(NOW.minusSeconds(1801), NOW.plusSeconds(5))) {
+			var view = DashboardTileView.weather(new ReadWeather.Current(WeatherFixtures.windRow(time, "348.749999", "5.499999"),
+					null, NOW, true, false, false));
+			var speed = view.tiles().get(2);
+			assertEquals("5,5", speed.value());
+			assertEquals("m/s", speed.unit());
+			assertEquals("3 bft", speed.indication().text()); // gff=19 would incorrectly give 8 bft.
+			assertEquals("Windkracht 3 Beaufort", speed.indication().meaning());
+			assertEquals("/dashboard/weather/history?metric=ff", speed.path());
+			var direction = view.tiles().get(3);
+			assertEquals("349", direction.value());
+			assertEquals("NNW", direction.indication().text());
+			assertEquals("/dashboard/weather/history?metric=dd", direction.path());
+			assertEquals(time.toString(), view.timestamp());
+			assertTrue(view.warning().contains(time.isAfter(NOW) ? "Klokafwijking" : "Verouderde"));
+			assertEquals(2, view.tiles().stream().filter(tile -> tile.indication() != null).count());
+			assertTrue(view.tiles().stream().allMatch(tile -> tile.indicatorClass() == null));
+		}
 	}
 
 	@Test

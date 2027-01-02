@@ -97,7 +97,8 @@ geen presentatieafronding of formulefallback. De parser onderscheidt:
 
 Onbekende neerslagcodes en bijzondere windrichtingswaarden blijven numeriek
 bewaard, zonder omzetting naar droog weer, windstilte of een modulohoek.
-`dd=0` krijgt geen meteorologisch label; `pwc=87` wordt niet herschreven.
+De eigenaar heeft op 2 januari 2027 `dd=0` als noord bevestigd: 0° en 360°
+zijn beide geldige noordrichtingen. `pwc=87` wordt niet herschreven.
 Negatieve straling wordt niet stilzwijgend op nul gezet. Een gedeeltelijke
 meting behoudt bruikbare andere velden; corrupte structuur of gewijzigde
 metadata geeft een veilige responsefout. Een lege geldige collectie is wel

@@ -23,10 +23,14 @@ public final class DashboardTileView {
 	private DashboardTileView() { }
 
 	public record Tile(String key, String icon, String label, String value, String unit, String note,
-			String path, boolean available, boolean numeric, String indicatorClass) {
+			String path, boolean available, boolean numeric, String indicatorClass, WindIndicationView.Indication indication) {
 		public Tile(String key, String icon, String label, String value, String unit, String note,
 				String path, boolean available, boolean numeric) {
-			this(key, icon, label, value, unit, note, path, available, numeric, null);
+			this(key, icon, label, value, unit, note, path, available, numeric, null, null);
+		}
+		public Tile(String key, String icon, String label, String value, String unit, String note,
+				String path, boolean available, boolean numeric, String indicatorClass) {
+			this(key, icon, label, value, unit, note, path, available, numeric, indicatorClass, null);
 		}
 	}
 	public record Subgroup(String id, String label, List<Tile> tiles) { }
@@ -91,11 +95,16 @@ public final class DashboardTileView {
 		var field = WeatherField.of(parameter);
 		boolean usable = value != null && value.status() == WeatherValue.Status.PRESENT && value.number() != null;
 		if (usable && parameter == WeatherParameter.dd) {
-			usable = value.number().signum() > 0 && value.number().compareTo(BigDecimal.valueOf(360)) <= 0;
+			usable = value.number().signum() >= 0 && value.number().compareTo(BigDecimal.valueOf(360)) <= 0;
 		}
 		String display = usable ? number(value.number(), parameter == WeatherParameter.dd ? 0 : 2) : "—";
+		var indication = switch (parameter) {
+			case dd -> WindIndicationView.direction(value);
+			case ff -> WindIndicationView.beaufort(value);
+			default -> null;
+		};
 		return new Tile(parameter.name(), icon, label, display, usable ? field.unit() : "", note,
-				"/dashboard/weather/history?metric=" + parameter.name(), usable, true);
+				"/dashboard/weather/history?metric=" + parameter.name(), usable, true, null, indication);
 	}
 
 	public static Remeha remeha(ReadRemeha.Current current) {
