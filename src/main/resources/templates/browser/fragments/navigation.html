@@ -1,33 +1,59 @@
 <header class="site-header" xmlns:th="http://www.thymeleaf.org" th:fragment="header(adminActive)">
   <a class="skip-link" href="#content">Naar inhoud</a>
-  <div class="header-inner">
-    <div class="header-top">
+  <details class="sidebar" id="app-menu">
+    <summary class="menu-toggle"><span aria-hidden="true">☰</span>
+      <span class="menu-closed-label">Menu openen</span><span class="menu-open-label">Menu sluiten</span>
+    </summary>
+    <div class="sidebar-content">
       <a class="brand" th:href="@{${browserHome}}">Home Monitor</a>
       <div class="account">
         <span th:text="${browserUsername}"></span>
         <span class="badge" th:if="${canManage}">Beheerder</span>
-        <form method="post" th:action="@{/logout}"><button type="submit">Afmelden</button></form>
       </div>
+      <nav class="main-nav" aria-label="Hoofdnavigatie">
+        <th:block th:if="${canViewDashboard}">
+          <a th:href="@{/dashboard}" th:attr="aria-current=${browserPath == '/dashboard' ? 'page' : null}">Home</a>
+          <section class="menu-group" aria-labelledby="menu-sensors">
+            <h2 id="menu-sensors">Sensors</h2>
+            <p class="help" th:if="${navigationSensorWarning != null}" th:text="${navigationSensorWarning}" role="status"></p>
+            <p class="help" th:if="${(navigationSensors == null or navigationSensors.isEmpty()) and navigationSensorWarning == null}">Geen sensoren geregistreerd.</p>
+            <ul>
+              <li th:each="sensor : ${navigationSensors}">
+                <a th:href="@{/dashboard/sources/{id}(id=${sensor.deviceId})}"
+                   th:attr="aria-current=${browserPath == '/dashboard/sources/' + sensor.deviceId ? 'page' : null}"
+                   th:text="${sensor.label == sensor.deviceId ? sensor.label : sensor.label + ' · ' + sensor.deviceId}"></a>
+              </li>
+            </ul>
+          </section>
+          <a th:href="@{/dashboard/weather}" th:attr="aria-current=${browserPath == '/dashboard/weather' ? 'page' : null}">KNMI</a>
+          <a th:href="@{/dashboard/remeha}"
+             th:attr="aria-current=${browserPath == '/dashboard/remeha' ? 'page' : (browserPath.startsWith('/dashboard/remeha/') and !browserPath.endsWith('/history') ? 'location' : null)}">Remeha</a>
+          <a th:href="@{/dashboard/heating}" th:attr="aria-current=${browserPath == '/dashboard/heating' ? 'page' : null}">Verwarmingsanalyse</a>
+          <section class="menu-group" aria-labelledby="menu-charts">
+            <h2 id="menu-charts">Grafieken</h2>
+            <ul>
+              <li><a th:href="@{/dashboard/weather/history}" th:attr="aria-current=${browserPath == '/dashboard/weather/history' ? 'page' : null}">KNMI</a></li>
+              <li><a th:href="@{/dashboard/remeha/history}"
+                     th:attr="aria-current=${browserPath == '/dashboard/remeha/history' ? 'page' : (browserPath.startsWith('/dashboard/remeha/') and browserPath.endsWith('/history') ? 'location' : null)}">Remeha</a></li>
+              <li><a th:href="@{/dashboard/sensors/history}"
+                     th:attr="aria-current=${browserPath == '/dashboard/sensors/history' ? 'page' : (browserPath.startsWith('/dashboard/sources/') and (browserPath.endsWith('/history') or browserPath.endsWith('/periods')) ? 'location' : null)}">Sensors</a></li>
+            </ul>
+          </section>
+        </th:block>
+        <a th:if="${canManage}" th:href="@{/admin/ui}"
+           th:attr="aria-current=${browserSection == 'admin' ? (browserPath == '/admin/ui' ? 'page' : 'location') : null}">Beheer</a>
+        <a th:if="${canManage or canViewDashboard}" th:href="@{/account/passkeys}"
+           th:attr="aria-current=${browserSection == 'account' ? 'page' : null}">Mijn passkeys</a>
+        <form method="post" th:action="@{/logout}"><button type="submit">Afmelden</button></form>
+      </nav>
+      <nav th:if="${canManage and browserSection == 'admin'}" class="main-nav admin-nav" aria-label="Beheer">
+        <a th:href="@{/admin/ui}" th:attr="aria-current=${adminActive == 'home' ? 'page' : null}">Beheeroverzicht</a>
+        <a th:href="@{/admin/ui/remeha}" th:attr="aria-current=${adminActive == 'remeha' ? 'page' : null}">Remeha</a>
+        <a th:href="@{/admin/ui/users}"
+           th:attr="aria-current=${adminActive == 'users' ? (browserPath == '/admin/ui/users' ? 'page' : 'location') : null}">Gebruikers en HTTP-clients</a>
+        <a th:href="@{/admin/ui/mqtt-identities}"
+           th:attr="aria-current=${adminActive == 'mqtt' ? (browserPath == '/admin/ui/mqtt-identities' ? 'page' : 'location') : null}">MQTT-accounts</a>
+      </nav>
     </div>
-    <nav class="main-nav" aria-label="Hoofdnavigatie">
-      <a th:if="${canViewDashboard}" th:href="@{/dashboard}"
-         th:attr="aria-current=${browserSection == 'dashboard' ? (browserPath == '/dashboard' ? 'page' : 'location') : null}">Meetdashboard</a>
-      <a th:if="${canViewDashboard}" th:href="@{/dashboard/weather}"
-         th:attr="aria-current=${browserSection == 'weather' ? (browserPath == '/dashboard/weather' ? 'page' : 'location') : null}">KNMI-weer</a>
-      <a th:if="${canViewDashboard}" th:href="@{/dashboard/remeha}"
-         th:attr="aria-current=${browserSection == 'remeha' ? (browserPath == '/dashboard/remeha' ? 'page' : 'location') : null}">Remeha</a>
-      <a th:if="${canManage}" th:href="@{/admin/ui}"
-          th:attr="aria-current=${browserSection == 'admin' ? (browserPath == '/admin/ui' ? 'page' : 'location') : null}">Beheer</a>
-      <a th:if="${canManage or canViewDashboard}" th:href="@{/account/passkeys}"
-         th:attr="aria-current=${browserSection == 'account' ? 'page' : null}">Mijn passkeys</a>
-    </nav>
-    <nav th:if="${canManage and browserSection == 'admin'}" class="main-nav admin-nav" aria-label="Beheer">
-      <a th:href="@{/admin/ui}" th:attr="aria-current=${adminActive == 'home' ? 'page' : null}">Beheeroverzicht</a>
-      <a th:href="@{/admin/ui/remeha}" th:attr="aria-current=${adminActive == 'remeha' ? 'page' : null}">Remeha</a>
-      <a th:href="@{/admin/ui/users}"
-         th:attr="aria-current=${adminActive == 'users' ? (browserPath == '/admin/ui/users' ? 'page' : 'location') : null}">Gebruikers en HTTP-clients</a>
-      <a th:href="@{/admin/ui/mqtt-identities}"
-         th:attr="aria-current=${adminActive == 'mqtt' ? (browserPath == '/admin/ui/mqtt-identities' ? 'page' : 'location') : null}">MQTT-accounts</a>
-    </nav>
-  </div>
+  </details>
 </header>

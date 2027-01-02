@@ -14,8 +14,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nl.tufa.poc.bme680.dashboard.application.ReadLiveMeasurements;
 import nl.tufa.poc.bme680.dashboard.application.ReadWeather;
+import nl.tufa.poc.bme680.dashboard.application.SensorDirectory;
 import nl.tufa.poc.bme680.security.BrowserResponses;
 import nl.tufa.poc.bme680.measurement.application.MeasurementReadException;
+import nl.tufa.poc.bme680.measurement.application.MeasurementSourceNotFoundException;
 import nl.tufa.poc.bme680.remeha.application.ReadRemeha;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaAuthFailure;
 import nl.tufa.poc.bme680.remeha.domain.port.RemehaCollectionFailure;
@@ -29,6 +31,7 @@ public class DashboardUiController {
 	private final ReadLiveMeasurements measurements;
 	private final ReadWeather weather;
 	private final ReadRemeha remeha;
+	private final SensorDirectory sensorDirectory;
 
 	@GetMapping({"", "/"})
 	public String home(@RequestParam(required = false) String after, Model model, HttpServletRequest request) {
@@ -61,11 +64,33 @@ public class DashboardUiController {
 
 	@GetMapping("/sources/{deviceId}")
 	public String source(@PathVariable String deviceId, Model model, HttpServletRequest request) {
-		populate(measurements.source(deviceId), model);
+		try {
+			populate(measurements.source(deviceId), model);
+		} catch (MeasurementSourceNotFoundException missing) {
+			// A registered device may not have sent its first measurement yet.
+			Object directory = request.getAttribute("navigationSensors");
+			List<?> sensors = directory instanceof List<?> entries ? entries : registeredSensors();
+			if (sensors.stream().noneMatch(sensor ->
+					sensor instanceof SensorDirectory.Sensor entry && entry.deviceId().equals(deviceId))) {
+				throw missing;
+			}
+			model.addAttribute("readings", List.of());
+			model.addAttribute("nextAfter", null);
+			model.addAttribute("calculatedAt", java.time.Instant.now().toString());
+		}
 		model.addAttribute("weather", null);
 		model.addAttribute("deviceId", deviceId);
 		model.addAttribute("refreshPath", request.getContextPath() + "/dashboard/sources/" + deviceId);
 		return view(request);
+	}
+
+	private List<SensorDirectory.Sensor> registeredSensors() {
+		try {
+			return sensorDirectory.sensors();
+		} catch (RuntimeException failure) {
+			log.warn("Dashboard source: sensor directory unavailable", failure);
+			throw new MeasurementReadException(MeasurementReadException.Reason.STORAGE, failure);
+		}
 	}
 
 	private void populate(ReadLiveMeasurements.Page page, Model model) {

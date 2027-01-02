@@ -158,7 +158,7 @@ class PasskeyRegistrationIT {
 				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Instellingen opslaan")).click();
 				page.getByRole(AriaRole.STATUS).waitFor();
 				assertEquals(false, features.current().loginEnabled());
-				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				openPasskeys(page);
 				assertEquals(1, page.locator("#management-password").count());
 				logout(page);
 				assertEquals(0, page.locator("#passkey-login").count());
@@ -249,7 +249,7 @@ class PasskeyRegistrationIT {
 				var protocol = context.newCDPSession(page);
 				protocol.send("WebAuthn.enable");
 				// Never export the virtual authenticator's credentials/private keys.
-				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				openPasskeys(page);
 				assertEquals(1, page.locator("head title").count());
 				assertTrue(page.title().contains("Home Monitor"));
 				assertEquals(Boolean.TRUE, page.evaluate("window.isSecureContext"));
@@ -282,7 +282,7 @@ class PasskeyRegistrationIT {
 						&& key.attestationObject().size() > 0 && key.lastUsedAt() == null));
 				assertEquals(owner, application.getBean(HttpUserRepository.class).findById(owner.id()).orElseThrow());
 				assertEquals(accountsBefore, application.getBean(HttpUserRepository.class).count());
-				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Afmelden")).click();
+				logout(page);
 				page.waitForURL(BASE + "/login");
 			}
 		});
@@ -299,7 +299,7 @@ class PasskeyRegistrationIT {
 				var page = context.newPage();
 				page.setDefaultTimeout(15000);
 				login(page);
-				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				openPasskeys(page);
 				confirmManagement(page, password);
 				// UI-only browser refusal: no credential material or cryptographic response is constructed.
 				page.evaluate("""
@@ -368,7 +368,7 @@ class PasskeyRegistrationIT {
 				var protocol = context.newCDPSession(page);
 				protocol.send("WebAuthn.enable");
 				virtualDevice(protocol, true);
-				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				openPasskeys(page);
 				confirmManagement(page, password);
 				var completions = new java.util.concurrent.atomic.AtomicInteger();
 				// Normal authenticator output, but only a mocked unavailable response.
@@ -406,7 +406,7 @@ class PasskeyRegistrationIT {
 				assertTrue(page.locator("#passkey-login-support").textContent().contains("geen passkey gebruiken"));
 				assertTrue(page.locator("#passkey-login").isDisabled());
 				login(page);
-				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				openPasskeys(page);
 				assertTrue(page.locator("#passkey-support").textContent().contains("geen passkey registreren"));
 				assertTrue(page.locator("#passkey-password").isDisabled());
 				confirmManagement(page, password);
@@ -431,7 +431,7 @@ class PasskeyRegistrationIT {
 				var protocol = context.newCDPSession(page);
 				protocol.send("WebAuthn.enable");
 				virtualDevice(protocol, false);
-				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				openPasskeys(page);
 				page.locator("#passkey-password").fill(password);
 				page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Wachtwoord bevestigen")).click();
 				page.getByRole(AriaRole.HEADING, new Page.GetByRoleOptions().setName("Eigen passkey toevoegen")).waitFor();
@@ -555,7 +555,7 @@ class PasskeyRegistrationIT {
 				assertTrue(page.locator("main").textContent().contains("Passkeyaanmelding vereist JavaScript"));
 				assertTrue(page.locator("#passkey-login").isDisabled());
 				login(page);
-				page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+				openPasskeys(page);
 				assertTrue(page.locator("main").textContent().contains("Passkeyregistratie vereist JavaScript"));
 				assertTrue(page.locator("#passkey-password").isDisabled());
 			}
@@ -723,7 +723,7 @@ class PasskeyRegistrationIT {
 	}
 
 	private void register(Page page, String secret, String label) {
-		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+		openPasskeys(page);
 		page.locator("#passkey-password").fill(secret);
 		// A repeated registration already has the heading on the old page.
 		// Wait for the confirmation's actual reload, not that stale heading.
@@ -757,8 +757,19 @@ class PasskeyRegistrationIT {
 	}
 
 	private void logout(Page page) {
+		openMenu(page);
 		page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Afmelden")).click();
 		page.waitForURL(BASE + "/login");
+	}
+
+	private void openPasskeys(Page page) {
+		openMenu(page);
+		page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName("Mijn passkeys")).click();
+	}
+
+	private void openMenu(Page page) {
+		var menu = page.locator("#app-menu");
+		if (menu.count() == 1 && menu.getAttribute("open") == null) menu.locator(":scope > summary").click();
 	}
 
 	private static String virtualDevice(CDPSession protocol, boolean automaticPresence) {

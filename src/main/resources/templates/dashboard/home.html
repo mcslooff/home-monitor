@@ -20,7 +20,7 @@
     <th:block th:if="${deviceId == null}"><th:block th:replace="~{dashboard/fragments/dashboard-tiles :: overview}"></th:block></th:block>
     <section th:if="${deviceId != null and readings.isEmpty()}" class="panel">
       <h2>Nog geen meetgegevens</h2>
-      <p th:text="${after == null ? 'Er zijn nog geen opgeslagen bronnen.' : 'Op deze pagina zijn geen bronnen meer. Ga terug naar het begin.'}"></p>
+      <p>Deze sensor heeft nog geen opgeslagen metingen.</p>
     </section>
     <div class="grid" th:if="${deviceId != null}">
       <article class="panel" th:each="reading : ${readings}" th:attr="data-source=${reading.deviceId}">

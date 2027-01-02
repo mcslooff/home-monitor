@@ -286,8 +286,8 @@ class AdminBrowserIT {
 				application.getBean(UserAdministrationService.class).create(name, secret, true, roles.get(index));
 				boolean reader = roles.get(index).contains(Role.USER);
 				boolean manager = roles.get(index).contains(Role.ADMIN);
-				var expected = reader ? (manager ? List.of("Meetdashboard", "KNMI-weer", "Remeha", "Beheer", "Mijn passkeys")
-						: List.of("Meetdashboard", "KNMI-weer", "Remeha", "Mijn passkeys")) : List.of("Beheer", "Mijn passkeys");
+				var expected = reader ? (manager ? List.of("Home", "KNMI", "Remeha", "Verwarmingsanalyse", "Beheer", "Mijn passkeys")
+						: List.of("Home", "KNMI", "Remeha", "Verwarmingsanalyse", "Mijn passkeys")) : List.of("Beheer", "Mijn passkeys");
 				for (boolean javascript : new boolean[]{true, false}) {
 					try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
 							var coverage = BrowserJavascriptCoverage.capture(context)) {
@@ -300,20 +300,23 @@ class AdminBrowserIT {
 						page.locator("#password").fill(secret);
 						button(page, "Aanmelden").click();
 						heading(page, reader ? "Dashboard" : "Beheeroverzicht").waitFor();
+						openMenu(page);
 						var navigation = page.getByRole(AriaRole.NAVIGATION,
 								new Page.GetByRoleOptions().setName("Hoofdnavigatie").setExact(true));
-						assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
+						assertEquals(expected, navigation.locator(":scope > a").allTextContents());
 						if (reader && manager) {
 							link(page, "Beheer").click();
 							heading(page, "Beheeroverzicht").waitFor();
-							assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
+							openMenu(page);
+							assertEquals(expected, navigation.locator(":scope > a").allTextContents());
 							assertEquals(1, page.locator("nav[aria-label='Beheer']").count());
-							link(page, "Meetdashboard").click();
+							link(page, "Home").click();
 							heading(page, "Dashboard").waitFor();
-							assertEquals(expected, navigation.getByRole(AriaRole.LINK).allTextContents());
+							openMenu(page);
+							assertEquals(expected, navigation.locator(":scope > a").allTextContents());
 							page.navigate(base + "/dashboard/weather");
-							assertEquals("page", navigation.getByRole(AriaRole.LINK,
-									new Locator.GetByRoleOptions().setName("KNMI-weer").setExact(true)).getAttribute("aria-current"));
+							openMenu(page);
+							assertEquals("page", navigation.locator(":scope > a[href='/dashboard/weather']").getAttribute("aria-current"));
 							assertEquals(0, navigation.locator("a[href='/dashboard'][aria-current]").count());
 						}
 						page.setViewportSize(390, 844);
@@ -322,6 +325,85 @@ class AdminBrowserIT {
 						heading(page, "Aanmelden").waitFor();
 						assertTrue(page.url().endsWith("/login"));
 					}
+				}
+			}
+		});
+	}
+
+	@Test
+	@Timeout(180)
+	void testSidebarDefaultsToClosedRemembersTabChoiceAndIncludesRegisteredAndHttpSensors() {
+		BrowserSmokeChecks.run(Step.LOGIN, () -> {
+			String viewer = prefix + "sidebarviewer";
+			String secret = UUID.randomUUID().toString();
+			credentials.add(secret);
+			application.getBean(UserAdministrationService.class).create(viewer, secret, true, Set.of(Role.USER, Role.ADMIN));
+			var mqtt = application.getBean(nl.tufa.poc.bme680.identity.application.MqttAdministrationService.class);
+			String empty = prefix + "sidebarempty";
+			String both = prefix + "sidebarboth";
+			String http = prefix + "sidebarhttp";
+			mqtt.createDevice(empty, empty);
+			mqtt.createDevice(both, both);
+			mqtt.createService(prefix + "sidebarsvc");
+			var now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+			var measurements = application.getBean(MeasurementRepository.class);
+			measurements.store(browserReading(both, "Oud_label", now.minusSeconds(60), now));
+			measurements.store(browserReading(both, "Actueel_label", now, now));
+			measurements.store(browserReading(http, "HTTP_sensor", now, now));
+			for (boolean javascript : List.of(true, false)) {
+				try (var context = browser.newContext(new Browser.NewContextOptions().setJavaScriptEnabled(javascript));
+						var coverage = BrowserJavascriptCoverage.capture(context)) {
+					var page = context.newPage();
+					page.navigate(base + "/login");
+					page.locator("#username").fill(viewer);
+					page.locator("#password").fill(secret);
+					button(page, "Aanmelden").click();
+					heading(page, "Dashboard").waitFor();
+					assertNull(page.locator("#app-menu").getAttribute("open"));
+					var screenshots = java.nio.file.Path.of("target/ui-review/sidebar190");
+					java.nio.file.Files.createDirectories(screenshots);
+					for (int width : new int[]{1440, 390, 320}) {
+						page.setViewportSize(width, 900);
+						var summary = page.locator("#app-menu > summary");
+						summary.focus();
+						page.keyboard().press("Enter");
+						assertTrue(page.locator("#app-menu").getAttribute("open") != null);
+						assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+						assertEquals(1, page.locator("#app-menu a[href='/dashboard/sources/" + both + "']").count());
+						assertEquals("Actueel_label · " + both,
+								page.locator("#app-menu a[href='/dashboard/sources/" + both + "']").textContent());
+						assertEquals(1, page.locator("#app-menu a[href='/dashboard/sources/" + http + "']").count());
+						assertFalse(page.locator("#app-menu").textContent().contains(prefix + "sidebarsvc"));
+						page.screenshot(new Page.ScreenshotOptions().setFullPage(true).setPath(
+								screenshots.resolve(width + (javascript ? "-js.png" : "-nojs.png"))));
+						summary.click();
+						assertNull(page.locator("#app-menu").getAttribute("open"));
+					}
+					openMenu(page);
+					page.locator("#app-menu a[href='/dashboard/sources/" + empty + "']").click();
+					heading(page, "Meetdashboard").waitFor();
+					assertTrue(page.locator("main").textContent().contains("Deze sensor heeft nog geen opgeslagen metingen."));
+					if (javascript) assertTrue(page.locator("#app-menu").getAttribute("open") != null);
+					else assertNull(page.locator("#app-menu").getAttribute("open"));
+					openMenu(page);
+					page.locator("#app-menu a[href='/dashboard/sensors/history']").click();
+					heading(page, "Sensorgrafieken").waitFor();
+					assertEquals(0, page.locator("main a[href='/dashboard/sources/" + empty + "/history']").count());
+					assertTrue(page.locator("main").textContent().contains(empty + " · Nog geen metingen"));
+					page.locator("main a[href='/dashboard/sources/" + http + "/history']").click();
+					heading(page, "Historische meetgegevens").waitFor();
+					openMenu(page);
+					page.locator("#app-menu a[href='/dashboard/remeha/history']").click();
+					heading(page, "Remeha numerieke historie").waitFor();
+					openMenu(page);
+					if (javascript) {
+						page.locator("#app-menu > summary").focus();
+						page.keyboard().press("Escape");
+						assertNull(page.locator("#app-menu").getAttribute("open"));
+						assertEquals(true, page.locator("#app-menu > summary").evaluate("node => document.activeElement === node"));
+					}
+					button(page, "Afmelden").click();
+					heading(page, "Aanmelden").waitFor();
 				}
 			}
 		});
@@ -589,7 +671,7 @@ class AdminBrowserIT {
 						assertEquals(1, page.locator("[aria-label='Afzonderlijke KNMI-bron']").count());
 						assertFalse(page.content().contains("Geen lokale sensormeting of gebiedsgemiddelde"));
 						assertFalse(page.content().contains("verbindingsstatus of kwaliteitskeurmerk"));
-						link(page, "KNMI-weer").click();
+						link(page, "KNMI").click();
 						heading(page, "KNMI-waarnemingen").waitFor();
 						assertEquals(16, page.locator("[data-weather-field]").count());
 						assertTrue(page.content().contains("Import uitgeschakeld"));
@@ -1350,7 +1432,8 @@ class AdminBrowserIT {
 			assertRenderedTitlesAndLabels(page);
 			page.waitForFunction("document.activeElement.id === 'filter-errors'");
 			assertCurrentNavigation(page, "Hoofdnavigatie",
-					page.url().startsWith(base + "/dashboard/weather/") ? "KNMI-weer" : "Meetdashboard", "location");
+					page.url().startsWith(base + "/dashboard/weather/") ? "KNMI" : "Sensors",
+					page.url().startsWith(base + "/dashboard/weather/") ? "page" : "location");
 		} else {
 			assertEquals(0, page.locator("#filter-errors").count());
 		}
@@ -1566,11 +1649,11 @@ class AdminBrowserIT {
 					page.locator("#password").fill(secret);
 					button(page, "Aanmelden").click();
 					heading(page, "Dashboard").waitFor();
-					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "page");
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Home", "page");
 					assertEquals(0, page.locator("nav[aria-label='Meetgegevens'] [aria-current]").count());
 					assertEquals(0, link(page, "Beheer").count());
 					page.navigate(base + "/dashboard/sources/" + source);
-					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "location");
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Navigation_fixture · " + source, "page");
 					assertCurrentNavigation(page, "Meetgegevens", "Actuele waarden", "page");
 					page.locator("nav[aria-label='Meetgegevens']").evaluate("nav => nav.dataset.browserNavMarker = 'true'");
 					link(page, "Vernieuwen").click();
@@ -1578,7 +1661,7 @@ class AdminBrowserIT {
 					assertCurrentNavigation(page, "Meetgegevens", "Actuele waarden", "page");
 					link(page, "Historische meetgegevens").click();
 					heading(page, "Historische meetgegevens").waitFor();
-					assertCurrentNavigation(page, "Hoofdnavigatie", "Meetdashboard", "location");
+					assertCurrentNavigation(page, "Hoofdnavigatie", "Sensors", "location");
 					assertCurrentNavigation(page, "Meetweergave", "Historische meetgegevens", "page");
 					assertEquals(null, link(page, "Vaste link").getAttribute("aria-current"));
 					page.locator("#history-metric").selectOption("humidity");
@@ -1601,19 +1684,19 @@ class AdminBrowserIT {
 					assertCurrentNavigation(page, "Meetweergave", "Periodeoverzicht", "page");
 					page.navigate(base + "/dashboard/weather");
 					heading(page, "KNMI-waarnemingen").waitFor();
-					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "page");
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI", "page");
 					assertCurrentNavigation(page, "KNMI-weergave", "Vernieuwen uit eigen opslag", "page");
 					link(page, "Historische KNMI-waarnemingen").click();
 					heading(page, "Historische KNMI-waarnemingen").waitFor();
-					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "location");
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI", "page");
 					assertCurrentNavigation(page, "KNMI-weergave", "Historische KNMI-waarnemingen", "page");
 					assertEquals(null, link(page, "Vaste link").getAttribute("aria-current"));
 					page.goBack();
 					heading(page, "KNMI-waarnemingen").waitFor();
-					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "page");
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI", "page");
 					page.goForward();
 					heading(page, "Historische KNMI-waarnemingen").waitFor();
-					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI-weer", "location");
+					assertCurrentNavigation(page, "Hoofdnavigatie", "KNMI", "page");
 					page.locator("#weather-metric").selectOption("pwc");
 					applyWindowFilters(page);
 					assertCurrentNavigation(page, "KNMI-weergave", "Historische KNMI-waarnemingen", "page");
@@ -1630,9 +1713,11 @@ class AdminBrowserIT {
 	}
 
 	private void assertCurrentNavigation(Page page, String group, String label, String current) {
+		openMenu(page);
 		var navigation = page.getByRole(AriaRole.NAVIGATION, new Page.GetByRoleOptions().setName(group).setExact(true));
 		assertEquals(1, navigation.locator("[aria-current]").count(), "One current item per navigation group");
-		var selected = navigation.getByRole(AriaRole.LINK, new Locator.GetByRoleOptions().setName(label).setExact(true));
+		var selected = navigation.locator("a[aria-current]");
+		assertEquals(label, selected.textContent());
 		assertEquals(current, selected.getAttribute("aria-current"));
 		var primary = page.locator("nav[aria-label='Hoofdnavigatie'] a[aria-current]");
 		Object background = primary.evaluate("node => getComputedStyle(node).backgroundColor");
@@ -1720,7 +1805,7 @@ class AdminBrowserIT {
 					}
 					link(page, "Beheer").click();
 					heading(page, "Beheeroverzicht").waitFor();
-					link(page, "Meetdashboard").click();
+					link(page, "Home").click();
 					heading(page, "Dashboard").waitFor();
 					button(page, "Afmelden").click();
 					heading(page, "Aanmelden").waitFor();
@@ -2081,11 +2166,27 @@ class AdminBrowserIT {
 	}
 
 	private static Locator link(Page page, String name) {
-		return page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name).setExact(true));
+		var target = name.equals("KNMI") || name.equals("Remeha")
+				? page.locator("nav[aria-label='Hoofdnavigatie'] > a[href='/dashboard/" + (name.equals("KNMI") ? "weather" : "remeha") + "']")
+				: page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name).setExact(true).setIncludeHidden(true));
+		revealMenuTarget(page, target);
+		return name.equals("KNMI") || name.equals("Remeha") ? target
+				: page.getByRole(AriaRole.LINK, new Page.GetByRoleOptions().setName(name).setExact(true));
 	}
 
 	private static Locator button(Page page, String name) {
+		var target = page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name).setExact(true).setIncludeHidden(true));
+		revealMenuTarget(page, target);
 		return page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName(name).setExact(true));
+	}
+
+	private static void revealMenuTarget(Page page, Locator target) {
+		if (target.count() == 1 && target.locator("xpath=ancestor::details[@id='app-menu']").count() == 1) openMenu(page);
+	}
+
+	private static void openMenu(Page page) {
+		var menu = page.locator("#app-menu");
+		if (menu.count() == 1 && menu.getAttribute("open") == null) menu.locator(":scope > summary").click();
 	}
 
 	private static Locator heading(Page page, String name) {

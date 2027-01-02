@@ -1,5 +1,28 @@
 "use strict";
 
+// Native details remains usable without JS. Remember only this tab's menu choice.
+const appMenu = document.getElementById("app-menu");
+if (appMenu) {
+    try {
+        appMenu.open = sessionStorage.getItem("home-monitor-menu") === "open";
+    } catch {
+        // Storage may be disabled; navigation must still work.
+    }
+    appMenu.addEventListener("toggle", function () {
+        try {
+            sessionStorage.setItem("home-monitor-menu", appMenu.open ? "open" : "closed");
+        } catch {
+            // The native control does not depend on storage.
+        }
+    });
+    appMenu.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && appMenu.open) {
+            appMenu.open = false;
+            appMenu.querySelector("summary").focus();
+        }
+    });
+}
+
 const fragmentErrorStatuses = [400, 403, 404, 409, 503];
 
 document.addEventListener("htmx:config:request", function (event) {

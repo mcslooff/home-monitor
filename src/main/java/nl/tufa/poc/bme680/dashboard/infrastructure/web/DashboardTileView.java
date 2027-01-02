@@ -45,10 +45,10 @@ public final class DashboardTileView {
 				sensorValue("temperature", "thermometer", "Temperatuur", reading.temperature(), "°C", "", path, "temperature"),
 				sensorValue("humidity", "drop", "Luchtvochtigheid", reading.humidity(), "%", "", path, "humidity"),
 				sensorValue("pressure", "gauge", "Luchtdruk", reading.pressure(), "hPa", "", path, "air_pressure"),
-				sensorValue("gas", "air", "Gasweerstand", reading.gas(), "kΩ", "Geen luchtkwaliteitsscore", path, "gas_resistance"),
+				sensorValue("gas", "air", "Gasweerstand", reading.gas(), "kΩ", "", path, "gas_resistance"),
 				sensorValue("battery", "battery", "Voedingsspanning", reading.battery(), "V", "", path, "battery_voltage"),
-				tile("dew", "dew", "Dauwpunt / rijppunt", dew.value(), "°C", "Berekend", path, true),
-				new Tile("iaq", "air", "IAQ (indicatief)", reading.iaq().value(), "", reading.iaq().reason(),
+				tile("dew", "dew", "Dauwpunt / rijppunt", dew.value(), "°C", "", path, true),
+				new Tile("iaq", "air", "IAQ", reading.iaq().value(), "", reading.iaq().available() ? "lager is beter" : reading.iaq().reason(),
 						path + "#iaq", reading.iaq().available(), true, reading.iaq().indicatorClass())));
 		if (reading.apparentTemperature() != null) {
 			tiles.add(apparentTemperature(reading.apparentTemperature(), "Binnen · indicatief", path + "#apparent-temperature"));
@@ -75,7 +75,7 @@ public final class DashboardTileView {
 			tiles.add(weatherValue(current, WeatherParameter.ta, "thermometer", "Buitentemperatuur", ""));
 			tiles.add(weatherValue(current, WeatherParameter.rh, "drop", "Luchtvochtigheid", ""));
 			tiles.add(weatherValue(current, WeatherParameter.ff, "air", "Windsnelheid", "Gemiddelde · maximaal 10 min"));
-			tiles.add(weatherValue(current, WeatherParameter.dd, "compass", "Windrichting", "Richting waaruit wind komt"));
+			tiles.add(weatherValue(current, WeatherParameter.dd, "compass", "Windrichting", ""));
 			tiles.add(weatherValue(current, WeatherParameter.R1H, "rain", "Neerslag", "Afgelopen uur"));
 			tiles.add(weatherValue(current, WeatherParameter.pp, "gauge", "Luchtdruk", "Zeeniveau"));
 			tiles.add(apparentTemperature(view.apparentTemperature(), "Buiten · schaduw", "/dashboard/weather#apparent-temperature"));
@@ -152,11 +152,16 @@ public final class DashboardTileView {
 			case "temperature" -> "thermometer";
 			default -> cell.icon();
 		}, cell.label().equals("Warmwatertemperatuur") ? "Warm water" : cell.shortLabel(),
-				!cell.available() ? "—" : numeric ? number(new BigDecimal(cell.value()), 3) : cell.value(),
+				!cell.available() ? "—" : numeric ? number(new BigDecimal(cell.value()), 3) : statusValue(cell),
 				cell.available() ? cell.unit() : "",
-				cell.metric() == null ? "Providerwaarde" : "",
+				"",
 				cell.metric() == null ? path : path + "/history?metric=" + cell.metric() + (cell.zone() == null ? "" : "&zone=" + cell.zone()),
 				cell.available(), numeric);
+	}
+
+	private static String statusValue(RemehaReadingView.Cell cell) {
+		return List.of("Modus", "Warmtevraag").contains(cell.shortLabel())
+				? cell.value().replaceAll("(?<!^)(?=\\p{Lu})", " ") : cell.value();
 	}
 
 	private static Tile tile(String key, String icon, String label, String value, String unit, String note, String path, boolean numeric) {

@@ -105,6 +105,9 @@ public final class BrowserNavigation {
 		if (path.equals("/account/passkeys")) {
 			return Set.of();
 		}
+		if (path.equals("/dashboard/sensors/history")) {
+			return Set.of();
+		}
 		if (path.equals("/dashboard") || path.equals("/dashboard/")) {
 			return Set.of("after");
 		}
