@@ -62,7 +62,7 @@ public record WeatherField(String key, String label, String unit, String meaning
 		if (key.equals("pwc")) {
 			return precipitation(number);
 		}
-		if (key.equals("dd") && (number.signum() <= 0 || number.compareTo(BigDecimal.valueOf(360)) > 0
+		if (key.equals("dd") && (number.signum() < 0 || number.compareTo(BigDecimal.valueOf(360)) > 0
 				|| value.status() == Status.UNKNOWN_CODE)) {
 			return "Richting " + number + "° — betekenis onbevestigd";
 		}

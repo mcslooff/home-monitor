@@ -128,7 +128,7 @@ class ReadWeatherTest {
 	void testFormattingPreservesZerosMissingStatesWindGapAndPrecipitationCodes() {
 		assertEquals("21.12 °C", WeatherField.of(WeatherParameter.ta).display(new WeatherValue(new BigDecimal("21.125"), Status.PRESENT)));
 		var cells = WeatherView.from(new ReadWeather.Current(WeatherFixtures.row(NOW), null, NOW, false, false, false)).cells();
-		assertEquals("Richting 0° — betekenis onbevestigd", cells.get(0).value());
+		assertEquals("0 °", cells.get(0).value());
 		assertEquals("0.00 m/s gerapporteerd", cells.get(1).value());
 		assertEquals("0.00 mm", cells.get(6).value());
 		assertTrue(cells.get(3).value().contains("NULL"));
@@ -150,7 +150,9 @@ class ReadWeatherTest {
 		assertEquals(null, view.trailingGap());
 		assertTrue(view.rows().get(0).measuredAt().contains("+01:00"));
 		var directions = WeatherHistoryView.from(new ReadWeather.History(WeatherParameter.dd, history.from(), history.to(), rows));
-		assertTrue(directions.points().isEmpty()); // 0 is not an established normal direction for this product.
+		assertEquals(2, directions.points().size()); // Owner confirmed dd=0 as north for this source.
+		assertEquals("0", directions.minimum());
+		assertTrue(directions.rows().stream().allMatch(row -> row.value().equals("0 °")));
 		var categorical = WeatherHistoryView.from(new ReadWeather.History(WeatherParameter.pwc, history.from(), history.to(), rows));
 		assertTrue(categorical.categorical());
 		assertTrue(categorical.points().isEmpty());

@@ -76,7 +76,8 @@ over tien minuten en neerslagduur binnen tien minuten. De pagina benoemt MD
 en de grondnabije temperatuur. Na de UI-opruiming uit #93 staan de technische
 toelichtingen en coderingsbeperkingen in het [KNMI-runbook](weather-handoff.md),
 niet meer als algemene disclaimerteksten op de pagina.
-`dd=0` krijgt geen onbewezen noord-/windstil-label of kompas; `ff=0` wordt
+`dd=0` betekent noord, zoals de eigenaar op 2 januari 2027 heeft bevestigd;
+0° is een geldige richting in overzicht, bronpagina en historie. `ff=0` wordt
 als gerapporteerde 0 m/s getoond. Onbekende neerslagcodes blijven onbekend met
 broncode, nooit automatisch droog. Code 87 wordt niet naar 89 herschreven;
 het runbook vermeldt de gelijkstelling uit het KNMI-handboek.

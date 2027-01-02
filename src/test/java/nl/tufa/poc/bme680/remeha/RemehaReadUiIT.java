@@ -712,6 +712,34 @@ class RemehaReadUiIT {
 	}
 
 	@Test
+	void testWindIndicationsFullAndHxUseStoredSourceTimeAndDoNotFillFromOlderRows() throws Exception {
+		var weather = context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class);
+		var session = login("read-user");
+		for (int scenario = 0; scenario < 3; scenario++) {
+			var time = scenario == 0 ? NOW.minusSeconds(1801) : scenario == 1 ? NOW.minusSeconds(600) : NOW.plusSeconds(5);
+			weather.store((scenario == 1 ? nl.tufa.poc.bme680.dashboard.WeatherFixtures.row(time)
+					: nl.tufa.poc.bme680.dashboard.WeatherFixtures.windRow(time, "337.5", "5")).observation());
+			var before = jdbc.queryForList("SELECT * FROM weather_observation ORDER BY id");
+			for (boolean hx : new boolean[]{false, true}) {
+				var response = mvc.perform(get("/dashboard").session(session).header("HX-Request", Boolean.toString(hx)))
+						.andExpect(status().isOk()).andExpect(header().string("Cache-Control", containsString("no-store")))
+						.andExpect(header().string("Content-Security-Policy", containsString("script-src 'self'"))).andReturn();
+				String html = response.getResponse().getContentAsString();
+				assertEquals(!hx, html.contains("<html"));
+				assertTrue(html.contains("datetime=\"" + time + "\""));
+				assertTrue(html.contains("href=\"/dashboard/weather/history?metric=ff\""));
+				assertTrue(html.contains("href=\"/dashboard/weather/history?metric=dd\""));
+				assertTrue(html.contains("Bron: KNMI"));
+				assertTrue(html.contains(scenario == 0 ? "Verouderde" : scenario == 1 ? "0 bft" : "Klokafwijking"));
+				assertEquals(scenario != 1, html.contains("Noordnoordwest"));
+				assertEquals(scenario != 1, html.contains("Windkracht 3 Beaufort"));
+				if (scenario == 1) assertTrue(html.contains(">Noord</span>"));
+			}
+			assertEquals(before, jdbc.queryForList("SELECT * FROM weather_observation ORDER BY id"));
+		}
+	}
+
+	@Test
 	@Timeout(180)
 	void testUnifiedDashboardBrowserTilesLocalTimesAndRefreshWithAndWithoutJavascript() throws Exception {
 		var measurements = context.getBean(nl.tufa.poc.bme680.measurement.domain.port.MeasurementRepository.class);
@@ -726,7 +754,7 @@ class RemehaReadUiIT {
 		measurements.store(sensor.toBuilder().deviceId("tile-sensor-c").stationName("Sensor_bij_wintertijd")
 				.measuredAt(Instant.parse("2026-10-25T01:30:00Z")).build());
 		context.getBean(nl.tufa.poc.bme680.weather.domain.port.WeatherRepository.class)
-				.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.apparentRow(NOW.minusSeconds(600)).observation());
+				.store(nl.tufa.poc.bme680.dashboard.WeatherFixtures.windRow(NOW.minusSeconds(600), "0", "5").observation());
 		snapshots.store(new RemehaSnapshot(SOURCE, reader.dashboard("""
 				{"appliances":[{"applianceId":"fixture-a","houseName":"Verwarming","waterPressure":1.8,"operatingMode":"Heating",
 				 "climateZones":[
@@ -767,6 +795,7 @@ class RemehaReadUiIT {
 					assertEquals(8, page.locator("#source-tile-sensor-a .dashboard-tile").count());
 					assertEquals(7, page.locator("#source-tile-sensor-b .dashboard-tile").count());
 					assertEquals(7, page.locator("#weather-station .dashboard-tile").count());
+					assertWindIndications(page);
 					assertTrue(page.locator("#source-tile-sensor-a-apparent-temperature").innerText().contains("20,7"));
 					assertTrue(page.locator("#weather-station-apparent-temperature").innerText().contains("-0,2"));
 					assertEquals("/dashboard/weather#apparent-temperature",
@@ -785,14 +814,14 @@ class RemehaReadUiIT {
 							assertEquals(label, dst.innerText());
 						}
 						assertFalse(page.locator("#source-tile-sensor-a [data-time-fallback]").isVisible());
-						var tile = page.locator("#source-tile-sensor-a-apparent-temperature");
+						var tile = page.locator("#weather-station-ff");
 						tile.focus();
 						tile.evaluate("element => element.dataset.beforeTileRefresh = 'true'");
 						page.waitForResponse(response -> response.url().endsWith("/dashboard")
 										&& response.request().headerValue("HX-Request") != null,
 								() -> page.evaluate("htmx.trigger(document.querySelector('[data-live-view]'), 'dashboard-refresh')"));
 						page.waitForCondition(() -> page.locator("[data-before-tile-refresh]").count() == 0
-								&& "source-tile-sensor-a-apparent-temperature".equals(page.evaluate("document.activeElement.id"))
+								&& "weather-station-ff".equals(page.evaluate("document.activeElement.id"))
 								&& expected.equals(page.locator("#source-tile-sensor-a time").innerText()));
 						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
 					} else {
@@ -800,6 +829,18 @@ class RemehaReadUiIT {
 						page.locator("#live-refresh").click();
 						assertEquals(sensor.measuredAt().toString(), page.locator("#source-tile-sensor-a time").getAttribute("datetime"));
 					}
+					assertWindIndications(page);
+					page.locator("#weather-station-ff").focus();
+					page.keyboard().press("Tab");
+					assertEquals("weather-station-dd", page.evaluate("document.activeElement.id"));
+					page.keyboard().press("Enter");
+					page.waitForURL("**/dashboard/weather/history?metric=dd**");
+					page.navigate(base + "/dashboard");
+					page.waitForLoadState();
+					page.locator("#weather-station-ff").click();
+					page.waitForURL("**/dashboard/weather/history?metric=ff**");
+					page.navigate(base + "/dashboard");
+					page.waitForLoadState();
 					if (zone.equals("Europe/Amsterdam") || !javascript) dashboardScreenshots(page, javascript);
 					page.locator("#source-tile-sensor-a-apparent-temperature").focus();
 					assertEquals(true, page.locator("#source-tile-sensor-a-apparent-temperature").evaluate("element => element === document.activeElement"));
@@ -845,13 +886,14 @@ class RemehaReadUiIT {
 	}
 
 	private void dashboardScreenshots(com.microsoft.playwright.Page page, boolean javascript) throws Exception {
-		var directory = Path.of("target/ui-review/apparent181");
+		var directory = Path.of("target/ui-review/wind183");
 		java.nio.file.Files.createDirectories(directory);
 		for (int width : new int[]{1440, 768, 390, 320}) {
 			page.setViewportSize(width, 900);
 			assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
 			assertEquals(true, page.locator(".dashboard-tile").evaluateAll(
 					"tiles => tiles.every(tile => tile.scrollWidth <= tile.clientWidth)"));
+			assertWindLayout(page);
 			page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true).setPath(
 					directory.resolve("overview-" + width + (javascript ? "-js.png" : "-nojs.png"))));
 		}
@@ -860,10 +902,38 @@ class RemehaReadUiIT {
 			page.setViewportSize(720, 450);
 			page.locator("html").evaluate("element => element.style.fontSize = '200%'");
 			assertEquals(true, page.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+			assertWindLayout(page);
 			page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true).setPath(
 					directory.resolve("overview-text-zoom-200-js.png")));
 			page.locator("html").evaluate("element => element.style.fontSize = ''");
 		}
+	}
+
+	private void assertWindIndications(com.microsoft.playwright.Page page) {
+		assertEquals(2, page.locator(".dashboard-wind-indication").count());
+		assertEquals("3 bft", page.locator("#weather-station-ff .dashboard-wind-indication [aria-hidden]").innerText());
+		assertEquals("N", page.locator("#weather-station-dd .dashboard-wind-indication [aria-hidden]").innerText());
+		assertEquals(1, page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
+				new com.microsoft.playwright.Page.GetByRoleOptions().setName(
+						"Windkracht 3 Beaufort Windsnelheid 5 m/s Gemiddelde · maximaal 10 min").setExact(true)).count());
+		assertEquals(1, page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
+				new com.microsoft.playwright.Page.GetByRoleOptions().setName(
+						"Noord Windrichting 0 ° Richting waaruit wind komt").setExact(true)).count());
+		assertEquals(NOW.minusSeconds(600).toString(), page.locator("#weather-station time").getAttribute("datetime"));
+	}
+
+	private void assertWindLayout(com.microsoft.playwright.Page page) {
+		assertEquals(true, page.locator(".dashboard-tile-heading").evaluateAll("""
+				headings => headings.length === 2 && headings.every(heading => {
+				  const icon = heading.querySelector('svg').getBoundingClientRect();
+				  const badge = heading.querySelector('.dashboard-wind-indication').getBoundingClientRect();
+				  const tile = heading.closest('a').getBoundingClientRect();
+				  const label = heading.closest('a').querySelector('.dashboard-tile-label').getBoundingClientRect();
+				  const separate = icon.right <= badge.left || icon.bottom <= badge.top;
+				  return separate && badge.right < tile.right && badge.left > tile.left
+				    && badge.top > tile.top && badge.bottom <= label.top;
+				})
+				"""));
 	}
 
 	private void browserLogin(com.microsoft.playwright.Page page, String target) {

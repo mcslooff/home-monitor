@@ -52,7 +52,7 @@ public record WeatherHistoryView(WeatherField field, String from, String to, Str
 				|| Math.abs((long) value.number().scale()) > 1000) {
 			return false;
 		}
-		return parameter != WeatherParameter.dd || value.number().signum() > 0 && value.number().compareTo(BigDecimal.valueOf(360)) <= 0;
+		return parameter != WeatherParameter.dd || value.number().signum() >= 0 && value.number().compareTo(BigDecimal.valueOf(360)) <= 0;
 	}
 
 	private static Instant ceiling(Instant value) {

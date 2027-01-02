@@ -21,7 +21,16 @@
 <div th:fragment="tiles(tiles, id)" class="dashboard-tiles">
   <a th:each="tile : ${tiles}" class="dashboard-tile" th:id="${id + '-' + tile.key}" th:href="@{${tile.path}}">
     <span th:if="${tile.indicatorClass != null}" class="iaq-dot" th:classappend="${tile.indicatorClass}" aria-hidden="true"></span>
-    <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: icon(${tile.icon})}"></th:block>
+    <th:block th:if="${tile.indication == null}">
+      <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: icon(${tile.icon})}"></th:block>
+    </th:block>
+    <span th:if="${tile.indication != null}" class="dashboard-tile-heading">
+      <th:block th:replace="~{dashboard/fragments/dashboard-tiles :: icon(${tile.icon})}"></th:block>
+      <span class="dashboard-wind-indication">
+        <span aria-hidden="true" th:text="${tile.indication.text}"></span>
+        <span class="dashboard-visually-hidden" th:text="${tile.indication.meaning}"></span>
+      </span>
+    </span>
     <span class="dashboard-tile-label" th:text="${tile.label}"></span>
     <span class="dashboard-reading" th:classappend="${!tile.numeric ? 'dashboard-text-reading' : ''}">
       <span th:text="${tile.value}"></span><span class="dashboard-unit" th:if="${!#strings.isEmpty(tile.unit)}" th:text="${tile.unit}"></span>

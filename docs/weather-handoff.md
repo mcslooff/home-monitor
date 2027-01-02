@@ -66,8 +66,9 @@ HALF_EVEN-afronding gebeurt alleen in de presentatie.
 | `pwc` | code | Gecorrigeerde maximumcode neerslagtype over 10 min |
 
 MD (Marked Discontinuity) kan eerdere windsamples bij abrupte verandering
-uitsluiten. Bijzondere windcodes zijn niet bevestigd voor dit product:
-`dd=0` krijgt geen onbewezen noord-/windstil-label. Onbekende neerslagcodes
+uitsluiten. De eigenaar heeft op 2 januari 2027 bevestigd dat `dd=0`
+voor deze bron noord betekent, net als 360°. Overige bijzondere windcodes
+blijven onbevestigd; leid uit 0° geen windstilte af. Onbekende neerslagcodes
 blijven herkenbaar; 87 blijft broncode 87 (handboekgelijkstelling met 89 is
 geen opslagconversie). `R1H`-intervallen overlappen: tel ze niet op tot
 dagtotalen. Geen hoekgemiddelden, interpolatie of automatische weeraggregaties.
