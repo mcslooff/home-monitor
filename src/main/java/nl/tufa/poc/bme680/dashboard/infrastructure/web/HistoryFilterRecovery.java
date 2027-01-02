@@ -108,6 +108,9 @@ public final class HistoryFilterRecovery {
 		result.addObject("canViewDashboard", ui.canViewDashboard(authentication));
 		result.addObject("browserPath", ui.path(request));
 		result.addObject("browserSection", ui.section(request));
+		result.addObject("navigationSensors", request.getAttribute("navigationSensors") == null
+				? List.of() : request.getAttribute("navigationSensors"));
+		result.addObject("navigationSensorWarning", request.getAttribute("navigationSensorWarning"));
 		result.addObject("_csrf", request.getAttribute("_csrf"));
 		response.setHeader("Cache-Control", "no-store");
 		response.setHeader("Vary", "HX-Request");

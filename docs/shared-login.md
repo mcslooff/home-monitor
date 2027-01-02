@@ -1,6 +1,7 @@
 # Eén browserlogin en rolafhankelijke navigatie (#107)
 
 Vervolg: [compacte login en passkey-autofill (#164)](login-experience.md).
+De huidige menu-indeling staat in [linker menubalk (#190)](sidebar-navigation.md).
 
 Home Monitor heeft één aanmeldpagina: **`/login`**, met Home Monitor-branding en
 “Aanmelden”. Je kiest geen rol bij het inloggen. Het bestaande HTTP-account en
@@ -8,9 +9,9 @@ de bestaande rollen bepalen welke onderdelen beschikbaar zijn.
 
 | Accountrollen | Standaard na aanmelden | Hoofdnavigatie |
 | --- | --- | --- |
-| USER, zonder ADMIN | Meetdashboard | Meetdashboard, KNMI-weer |
-| ADMIN, zonder USER | Beheeroverzicht | Beheer |
-| USER + ADMIN | Meetdashboard | Meetdashboard, KNMI-weer, Beheer |
+| USER, zonder ADMIN | Meetdashboard | Home, Sensors, KNMI, Remeha, Verwarmingsanalyse, Grafieken, Mijn passkeys, Afmelden |
+| ADMIN, zonder USER | Beheeroverzicht | Beheer, Mijn passkeys, Afmelden |
+| USER + ADMIN | Meetdashboard | USER-menu, met Beheer boven Mijn passkeys |
 | Geen USER of ADMIN, bijvoorbeeld SENSOR-only | Uitleg “Geen webtoegang” met afmeldmogelijkheid | Geen meet- of beheertoegang |
 
 Een eerder gevraagde **toegestane GET-pagina** gaat voor de standaard. Voor beide
@@ -47,7 +48,9 @@ Er worden geen volledige requests, POST-inhoud, wachtwoorden, secrets of
 formuliernonces opgeslagen. Een afgebroken mutatie wordt na login niet opnieuw
 uitgevoerd. Formulieren worden via een nieuwe GET geopend en behouden hun
 bestaande nonce-/bevestigingsregels. Spring gebruikt nog steeds
-`NullRequestCache`; er is geen browseropslag of globale laatst-bezochte-voorkeur.
+`NullRequestCache`; er is geen opslag van loginbestemmingen of globale
+laatst-bezochte-voorkeur. Alleen de menustand uit #190 wordt binnen het
+browsertabblad onthouden.
 
 Alleen lokale, expliciet toegestane routes zijn bestemmingen. Externe URLs,
 fragmenten, onbekende routes, assets en secret-/mutatie-endpoints vallen terug

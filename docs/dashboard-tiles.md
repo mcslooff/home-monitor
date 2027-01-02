@@ -1,5 +1,8 @@
 # Gezamenlijk tegeldashboard (#170)
 
+De compactere tegelteksten en gewijzigde navigatie uit #190 staan beschreven
+in [linker menubalk en dashboardpresentatie](sidebar-navigation.md).
+
 ## Aanvullende windindicaties (#183)
 
 De bestaande KNMI-tegels behouden hun hoofdwaarden in graden en m/s.

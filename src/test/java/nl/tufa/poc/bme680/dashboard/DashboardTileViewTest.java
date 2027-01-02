@@ -42,10 +42,12 @@ class DashboardTileViewTest {
 		assertEquals(7, view.tiles().size());
 		assertEquals("21,12", view.tiles().getFirst().value());
 		assertEquals("0", view.tiles().get(3).value());
+		assertEquals("", view.tiles().get(3).note());
 		assertTrue(view.tiles().get(3).available());
 		assertEquals("123,46", view.tiles().get(5).value());
+		assertEquals("", view.tiles().get(5).note());
 		assertEquals("/dashboard/sources/sensor", view.tiles().get(5).path());
-		assertEquals("IAQ (indicatief)", view.tiles().getLast().label());
+		assertEquals("IAQ", view.tiles().getLast().label());
 		assertEquals("/dashboard/sources/sensor#iaq", view.tiles().getLast().path());
 		assertEquals("iaq-missing", view.tiles().getLast().indicatorClass());
 		assertEquals("/dashboard/sources/sensor/history?metric=air_pressure", view.tiles().get(2).path());
@@ -75,6 +77,7 @@ class DashboardTileViewTest {
 		assertEquals("0", view.tiles().get(3).value());
 		assertEquals("N", view.tiles().get(3).indication().text());
 		assertEquals("Noord", view.tiles().get(3).indication().meaning());
+		assertEquals("", view.tiles().get(3).note());
 		assertTrue(view.tiles().get(3).available());
 		assertFalse(view.tiles().get(1).available());
 		assertEquals("pp", view.tiles().get(5).key());
@@ -152,6 +155,39 @@ class DashboardTileViewTest {
 		var view = DashboardTileView.remeha(current("{\"appliances\":[]}"));
 		assertTrue(view.groups().isEmpty());
 		assertTrue(view.empty().contains("Andere bronnen"));
+	}
+
+	@Test
+	void testRemehaStatusWordBoundariesArePresentationOnlyAndProviderNotesAreRemoved() {
+		for (var sample : List.of(List.of("CentralHeating", "Central Heating"), List.of("heatingActive", "heating Active"),
+				List.of("Heating", "Heating"), List.of("ABC", "A B C"))) {
+			var view = DashboardTileView.remeha(current("""
+					{"appliances":[{"applianceId":"a","operatingMode":"%s",
+					  "climateZones":[{"applianceId":"a","climateZoneId":"one","activeComfortDemand":"%s"}]}]}
+					""".formatted(sample.getFirst(), sample.getFirst())));
+			var mode = view.groups().getFirst().tiles().getFirst();
+			var demand = view.groups().getFirst().subgroups().getFirst().tiles().getLast();
+			assertEquals(sample.getLast(), mode.value());
+			assertEquals(sample.getLast(), demand.value());
+			assertEquals("", mode.note());
+			assertEquals("", demand.note());
+		}
+	}
+
+	@Test
+	void testAvailableIaqGetsShortNoteButMissingIaqKeepsItsReason() {
+		var row = new Measurement("sensor", "Woonkamer", NOW, NOW, BigDecimal.TEN, BigDecimal.TEN,
+				BigDecimal.TEN, BigDecimal.TEN, new BigDecimal("3.3"));
+		var score = new nl.tufa.poc.bme680.measurement.domain.model.IndicativeIaq.Value(
+				nl.tufa.poc.bme680.measurement.domain.model.IndicativeIaq.Status.AVAILABLE, 50, BigDecimal.TEN, BigDecimal.ONE, null);
+		var tile = DashboardTileView.sensor(LiveReadingView.from(new ReadLiveMeasurements.Reading(
+				row, Duration.ZERO, false, false, AirProperties.builder().build(), score))).tiles().getLast();
+		assertEquals("IAQ", tile.label());
+		assertEquals("lager is beter", tile.note());
+		assertEquals("iaq-band-0", tile.indicatorClass());
+		var missing = DashboardTileView.sensor(LiveReadingView.from(new ReadLiveMeasurements.Reading(
+				row, Duration.ZERO, false, false, AirProperties.builder().build()))).tiles().getLast();
+		assertEquals("Gecompenseerde gasweerstand ontbreekt", missing.note());
 	}
 
 	private ReadRemeha.Current current(String json) {

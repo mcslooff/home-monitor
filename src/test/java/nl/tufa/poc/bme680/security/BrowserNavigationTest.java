@@ -43,6 +43,8 @@ class BrowserNavigationTest {
 		assertEquals("/admin/ui/remeha", BrowserNavigation.safeTarget("/admin/ui/remeha"));
 		assertEquals("/admin/ui/remeha?result=validate", BrowserNavigation.safeTarget("/admin/ui/remeha?result=validate"));
 		assertEquals("/dashboard/remeha", BrowserNavigation.safeTarget("/dashboard/remeha"));
+		assertEquals("/dashboard/remeha/history", BrowserNavigation.safeTarget("/dashboard/remeha/history"));
+		assertEquals("/dashboard/sensors/history", BrowserNavigation.safeTarget("/dashboard/sensors/history"));
 		assertEquals("/dashboard/remeha/YQ/history?metric=WATER_PRESSURE&range=24h",
 				BrowserNavigation.safeTarget("/dashboard/remeha/YQ/history?metric=WATER_PRESSURE&range=24h"));
 		assertEquals("/dashboard/remeha/YQ/energy?granularity=MONTHLY",

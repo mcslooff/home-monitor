@@ -1411,12 +1411,12 @@ class HttpUserSecurityIT {
 				.store(liveRow(source, "Navigation_fixture", now.minusSeconds(60), now, "21.125"));
 		String root = "/dashboard/sources/" + source;
 		var routes = List.of(
-				new String[]{"/dashboard", "Meetdashboard", "page", "", ""},
-				new String[]{root, "Meetdashboard", "location", "Meetgegevens", "Actuele waarden"},
-				new String[]{root + "/history", "Meetdashboard", "location", "Meetweergave", "Historische meetgegevens"},
-				new String[]{root + "/periods", "Meetdashboard", "location", "Meetweergave", "Periodeoverzicht"},
-				new String[]{"/dashboard/weather", "KNMI-weer", "page", "KNMI-weergave", "Vernieuwen uit eigen opslag"},
-				new String[]{"/dashboard/weather/history", "KNMI-weer", "location", "KNMI-weergave", "Historische KNMI-waarnemingen"});
+				new String[]{"/dashboard", "Home", "page", "", ""},
+				new String[]{root, "Navigation_fixture · " + source, "page", "Meetgegevens", "Actuele waarden"},
+				new String[]{root + "/history", "Sensors", "location", "Meetweergave", "Historische meetgegevens"},
+				new String[]{root + "/periods", "Sensors", "location", "Meetweergave", "Periodeoverzicht"},
+				new String[]{"/dashboard/weather", "KNMI", "page", "KNMI-weergave", "Vernieuwen uit eigen opslag"},
+				new String[]{"/dashboard/weather/history", "KNMI", "page", "KNMI-weergave", "Historische KNMI-waarnemingen"});
 		for (String[] route : routes) {
 			for (boolean htmx : List.of(false, true)) {
 				var request = get(route[0]).session(session).header("HX-Request", Boolean.toString(htmx));
@@ -1443,7 +1443,8 @@ class HttpUserSecurityIT {
 		assertTrue(navigation.find(), "Expected navigation group");
 		String links = navigation.group(1);
 		assertEquals(1L, java.util.regex.Pattern.compile("aria-current=\"[^\"]+\"").matcher(links).results().count());
-		var current = java.util.regex.Pattern.compile("<a\\b([^>]*)>\\s*" + java.util.regex.Pattern.quote(selected) + "\\s*</a>").matcher(links);
+		var current = java.util.regex.Pattern.compile("<a\\b([^>]*aria-current=\"" + value + "\"[^>]*)>\\s*"
+				+ java.util.regex.Pattern.quote(selected) + "\\s*</a>").matcher(links);
 		assertTrue(current.find(), "Expected current view link");
 		assertTrue(current.group(1).contains("aria-current=\"" + value + "\""));
 	}
@@ -1541,7 +1542,7 @@ class HttpUserSecurityIT {
 			String html = page.getResponse().getContentAsString();
 			assertEquals(25, ((List<?>) page.getModelAndView().getModel().get("readings")).size());
 			assertTrue(html.contains("after=" + prefix + "live024"));
-			assertFalse(html.contains(prefix + "live025"));
+			assertFalse(html.contains("id=\"source-" + prefix + "live025\""));
 			assertFalse(html.contains("Backlog"));
 			assertTrue(html.contains("21,12"));
 			assertTrue(html.contains("kΩ"));

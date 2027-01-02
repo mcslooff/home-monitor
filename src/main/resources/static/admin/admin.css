@@ -303,3 +303,31 @@ summary { cursor: pointer; font-weight: 650; padding-block: .6rem; }
   .reading-text { font-size: 1.1rem; }
   .reading-unit, .reading-tile .help { font-size: .8rem; }
 }
+
+/* Shared navigation: native disclosure, collapsed by default on every viewport. */
+.site-header:has(.sidebar) { position: fixed; inset: 0 auto 0 0; width: 4.5rem; border-right: 1px solid var(--border); border-bottom: 0; z-index: 5; overflow-y: auto; }
+.site-header:has(.sidebar[open]) { width: 17rem; }
+.sidebar { margin: 0; }
+.menu-toggle { min-height: 3.5rem; padding: 1rem; list-style: none; }
+.menu-toggle::-webkit-details-marker { display: none; }
+.menu-toggle > span:first-child { margin-right: .5rem; }
+.menu-toggle:focus-visible { outline-offset: -4px; }
+.sidebar:not([open]) .menu-open-label, .sidebar[open] .menu-closed-label { display: none; }
+.sidebar:not([open]) .menu-closed-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sidebar-content { padding: .5rem .75rem 1.5rem; overflow-wrap: anywhere; }
+.sidebar .brand { display: block; padding: .5rem; }
+.sidebar .account { padding: .5rem; }
+.sidebar .main-nav { display: flex; flex-direction: column; flex-wrap: nowrap; gap: .25rem; margin-top: .75rem; }
+.sidebar .main-nav a { display: block; padding: .6rem .75rem; }
+.sidebar .main-nav form { margin-top: .75rem; }
+.menu-group { margin: .5rem 0; }
+.menu-group h2 { font-size: .9rem; color: var(--muted); margin: .5rem .75rem .25rem; }
+.menu-group ul { list-style: none; margin: 0; padding: 0 0 0 .75rem; }
+.menu-group .help { padding-inline: .75rem; }
+body:has(.sidebar) main { margin-left: 4.5rem; width: calc(100% - 4.5rem); }
+body:has(.sidebar[open]) main { margin-left: 17rem; width: calc(100% - 17rem); }
+@media (max-width: 60rem) {
+  .site-header:has(.sidebar), .site-header:has(.sidebar[open]) { position: static; width: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
+  .sidebar:not([open]) .menu-closed-label { position: static; width: auto; height: auto; clip-path: none; }
+  body:has(.sidebar) main, body:has(.sidebar[open]) main { margin-inline: auto; width: 100%; }
+}

@@ -29,6 +29,12 @@ public class RemehaReadController {
 		return "dashboard/remeha";
 	}
 
+	@GetMapping("/history")
+	public String historyChoice(Model model) {
+		model.addAttribute("remehaView", RemehaReadingView.current(readings.current()));
+		return "dashboard/remeha-history-choice";
+	}
+
 	@GetMapping("/{key}")
 	public String detail(@PathVariable String key, Model model) {
 		var current = readings.current();

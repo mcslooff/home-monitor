@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Sensorgrafieken')}"></head>
+<body>
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <h1>Sensorgrafieken</h1>
+  <p>Kies een sensor om de historische meetgegevens te bekijken.</p>
+  <p th:if="${navigationSensorWarning != null}" th:text="${navigationSensorWarning}" role="alert"></p>
+  <p th:if="${navigationSensors.isEmpty() and navigationSensorWarning == null}">Geen sensoren geregistreerd.</p>
+  <ul class="rights">
+    <li th:each="sensor : ${navigationSensors}">
+      <a th:if="${sensor.hasMeasurements}" th:href="@{/dashboard/sources/{id}/history(id=${sensor.deviceId})}"
+         th:text="${sensor.label == sensor.deviceId ? sensor.label : sensor.label + ' · ' + sensor.deviceId}"></a>
+      <span th:unless="${sensor.hasMeasurements}" th:text="${sensor.label + ' · Nog geen metingen'}"></span>
+    </li>
+  </ul>
+</main>
+</body>
+</html>

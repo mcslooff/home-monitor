@@ -519,6 +519,7 @@ class RemehaReadUiIT {
 					String selectedFrom = page.locator("#remeha-energy-from").inputValue();
 					String selectedTo = page.locator("#remeha-energy-to").inputValue();
 					target = page.url();
+					if (page.locator("#app-menu").getAttribute("open") == null) page.locator("#app-menu > summary").click();
 					browserButton(page, "Afmelden").click();
 					browserLogin(page, target);
 					assertEquals("HEATING_DELIVERED", page.locator("#remeha-series").inputValue());
@@ -918,7 +919,7 @@ class RemehaReadUiIT {
 						"Windkracht 3 Beaufort Windsnelheid 5 m/s Gemiddelde · maximaal 10 min").setExact(true)).count());
 		assertEquals(1, page.getByRole(com.microsoft.playwright.options.AriaRole.LINK,
 				new com.microsoft.playwright.Page.GetByRoleOptions().setName(
-						"Noord Windrichting 0 ° Richting waaruit wind komt").setExact(true)).count());
+						"Noord Windrichting 0 °").setExact(true)).count());
 		assertEquals(NOW.minusSeconds(600).toString(), page.locator("#weather-station time").getAttribute("datetime"));
 	}
 

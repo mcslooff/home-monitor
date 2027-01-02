@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="nl" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{dashboard/fragments/layout :: head('Remeha numerieke historie')}"></head>
+<body>
+<header th:replace="~{dashboard/fragments/layout :: navigation}"></header>
+<main id="content" tabindex="-1">
+  <h1>Remeha numerieke historie</h1>
+  <section th:replace="~{dashboard/fragments/remeha :: recency}"></section>
+  <p th:if="${remehaView.devices.isEmpty()}">Nog geen apparaatwaarden beschikbaar.</p>
+  <ul class="rights">
+    <li th:each="device : ${remehaView.devices}">
+      <a th:href="@{/dashboard/remeha/{key}/history(key=${device.key})}" th:text="${device.name}"></a>
+    </li>
+  </ul>
+  <section th:replace="~{dashboard/fragments/remeha :: status}"></section>
+</main>
+</body>
+</html>
